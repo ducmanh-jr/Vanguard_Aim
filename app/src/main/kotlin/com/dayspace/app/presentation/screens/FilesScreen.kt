@@ -1,0 +1,606 @@
+package com.dayspace.app.presentation.screens
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.dayspace.app.data.database.ExpenseEntity
+import com.dayspace.app.data.database.NoteEntity
+import com.dayspace.app.data.database.TaskEntity
+import com.dayspace.app.domain.model.TaskPriority
+import com.dayspace.app.domain.model.TaskStatus
+import com.dayspace.app.domain.model.UtilityFolderType
+import com.dayspace.app.presentation.DaySpaceUiState
+import com.dayspace.app.ui.components.OneDriveFileRow
+import com.dayspace.app.ui.components.OneDriveFolderRow
+import com.dayspace.app.ui.theme.DaySpaceTheme
+import java.text.NumberFormat
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun FilesScreen(
+    state: DaySpaceUiState,
+    onOpenFolder: (UtilityFolderType?) -> Unit,
+    onOpenJournalToday: () -> Unit,
+    onOpenJournalDate: (String) -> Unit,
+    onNavigatePlans: () -> Unit,
+    onSaveTask: (TaskEntity) -> Unit,
+    onToggleTaskDone: (TaskEntity) -> Unit,
+    onToggleTaskImportant: (TaskEntity) -> Unit,
+    onDeleteTask: (TaskEntity) -> Unit,
+    onSaveNote: (NoteEntity) -> Unit,
+    onTrashNote: (NoteEntity) -> Unit,
+    onSaveExpense: (ExpenseEntity) -> Unit,
+    onDeleteExpense: (ExpenseEntity) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var sortAsc by remember { mutableStateOf(false) }
+    var taskFilter by remember { mutableStateOf("ALL") }
+    var overflowTask by remember { mutableStateOf<TaskEntity?>(null) }
+    var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
+    var deleteConfirmTask by remember { mutableStateOf<TaskEntity?>(null) }
+
+    var overflowNote by remember { mutableStateOf<NoteEntity?>(null) }
+    var editingNote by remember { mutableStateOf<NoteEntity?>(null) }
+
+    var overflowExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
+    var editingExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
+
+    val openFolder = state.openFolder
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // OneDrive My Files Subheader (Breadcrumb + Sort)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (openFolder != null) {
+                    IconButton(
+                        onClick = { onOpenFolder(null) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text(
+                    text = when {
+                        openFolder == null -> if (state.isEnglish) "My Space" else "Không gian của tôi"
+                        state.isEnglish -> openFolder.titleEn
+                        else -> openFolder.titleVi
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = DaySpaceTheme.colors.textPrimary
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { sortAsc = !sortAsc }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(18.dp), tint = DaySpaceTheme.colors.textSecondary)
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = if (sortAsc) "A-Z" else "Mới nhất",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DaySpaceTheme.colors.textSecondary
+                )
+            }
+        }
+        HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+
+        AnimatedContent(
+            targetState = openFolder,
+            transitionSpec = {
+                if (targetState != null) {
+                    (slideInHorizontally(tween(220)) { it / 5 } + fadeIn(tween(180))) togetherWith
+                        (slideOutHorizontally(tween(180)) { -it / 6 } + fadeOut(tween(140)))
+                } else {
+                    (slideInHorizontally(tween(220)) { -it / 5 } + fadeIn(tween(180))) togetherWith
+                        (slideOutHorizontally(tween(180)) { it / 6 } + fadeOut(tween(140)))
+                }
+            },
+            label = "folderDrillTransition"
+        ) { targetFolder ->
+            when (targetFolder) {
+            null -> {
+                // Root My Files: Folders first, then recent files (1:1 OneDrive structure)
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 96.dp)
+                ) {
+                    val folderCounts = mapOf(
+                        UtilityFolderType.TASKS to "${state.tasks.size} công việc",
+                        UtilityFolderType.JOURNALS to "${state.journals.size} nhật ký",
+                        UtilityFolderType.GOALS to "${state.goals.size} mục tiêu",
+                        UtilityFolderType.NOTES to "${state.notes.count { it.noteType == "NOTE" }} ghi chú",
+                        UtilityFolderType.SHOPPING to "${state.notes.count { it.noteType == "SHOPPING" }} mục mua sắm",
+                        UtilityFolderType.EXPENSES to "${state.expenses.size} giao dịch",
+                        UtilityFolderType.REMINDERS to "${state.notes.count { it.noteType == "REMINDER" }} việc cần nhớ",
+                        UtilityFolderType.DOCUMENTS to "${state.notes.count { it.noteType == "DOCUMENT" }} tài liệu"
+                    )
+
+                    items(UtilityFolderType.entries) { folder ->
+                        OneDriveFolderRow(
+                            title = if (state.isEnglish) folder.titleEn else folder.titleVi,
+                            subtitle = folderCounts[folder] ?: "",
+                            onClick = {
+                                when (folder) {
+                                    UtilityFolderType.GOALS -> onNavigatePlans()
+                                    else -> onOpenFolder(folder)
+                                }
+                            },
+                            onMoreClick = {
+                                when (folder) {
+                                    UtilityFolderType.GOALS -> onNavigatePlans()
+                                    else -> onOpenFolder(folder)
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+
+            UtilityFolderType.TASKS -> {
+                val filteredTasks = state.tasks
+                    .filter {
+                        when (taskFilter) {
+                            "TODO" -> it.status != TaskStatus.DONE.name
+                            "DONE" -> it.status == TaskStatus.DONE.name
+                            "IMPORTANT" -> it.isImportant
+                            else -> true
+                        }
+                    }
+                    .let { list -> if (sortAsc) list.sortedBy { it.title.lowercase() } else list }
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 96.dp)
+                ) {
+                    item {
+                        FlowRow(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf("ALL" to "Tất cả", "TODO" to "Chưa xong", "DONE" to "Hoàn thành", "IMPORTANT" to "Quan trọng").forEach { (key, label) ->
+                                FilterChip(
+                                    selected = taskFilter == key,
+                                    onClick = { taskFilter = key },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                    }
+                    if (filteredTasks.isEmpty()) {
+                        item { EmptyFolderHint("Chưa có công việc nào trong mục này.") }
+                    } else {
+                        items(filteredTasks, key = { it.id }) { task ->
+                            val isDone = task.status == TaskStatus.DONE.name
+                            val priLabel = TaskPriority.entries.find { it.name == task.priority }?.labelVi ?: "Trung bình"
+                            OneDriveFileRow(
+                                title = task.title,
+                                subtitle = "${task.category} · Ưu tiên: $priLabel · ${if (isDone) "Đã xong" else "Chưa xong"}",
+                                icon = if (isDone) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                iconTint = if (isDone) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
+                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                isStarred = task.isImportant,
+                                onClick = { onToggleTaskDone(task) },
+                                onMoreClick = { overflowTask = task }
+                            )
+                        }
+                    }
+                }
+            }
+
+            UtilityFolderType.JOURNALS -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 96.dp)
+                ) {
+                    item {
+                        OneDriveFileRow(
+                            title = "Mở Nhật ký hôm nay",
+                            subtitle = "Ghi lại việc đã làm và 3 mục tiêu ngày mai",
+                            icon = Icons.Filled.Book,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            onClick = onOpenJournalToday,
+                            onMoreClick = onOpenJournalToday
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                    }
+                    items(state.journals, key = { it.dateKey }) { j ->
+                        OneDriveFileRow(
+                            title = "Nhật ký ${j.dateKey}",
+                            subtitle = j.completedSummary.ifBlank { j.freeNotes.ifBlank { "Chạm để xem hoặc chỉnh sửa" } },
+                            icon = Icons.Filled.Book,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            isStarred = j.rating >= 4,
+                            onClick = { onOpenJournalDate(j.dateKey) },
+                            onMoreClick = { onOpenJournalDate(j.dateKey) }
+                        )
+                    }
+                }
+            }
+
+            UtilityFolderType.EXPENSES -> {
+                val totalExpense = state.expenses.filter { !it.isIncome }.sumOf { it.amount }
+                val totalIncome = state.expenses.filter { it.isIncome }.sumOf { it.amount }
+                val nf = remember { NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")) }
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 96.dp)
+                ) {
+                    item {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            color = DaySpaceTheme.colors.surfaceSubtle,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text("Tổng thu", style = MaterialTheme.typography.bodySmall, color = DaySpaceTheme.colors.textSecondary)
+                                    Text("+${nf.format(totalIncome)}đ", style = MaterialTheme.typography.titleSmall, color = DaySpaceTheme.colors.success, fontWeight = FontWeight.SemiBold)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("Tổng chi", style = MaterialTheme.typography.bodySmall, color = DaySpaceTheme.colors.textSecondary)
+                                    Text("-${nf.format(totalExpense)}đ", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                    if (state.expenses.isEmpty()) {
+                        item { EmptyFolderHint("Chưa có khoản thu/chi nào. Chạm nút + để thêm.") }
+                    } else {
+                        items(state.expenses, key = { it.id }) { exp ->
+                            OneDriveFileRow(
+                                title = "${exp.title} (${if (exp.isIncome) "+" else "-"}${nf.format(exp.amount)}đ)",
+                                subtitle = "${exp.category} · ${exp.note.ifBlank { "Không có ghi chú" }}",
+                                icon = Icons.Filled.AttachMoney,
+                                iconTint = if (exp.isIncome) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.error,
+                                iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                onClick = { editingExpense = exp },
+                                onMoreClick = { overflowExpense = exp }
+                            )
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                val targetType = when (openFolder) {
+                    UtilityFolderType.SHOPPING -> "SHOPPING"
+                    UtilityFolderType.REMINDERS -> "REMINDER"
+                    UtilityFolderType.DOCUMENTS -> "DOCUMENT"
+                    else -> "NOTE"
+                }
+                val itemsList = state.notes.filter { it.noteType == targetType }
+                val icon = when (openFolder) {
+                    UtilityFolderType.SHOPPING -> Icons.Filled.ShoppingCart
+                    UtilityFolderType.REMINDERS -> Icons.Filled.NotificationsActive
+                    else -> Icons.Filled.Description
+                }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 96.dp)
+                ) {
+                    if (itemsList.isEmpty()) {
+                        item { EmptyFolderHint("Thư mục trống. Chạm nút + để thêm nội dung mới.") }
+                    } else {
+                        items(itemsList, key = { it.id }) { note ->
+                            OneDriveFileRow(
+                                title = note.title,
+                                subtitle = note.content.ifBlank { note.tags.ifBlank { note.folderName } },
+                                icon = icon,
+                                iconTint = MaterialTheme.colorScheme.primary,
+                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                isStarred = note.isStarred,
+                                onClick = { editingNote = note },
+                                onMoreClick = { overflowNote = note }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        }
+    }
+
+    // 3-dot Overflow Bottom Sheet for Task
+    overflowTask?.let { task ->
+        ModalBottomSheet(onDismissRequest = { overflowTask = null }) {
+            Column(modifier = Modifier.padding(bottom = 24.dp)) {
+                Text(
+                    text = task.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                SheetActionRow(Icons.Filled.CheckCircle, if (task.status == TaskStatus.DONE.name) "Đánh dấu chưa xong" else "Đánh dấu hoàn thành") {
+                    onToggleTaskDone(task)
+                    overflowTask = null
+                }
+                SheetActionRow(if (task.isImportant) Icons.Filled.StarOutline else Icons.Filled.Star, if (task.isImportant) "Bỏ gắn sao" else "Đánh dấu quan trọng") {
+                    onToggleTaskImportant(task)
+                    overflowTask = null
+                }
+                SheetActionRow(Icons.Filled.Edit, "Chỉnh sửa") {
+                    editingTask = task
+                    overflowTask = null
+                }
+                SheetActionRow(Icons.Filled.Delete, "Xóa công việc", isDestructive = true) {
+                    deleteConfirmTask = task
+                    overflowTask = null
+                }
+            }
+        }
+    }
+
+    // 3-dot Overflow Bottom Sheet for Note/Utility
+    overflowNote?.let { note ->
+        ModalBottomSheet(onDismissRequest = { overflowNote = null }) {
+            Column(modifier = Modifier.padding(bottom = 24.dp)) {
+                Text(
+                    text = note.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                SheetActionRow(Icons.Filled.Star, if (note.isStarred) "Bỏ gắn sao" else "Gắn sao") {
+                    onSaveNote(note.copy(isStarred = !note.isStarred))
+                    overflowNote = null
+                }
+                SheetActionRow(Icons.Filled.Edit, "Chỉnh sửa") {
+                    editingNote = note
+                    overflowNote = null
+                }
+                SheetActionRow(Icons.Filled.Delete, "Chuyển vào Thùng rác", isDestructive = true) {
+                    onTrashNote(note)
+                    overflowNote = null
+                }
+            }
+        }
+    }
+
+    // 3-dot Overflow Bottom Sheet for Expense
+    overflowExpense?.let { exp ->
+        ModalBottomSheet(onDismissRequest = { overflowExpense = null }) {
+            Column(modifier = Modifier.padding(bottom = 24.dp)) {
+                Text(exp.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                SheetActionRow(Icons.Filled.Edit, "Chỉnh sửa") {
+                    editingExpense = exp
+                    overflowExpense = null
+                }
+                SheetActionRow(Icons.Filled.Delete, "Xóa giao dịch", isDestructive = true) {
+                    onDeleteExpense(exp)
+                    overflowExpense = null
+                }
+            }
+        }
+    }
+
+    // Confirm Delete Task Dialog
+    deleteConfirmTask?.let { task ->
+        AlertDialog(
+            onDismissRequest = { deleteConfirmTask = null },
+            title = { Text("Xác nhận xóa") },
+            text = { Text("Bạn có chắc muốn xóa công việc \"${task.title}\"?") },
+            confirmButton = {
+                Button(onClick = {
+                    onDeleteTask(task)
+                    deleteConfirmTask = null
+                }) { Text("Xóa") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirmTask = null }) { Text("Hủy") }
+            }
+        )
+    }
+
+    // Edit Task Dialog
+    editingTask?.let { task ->
+        var title by remember(task.id) { mutableStateOf(task.title) }
+        var desc by remember(task.id) { mutableStateOf(task.description) }
+        var category by remember(task.id) { mutableStateOf(task.category) }
+        var priority by remember(task.id) { mutableStateOf(task.priority) }
+        AlertDialog(
+            onDismissRequest = { editingTask = null },
+            title = { Text("Chỉnh sửa công việc") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tiêu đề") }, singleLine = true)
+                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Mô tả") }, minLines = 2)
+                    OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Danh mục") }, singleLine = true)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TaskPriority.entries.forEach { p ->
+                            FilterChip(selected = priority == p.name, onClick = { priority = p.name }, label = { Text(p.labelVi) })
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = title.isNotBlank(),
+                    onClick = {
+                        onSaveTask(task.copy(title = title.trim(), description = desc.trim(), category = category.trim(), priority = priority))
+                        editingTask = null
+                    }
+                ) { Text("Lưu") }
+            },
+            dismissButton = { TextButton(onClick = { editingTask = null }) { Text("Hủy") } }
+        )
+    }
+
+    // Edit Note Dialog
+    editingNote?.let { note ->
+        var title by remember(note.id) { mutableStateOf(note.title) }
+        var content by remember(note.id) { mutableStateOf(note.content) }
+        var tags by remember(note.id) { mutableStateOf(note.tags) }
+        AlertDialog(
+            onDismissRequest = { editingNote = null },
+            title = { Text("Chỉnh sửa nội dung") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tiêu đề") }, singleLine = true)
+                    OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("Nội dung") }, minLines = 3)
+                    OutlinedTextField(value = tags, onValueChange = { tags = it }, label = { Text("Thẻ (tag)") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = title.isNotBlank(),
+                    onClick = {
+                        onSaveNote(note.copy(title = title.trim(), content = content.trim(), tags = tags.trim()))
+                        editingNote = null
+                    }
+                ) { Text("Lưu") }
+            },
+            dismissButton = { TextButton(onClick = { editingNote = null }) { Text("Hủy") } }
+        )
+    }
+
+    // Edit Expense Dialog
+    editingExpense?.let { exp ->
+        var title by remember(exp.id) { mutableStateOf(exp.title) }
+        var amountText by remember(exp.id) { mutableStateOf(exp.amount.toLong().toString()) }
+        var category by remember(exp.id) { mutableStateOf(exp.category) }
+        AlertDialog(
+            onDismissRequest = { editingExpense = null },
+            title = { Text("Chỉnh sửa giao dịch") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tên khoản") }, singleLine = true)
+                    OutlinedTextField(value = amountText, onValueChange = { amountText = it }, label = { Text("Số tiền") }, singleLine = true)
+                    OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Danh mục") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                val parsedAmount = amountText.replace(",", ".").trim().toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+                Button(
+                    enabled = title.isNotBlank() && parsedAmount != null,
+                    onClick = {
+                        if (parsedAmount != null) {
+                            onSaveExpense(exp.copy(title = title.trim(), amount = parsedAmount, category = category.trim()))
+                        }
+                        editingExpense = null
+                    }
+                ) { Text("Lưu") }
+            },
+            dismissButton = { TextButton(onClick = { editingExpense = null }) { Text("Hủy") } }
+        )
+    }
+}
+
+@Composable
+fun SheetActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    isDestructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    val tint = if (isDestructive) MaterialTheme.colorScheme.error else DaySpaceTheme.colors.textPrimary
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(modifier = Modifier.width(16.dp))
+        Text(text = label, style = MaterialTheme.typography.bodyLarge, color = tint)
+    }
+}
+
+@Composable
+private fun EmptyFolderHint(message: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = message, style = MaterialTheme.typography.bodyMedium, color = DaySpaceTheme.colors.textSecondary)
+    }
+}

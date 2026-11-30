@@ -1,0 +1,589 @@
+package com.dayspace.app.data.repository
+
+import android.content.Context
+import android.net.Uri
+import com.dayspace.app.data.database.AppSettingsEntity
+import com.dayspace.app.data.database.CalendarEventEntity
+import com.dayspace.app.data.database.CollectionEntity
+import com.dayspace.app.data.database.CollectionImageEntity
+import com.dayspace.app.data.database.DailyJournalEntity
+import com.dayspace.app.data.database.DaySpaceDatabase
+import com.dayspace.app.data.database.ExpenseEntity
+import com.dayspace.app.data.database.GoalEntity
+import com.dayspace.app.data.database.HabitEntity
+import com.dayspace.app.data.database.HabitRecordEntity
+import com.dayspace.app.data.database.NoteEntity
+import com.dayspace.app.data.database.TaskEntity
+import com.dayspace.app.data.storage.LocalImageStorage
+import com.dayspace.app.domain.model.GoalScope
+import com.dayspace.app.domain.model.TaskPriority
+import com.dayspace.app.domain.model.TaskStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.time.LocalDate
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+class DaySpaceRepository(private val context: Context) {
+    private val db = DaySpaceDatabase.getInstance(context)
+    private val imageStorage = LocalImageStorage(context)
+
+    val tasks: Flow<List<TaskEntity>> = db.taskDao().observeAll()
+    val journals: Flow<List<DailyJournalEntity>> = db.dailyJournalDao().observeAll()
+    val goals: Flow<List<GoalEntity>> = db.goalDao().observeAll()
+    val habits: Flow<List<HabitEntity>> = db.habitDao().observeHabits()
+    val habitRecords: Flow<List<HabitRecordEntity>> = db.habitDao().observeRecords()
+    val calendarEvents: Flow<List<CalendarEventEntity>> = db.calendarEventDao().observeAll()
+    val collections: Flow<List<CollectionEntity>> = db.collectionDao().observeCollections()
+    val collectionImages: Flow<List<CollectionImageEntity>> = db.collectionDao().observeImages()
+    val notes: Flow<List<NoteEntity>> = db.noteDao().observeActive()
+    val trashedNotes: Flow<List<NoteEntity>> = db.noteDao().observeTrashed()
+    val expenses: Flow<List<ExpenseEntity>> = db.expenseDao().observeAll()
+    val settings: Flow<AppSettingsEntity> = db.appSettingsDao().observeSettings().map {
+        it ?: AppSettingsEntity()
+    }
+
+    fun observeJournalByDate(dateKey: String): Flow<DailyJournalEntity?> =
+        db.dailyJournalDao().observeByDate(dateKey)
+
+    suspend fun getSettingsOnce(): AppSettingsEntity {
+        return db.appSettingsDao().getSettingsOnce() ?: AppSettingsEntity().also {
+            db.appSettingsDao().upsert(it)
+        }
+    }
+
+    suspend fun updateSettings(settings: AppSettingsEntity) {
+        db.appSettingsDao().upsert(settings)
+    }
+
+    // Tasks
+    suspend fun upsertTask(task: TaskEntity): Long = db.taskDao().upsert(task.copy(updatedAt = System.currentTimeMillis()))
+    suspend fun deleteTask(task: TaskEntity) = db.taskDao().delete(task)
+
+    // Journals
+    suspend fun upsertJournal(journal: DailyJournalEntity): Long =
+        db.dailyJournalDao().upsert(journal.copy(updatedAt = System.currentTimeMillis()))
+
+    suspend fun getJournalByDateOnce(dateKey: String): DailyJournalEntity? =
+        db.dailyJournalDao().getByDateOnce(dateKey)
+
+    // Goals
+    suspend fun upsertGoal(goal: GoalEntity): Long = db.goalDao().upsert(goal.copy(updatedAt = System.currentTimeMillis()))
+    suspend fun deleteGoal(goal: GoalEntity) = db.goalDao().delete(goal)
+
+    // Habits
+    suspend fun upsertHabit(habit: HabitEntity): Long = db.habitDao().upsertHabit(habit)
+    suspend fun deleteHabit(habit: HabitEntity) = db.habitDao().deleteHabit(habit)
+    suspend fun toggleHabitRecord(habitId: Long, dateKey: String, isCurrentlyDone: Boolean) {
+        if (isCurrentlyDone) {
+            db.habitDao().deleteRecord(habitId, dateKey)
+        } else {
+            db.habitDao().upsertRecord(HabitRecordEntity(habitId = habitId, dateKey = dateKey))
+        }
+    }
+
+    // Calendar
+    suspend fun upsertEvent(event: CalendarEventEntity): Long = db.calendarEventDao().upsert(event)
+    suspend fun deleteEvent(event: CalendarEventEntity) = db.calendarEventDao().delete(event)
+
+    // Collections & Images
+    suspend fun upsertCollection(collection: CollectionEntity): Long = db.collectionDao().upsertCollection(collection)
+    suspend fun deleteCollection(collection: CollectionEntity) = db.collectionDao().deleteCollection(collection)
+
+    suspend fun importCollectionImage(
+        uri: Uri,
+        title: String,
+        description: String,
+        tags: String,
+        collectionId: Long?
+    ): Long? {
+        val saved = imageStorage.importFromUri(uri) ?: return null
+        return db.collectionDao().upsertImage(
+            CollectionImageEntity(
+                collectionId = collectionId,
+                localFilePath = saved.absolutePath,
+                title = title,
+                description = description,
+                tags = tags,
+                aspectRatio = saved.aspectRatio
+            )
+        )
+    }
+
+    suspend fun importRawImagePath(uri: Uri): String? = imageStorage.importFromUri(uri)?.absolutePath
+
+    suspend fun updateCollectionImage(image: CollectionImageEntity) {
+        db.collectionDao().upsertImage(image)
+    }
+
+    suspend fun deleteCollectionImage(image: CollectionImageEntity) {
+        db.collectionDao().deleteImage(image)
+        imageStorage.deleteFile(image.localFilePath)
+    }
+
+    // Notes & Utilities
+    suspend fun upsertNote(note: NoteEntity): Long = db.noteDao().upsert(note.copy(updatedAt = System.currentTimeMillis()))
+    suspend fun moveNoteToTrash(note: NoteEntity) = db.noteDao().upsert(note.copy(isTrashed = true, updatedAt = System.currentTimeMillis()))
+    suspend fun restoreNote(note: NoteEntity) = db.noteDao().upsert(note.copy(isTrashed = false, updatedAt = System.currentTimeMillis()))
+    suspend fun deleteNotePermanently(note: NoteEntity) = db.noteDao().delete(note)
+
+    // Expenses
+    suspend fun upsertExpense(expense: ExpenseEntity): Long = db.expenseDao().upsert(expense)
+    suspend fun deleteExpense(expense: ExpenseEntity) = db.expenseDao().delete(expense)
+
+    fun getImageStorageBytes(): Long = imageStorage.calculateStorageBytes()
+
+    suspend fun clearAllPersonalData() {
+        db.taskDao().clearAll()
+        db.dailyJournalDao().clearAll()
+        db.goalDao().clearAll()
+        db.habitDao().clearAllHabits()
+        db.calendarEventDao().clearAll()
+        db.collectionDao().clearAllImages()
+        db.collectionDao().clearAllCollections()
+        db.noteDao().clearAll()
+        db.expenseDao().clearAll()
+        imageStorage.clearAllImages()
+        db.appSettingsDao().upsert(AppSettingsEntity())
+    }
+
+    suspend fun exportBackupJson(): String {
+        val root = JSONObject()
+        root.put("version", 2)
+        root.put("exportedAt", System.currentTimeMillis())
+
+        val tasksArr = JSONArray()
+        db.taskDao().getAllOnce().forEach { t ->
+            tasksArr.put(JSONObject().apply {
+                put("title", t.title)
+                put("description", t.description)
+                put("startDate", t.startDate ?: JSONObject.NULL)
+                put("dueDate", t.dueDate ?: JSONObject.NULL)
+                put("priority", t.priority)
+                put("status", t.status)
+                put("category", t.category)
+                put("tags", t.tags)
+                put("isImportant", t.isImportant)
+            })
+        }
+        root.put("tasks", tasksArr)
+
+        val journalsArr = JSONArray()
+        db.dailyJournalDao().getAllOnce().forEach { j ->
+            val fileNames = j.attachedImagePaths.split("|").filter { it.isNotBlank() }.map { File(it).name }
+            journalsArr.put(JSONObject().apply {
+                put("dateKey", j.dateKey)
+                put("completedSummary", j.completedSummary)
+                put("achievements", j.achievements)
+                put("unfinishedSummary", j.unfinishedSummary)
+                put("difficulties", j.difficulties)
+                put("lessonsLearned", j.lessonsLearned)
+                put("tomorrowGoal1", j.tomorrowGoal1)
+                put("tomorrowGoal2", j.tomorrowGoal2)
+                put("tomorrowGoal3", j.tomorrowGoal3)
+                put("freeNotes", j.freeNotes)
+                put("attachedImageFiles", fileNames.joinToString("|"))
+                put("rating", j.rating)
+            })
+        }
+        root.put("journals", journalsArr)
+
+        val goalsArr = JSONArray()
+        db.goalDao().getAllOnce().forEach { g ->
+            goalsArr.put(JSONObject().apply {
+                put("title", g.title)
+                put("description", g.description)
+                put("scope", g.scope)
+                put("startDate", g.startDate)
+                put("endDate", g.endDate ?: JSONObject.NULL)
+                put("priority", g.priority)
+                put("progressPercent", g.progressPercent)
+                put("stepsJson", g.stepsJson)
+                put("status", g.status)
+                put("isStarred", g.isStarred)
+            })
+        }
+        root.put("goals", goalsArr)
+
+        val habitsArr = JSONArray()
+        val habitRecords = db.habitDao().getRecordsOnce().groupBy { it.habitId }
+        db.habitDao().getHabitsOnce().forEach { h ->
+            val datesArr = JSONArray()
+            habitRecords[h.id]?.forEach { r -> if (r.completed) datesArr.put(r.dateKey) }
+            habitsArr.put(JSONObject().apply {
+                put("title", h.title)
+                put("description", h.description)
+                put("frequencyDays", h.frequencyDays)
+                put("colorHex", h.colorHex)
+                put("completedDates", datesArr)
+            })
+        }
+        root.put("habits", habitsArr)
+
+        val eventsArr = JSONArray()
+        db.calendarEventDao().getAllOnce().forEach { ev ->
+            eventsArr.put(JSONObject().apply {
+                put("title", ev.title)
+                put("description", ev.description)
+                put("category", ev.category)
+                put("startMillis", ev.startMillis)
+                put("endMillis", ev.endMillis)
+                put("location", ev.location)
+                put("colorHex", ev.colorHex)
+                put("reminderMinutesBefore", ev.reminderMinutesBefore)
+                put("isAllDay", ev.isAllDay)
+            })
+        }
+        root.put("calendarEvents", eventsArr)
+
+        val collectionsArr = JSONArray()
+        db.collectionDao().getCollectionsOnce().forEach { c ->
+            collectionsArr.put(JSONObject().apply {
+                put("oldId", c.id)
+                put("name", c.name)
+                put("description", c.description)
+            })
+        }
+        root.put("collections", collectionsArr)
+
+        val imagesArr = JSONArray()
+        db.collectionDao().getImagesOnce().forEach { img ->
+            imagesArr.put(JSONObject().apply {
+                put("oldCollectionId", img.collectionId ?: JSONObject.NULL)
+                put("fileName", File(img.localFilePath).name)
+                put("title", img.title)
+                put("description", img.description)
+                put("tags", img.tags)
+                put("aspectRatio", img.aspectRatio.toDouble())
+                put("isFavorite", img.isFavorite)
+            })
+        }
+        root.put("collectionImages", imagesArr)
+
+        val notesArr = JSONArray()
+        db.noteDao().getAllOnce().forEach { n ->
+            notesArr.put(JSONObject().apply {
+                put("title", n.title)
+                put("content", n.content)
+                put("noteType", n.noteType)
+                put("folderName", n.folderName)
+                put("tags", n.tags)
+                put("isStarred", n.isStarred)
+                put("isTrashed", n.isTrashed)
+            })
+        }
+        root.put("notes", notesArr)
+
+        val expensesArr = JSONArray()
+        db.expenseDao().getAllOnce().forEach { e ->
+            expensesArr.put(JSONObject().apply {
+                put("title", e.title)
+                put("amount", e.amount)
+                put("isIncome", e.isIncome)
+                put("category", e.category)
+                put("note", e.note)
+                put("dateMillis", e.dateMillis)
+            })
+        }
+        root.put("expenses", expensesArr)
+
+        val s = getSettingsOnce()
+        root.put("settings", JSONObject().apply {
+            put("displayName", s.displayName)
+            put("subtitleEmail", s.subtitleEmail)
+            put("birthDate", s.birthDate)
+            put("language", s.language)
+            put("themeMode", s.themeMode)
+            put("dailyReminderEnabled", s.dailyReminderEnabled)
+            put("dailyReminderHour", s.dailyReminderHour)
+            put("dailyReminderMinute", s.dailyReminderMinute)
+            put("dailyReminderDays", s.dailyReminderDays)
+            put("dailyReminderText", s.dailyReminderText)
+            put("morningReminderEnabled", s.morningReminderEnabled)
+            put("homeWidgetsOrder", s.homeWidgetsOrder)
+        })
+
+        return root.toString(2)
+    }
+
+    suspend fun exportFullBackupToZip(destUri: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val jsonBytes = exportBackupJson().toByteArray(Charsets.UTF_8)
+            context.contentResolver.openOutputStream(destUri)?.use { out ->
+                ZipOutputStream(out).use { zos ->
+                    zos.putNextEntry(ZipEntry("backup.json"))
+                    zos.write(jsonBytes)
+                    zos.closeEntry()
+
+                    imageStorage.imagesDir.listFiles()?.forEach { file ->
+                        if (file.isFile) {
+                            zos.putNextEntry(ZipEntry("images/${file.name}"))
+                            file.inputStream().use { it.copyTo(zos) }
+                            zos.closeEntry()
+                        }
+                    }
+                }
+            } ?: return@withContext false
+            true
+        }.getOrDefault(false)
+    }
+
+    suspend fun importFullBackupFromZip(sourceUri: Uri): Int = withContext(Dispatchers.IO) {
+        var jsonText: String? = null
+        val restoredFiles = mutableMapOf<String, String>()
+        context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            ZipInputStream(input).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    if (!entry.isDirectory) {
+                        if (entry.name == "backup.json") {
+                            jsonText = zis.readBytes().toString(Charsets.UTF_8)
+                        } else if (entry.name.startsWith("images/")) {
+                            val fileName = File(entry.name).name
+                            if (fileName.isNotBlank()) {
+                                val dest = File(imageStorage.imagesDir, fileName)
+                                dest.outputStream().use { zis.copyTo(it) }
+                                restoredFiles[fileName] = dest.absolutePath
+                            }
+                        }
+                    }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                }
+            }
+        }
+        val text = jsonText ?: error("Missing backup.json")
+        importBackupJson(text, restoredFiles)
+    }
+
+    suspend fun importBackupJson(jsonText: String, restoredImageMap: Map<String, String> = emptyMap()): Int {
+        val root = JSONObject(jsonText)
+        var importedCount = 0
+
+        root.optJSONArray("tasks")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                upsertTask(
+                    TaskEntity(
+                        title = obj.getString("title"),
+                        description = obj.optString("description", ""),
+                        startDate = if (obj.isNull("startDate")) null else obj.optLong("startDate"),
+                        dueDate = if (obj.isNull("dueDate")) null else obj.optLong("dueDate"),
+                        priority = obj.optString("priority", TaskPriority.MEDIUM.name),
+                        status = obj.optString("status", TaskStatus.TODO.name),
+                        category = obj.optString("category", "Cá nhân"),
+                        tags = obj.optString("tags", ""),
+                        isImportant = obj.optBoolean("isImportant", false)
+                    )
+                )
+                importedCount++
+            }
+        }
+
+        root.optJSONArray("journals")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val fileNames = obj.optString("attachedImageFiles", "").split("|").filter { it.isNotBlank() }
+                val mappedPaths = fileNames.mapNotNull { restoredImageMap[it] }.joinToString("|")
+                upsertJournal(
+                    DailyJournalEntity(
+                        dateKey = obj.getString("dateKey"),
+                        completedSummary = obj.optString("completedSummary", ""),
+                        achievements = obj.optString("achievements", ""),
+                        unfinishedSummary = obj.optString("unfinishedSummary", ""),
+                        difficulties = obj.optString("difficulties", ""),
+                        lessonsLearned = obj.optString("lessonsLearned", ""),
+                        tomorrowGoal1 = obj.optString("tomorrowGoal1", ""),
+                        tomorrowGoal2 = obj.optString("tomorrowGoal2", ""),
+                        tomorrowGoal3 = obj.optString("tomorrowGoal3", ""),
+                        freeNotes = obj.optString("freeNotes", ""),
+                        attachedImagePaths = mappedPaths,
+                        rating = obj.optInt("rating", 0)
+                    )
+                )
+                importedCount++
+            }
+        }
+
+        root.optJSONArray("goals")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                upsertGoal(
+                    GoalEntity(
+                        title = obj.getString("title"),
+                        description = obj.optString("description", ""),
+                        scope = obj.optString("scope", GoalScope.MONTHLY.name),
+                        startDate = obj.optLong("startDate", System.currentTimeMillis()),
+                        endDate = if (obj.isNull("endDate")) null else obj.optLong("endDate"),
+                        priority = obj.optString("priority", TaskPriority.MEDIUM.name),
+                        progressPercent = obj.optInt("progressPercent", 0),
+                        stepsJson = obj.optString("stepsJson", "[]"),
+                        status = obj.optString("status", TaskStatus.IN_PROGRESS.name),
+                        isStarred = obj.optBoolean("isStarred", false)
+                    )
+                )
+                importedCount++
+            }
+        }
+
+        root.optJSONArray("habits")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val newHabitId = upsertHabit(
+                    HabitEntity(
+                        title = obj.getString("title"),
+                        description = obj.optString("description", ""),
+                        frequencyDays = obj.optString("frequencyDays", "1,2,3,4,5,6,7"),
+                        colorHex = obj.optLong("colorHex", 0xFF0F6CBD)
+                    )
+                )
+                val dates = obj.optJSONArray("completedDates")
+                if (dates != null) {
+                    for (j in 0 until dates.length()) {
+                        db.habitDao().upsertRecord(HabitRecordEntity(habitId = newHabitId, dateKey = dates.getString(j)))
+                    }
+                }
+                importedCount++
+            }
+        }
+
+        root.optJSONArray("calendarEvents")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                upsertEvent(
+                    CalendarEventEntity(
+                        title = obj.getString("title"),
+                        description = obj.optString("description", ""),
+                        category = obj.optString("category", "Cá nhân"),
+                        startMillis = obj.getLong("startMillis"),
+                        endMillis = obj.getLong("endMillis"),
+                        location = obj.optString("location", ""),
+                        colorHex = obj.optLong("colorHex", 0xFF0F6CBD),
+                        reminderMinutesBefore = obj.optInt("reminderMinutesBefore", 15),
+                        isAllDay = obj.optBoolean("isAllDay", false)
+                    )
+                )
+                importedCount++
+            }
+        }
+
+        val collectionIdMap = mutableMapOf<Long, Long>()
+        root.optJSONArray("collections")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val oldId = obj.optLong("oldId", -1L)
+                val newId = upsertCollection(
+                    CollectionEntity(
+                        name = obj.getString("name"),
+                        description = obj.optString("description", "")
+                    )
+                )
+                if (oldId > 0) collectionIdMap[oldId] = newId
+                importedCount++
+            }
+        }
+
+        root.optJSONArray("collectionImages")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val fileName = obj.optString("fileName", "")
+                val path = restoredImageMap[fileName] ?: continue
+                val oldColId = if (obj.isNull("oldCollectionId")) null else obj.optLong("oldCollectionId")
+                db.collectionDao().upsertImage(
+                    CollectionImageEntity(
+                        collectionId = oldColId?.let { collectionIdMap[it] },
+                        localFilePath = path,
+                        title = obj.optString("title", ""),
+                        description = obj.optString("description", ""),
+                        tags = obj.optString("tags", ""),
+                        aspectRatio = obj.optDouble("aspectRatio", 0.8).toFloat(),
+                        isFavorite = obj.optBoolean("isFavorite", false)
+                    )
+                )
+                importedCount++
+            }
+        }
+
+        root.optJSONArray("notes")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                upsertNote(
+                    NoteEntity(
+                        title = obj.getString("title"),
+                        content = obj.optString("content", ""),
+                        noteType = obj.optString("noteType", "NOTE"),
+                        folderName = obj.optString("folderName", "Ghi chú"),
+                        tags = obj.optString("tags", ""),
+                        isStarred = obj.optBoolean("isStarred", false),
+                        isTrashed = obj.optBoolean("isTrashed", false)
+                    )
+                )
+                importedCount++
+            }
+        }
+
+        root.optJSONArray("expenses")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                upsertExpense(
+                    ExpenseEntity(
+                        title = obj.getString("title"),
+                        amount = obj.getDouble("amount"),
+                        isIncome = obj.optBoolean("isIncome", false),
+                        category = obj.optString("category", "Ăn uống"),
+                        note = obj.optString("note", ""),
+                        dateMillis = obj.optLong("dateMillis", System.currentTimeMillis())
+                    )
+                )
+                importedCount++
+            }
+        }
+
+        root.optJSONObject("settings")?.let { s ->
+            val cur = getSettingsOnce()
+            updateSettings(
+                cur.copy(
+                    displayName = s.optString("displayName", cur.displayName),
+                    subtitleEmail = s.optString("subtitleEmail", cur.subtitleEmail),
+                    birthDate = s.optString("birthDate", cur.birthDate),
+                    language = s.optString("language", cur.language),
+                    themeMode = s.optString("themeMode", cur.themeMode),
+                    dailyReminderEnabled = s.optBoolean("dailyReminderEnabled", cur.dailyReminderEnabled),
+                    dailyReminderHour = s.optInt("dailyReminderHour", cur.dailyReminderHour),
+                    dailyReminderMinute = s.optInt("dailyReminderMinute", cur.dailyReminderMinute),
+                    dailyReminderDays = s.optString("dailyReminderDays", cur.dailyReminderDays),
+                    dailyReminderText = s.optString("dailyReminderText", cur.dailyReminderText),
+                    morningReminderEnabled = s.optBoolean("morningReminderEnabled", cur.morningReminderEnabled),
+                    homeWidgetsOrder = s.optString("homeWidgetsOrder", cur.homeWidgetsOrder)
+                )
+            )
+        }
+        return importedCount
+    }
+
+    suspend fun seedStarterDataIfRequested() {
+        val today = LocalDate.now().toString()
+        if (db.taskDao().getAllOnce().isEmpty()) {
+            upsertTask(TaskEntity(title = "Hoàn thành kế hoạch tuần", description = "Rà soát các đầu việc ưu tiên cao", priority = TaskPriority.HIGH.name, status = TaskStatus.IN_PROGRESS.name, category = "Công việc", isImportant = true, dueDate = System.currentTimeMillis() + 86_400_000L))
+            upsertTask(TaskEntity(title = "Đọc 20 trang sách", description = "Duy trì thói quen đọc mỗi tối", priority = TaskPriority.MEDIUM.name, status = TaskStatus.TODO.name, category = "Phát triển", dueDate = System.currentTimeMillis()))
+            upsertTask(TaskEntity(title = "Tập thể dục 30 phút", priority = TaskPriority.MEDIUM.name, status = TaskStatus.DONE.name, category = "Sức khỏe"))
+        }
+        if (db.goalDao().getAllOnce().isEmpty()) {
+            upsertGoal(GoalEntity(title = "Thành thạo Jetpack Compose", description = "Xây dựng ứng dụng Android hoàn chỉnh", scope = GoalScope.MONTHLY.name, progressPercent = 65, isStarred = true))
+        }
+        if (db.habitDao().getHabitsOnce().isEmpty()) {
+            val hId = upsertHabit(HabitEntity(title = "Uống đủ 2L nước", description = "Mỗi ngày"))
+            toggleHabitRecord(hId, today, isCurrentlyDone = false)
+        }
+        if (db.collectionDao().getCollectionsOnce().isEmpty()) {
+            upsertCollection(CollectionEntity(name = "Cảm hứng thiết kế", description = "Giao diện tối giản & không gian làm việc"))
+            upsertCollection(CollectionEntity(name = "Khoảnh khắc", description = "Ảnh kỷ niệm hằng ngày"))
+        }
+    }
+}

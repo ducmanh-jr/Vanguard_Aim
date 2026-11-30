@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Bowstring (taut angled string) -->
+    <path
+        android:pathData="M34,37 L44,58 L69,74"
+        android:strokeWidth="2.4"
+        android:strokeColor="#99FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+
+    <!-- Bow limbs (curved arc facing upper-right) -->
+    <path
+        android:pathData="M34,37 C46,29 63,31 71,41 C77,49 77,63 69,74"
+        android:strokeWidth="5.0"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+
+    <!-- Arrow shaft pointing upper-right -->
+    <path
+        android:pathData="M33,73 L74,32"
+        android:strokeWidth="4.4"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+
+    <!-- Arrowhead -->
+    <path
+        android:pathData="M76,30 L61,32 L74,45 Z"
+        android:fillColor="#FFFFFFFF" />
+
+    <!-- Arrow fletching (tail feathers) -->
+    <path
+        android:pathData="M36,70 L28,70 L32,64 Z"
+        android:fillColor="#FFD0E4FF" />
+    <path
+        android:pathData="M38,72 L38,80 L44,76 Z"
+        android:fillColor="#FFD0E4FF" />
+
+</vector>

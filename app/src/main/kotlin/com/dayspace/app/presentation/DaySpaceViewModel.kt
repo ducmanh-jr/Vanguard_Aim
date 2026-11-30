@@ -1,0 +1,473 @@
+package com.dayspace.app.presentation
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.dayspace.app.data.database.AppSettingsEntity
+import com.dayspace.app.data.database.CalendarEventEntity
+import com.dayspace.app.data.database.CollectionEntity
+import com.dayspace.app.data.database.CollectionImageEntity
+import com.dayspace.app.data.database.DailyJournalEntity
+import com.dayspace.app.data.database.ExpenseEntity
+import com.dayspace.app.data.database.GoalEntity
+import com.dayspace.app.data.database.HabitEntity
+import com.dayspace.app.data.database.HabitRecordEntity
+import com.dayspace.app.data.database.NoteEntity
+import com.dayspace.app.data.database.TaskEntity
+import com.dayspace.app.data.notification.DailyNotificationManager
+import com.dayspace.app.data.repository.DaySpaceRepository
+import com.dayspace.app.domain.model.AppLanguage
+import com.dayspace.app.domain.model.AppThemeMode
+import com.dayspace.app.domain.model.MainTab
+import com.dayspace.app.domain.model.TaskStatus
+import com.dayspace.app.domain.model.UtilityFolderType
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+data class DaySpaceUiState(
+    val selectedTab: MainTab = MainTab.HOME,
+    val openFolder: UtilityFolderType? = null,
+    val activeJournalDateKey: String? = null,
+    val searchQuery: String = "",
+    val isSearchActive: Boolean = false,
+    val isCreateSheetOpen: Boolean = false,
+    val isAccountSheetOpen: Boolean = false,
+    val isPinLocked: Boolean = false,
+    val isSettingsLoaded: Boolean = false,
+    val tasks: List<TaskEntity> = emptyList(),
+    val journals: List<DailyJournalEntity> = emptyList(),
+    val goals: List<GoalEntity> = emptyList(),
+    val habits: List<HabitEntity> = emptyList(),
+    val habitRecords: List<HabitRecordEntity> = emptyList(),
+    val calendarEvents: List<CalendarEventEntity> = emptyList(),
+    val collections: List<CollectionEntity> = emptyList(),
+    val collectionImages: List<CollectionImageEntity> = emptyList(),
+    val notes: List<NoteEntity> = emptyList(),
+    val trashedNotes: List<NoteEntity> = emptyList(),
+    val expenses: List<ExpenseEntity> = emptyList(),
+    val settings: AppSettingsEntity = AppSettingsEntity(),
+    val storageBytes: Long = 0L,
+    val feedbackMessage: String? = null
+) {
+    val isEnglish: Boolean get() = settings.language == AppLanguage.EN.code
+}
+
+class DaySpaceViewModel(application: Application) : AndroidViewModel(application) {
+    private val repo = DaySpaceRepository(application)
+
+    private val _selectedTab = MutableStateFlow(MainTab.HOME)
+    private val _openFolder = MutableStateFlow<UtilityFolderType?>(null)
+    private val _activeJournalDateKey = MutableStateFlow<String?>(null)
+    private val _searchQuery = MutableStateFlow("")
+    private val _isSearchActive = MutableStateFlow(false)
+    private val _isCreateSheetOpen = MutableStateFlow(false)
+    private val _isAccountSheetOpen = MutableStateFlow(false)
+    private val _isPinUnlocked = MutableStateFlow(false)
+    private val _isSettingsLoaded = MutableStateFlow(false)
+    private val _feedbackMessage = MutableStateFlow<String?>(null)
+    private val _storageBytes = MutableStateFlow(0L)
+
+    init {
+        viewModelScope.launch {
+            val currentSettings = repo.getSettingsOnce()
+            _isSettingsLoaded.value = true
+            DailyNotificationManager.scheduleAll(getApplication(), currentSettings)
+            _storageBytes.value = repo.getImageStorageBytes()
+        }
+    }
+
+    private val coreDataFlow = combine(
+        repo.tasks,
+        repo.journals,
+        repo.goals,
+        repo.habits,
+        repo.habitRecords
+    ) { tasks, journals, goals, habits, records ->
+        CoreData(tasks, journals, goals, habits, records)
+    }
+
+    private val secondaryDataFlow = combine(
+        repo.calendarEvents,
+        repo.collections,
+        repo.collectionImages,
+        repo.notes,
+        repo.trashedNotes
+    ) { events, collections, images, notes, trashed ->
+        SecondaryData(events, collections, images, notes, trashed)
+    }
+
+    private val uiFlagsFlow = combine(
+        _selectedTab,
+        _openFolder,
+        _activeJournalDateKey,
+        _searchQuery,
+        _isSearchActive
+    ) { tab, folder, journalDate, query, searchActive ->
+        UiFlags(tab, folder, journalDate, query, searchActive)
+    }
+
+    private val modalFlagsFlow = combine(
+        _isCreateSheetOpen,
+        _isAccountSheetOpen,
+        _isPinUnlocked,
+        _isSettingsLoaded,
+        combine(_feedbackMessage, _storageBytes) { f, s -> f to s }
+    ) { createOpen, accountOpen, pinUnlocked, settingsLoaded, (feedback, storage) ->
+        ModalFlags(createOpen, accountOpen, pinUnlocked, settingsLoaded, feedback, storage)
+    }
+
+    val uiState: StateFlow<DaySpaceUiState> = combine(
+        coreDataFlow,
+        secondaryDataFlow,
+        repo.expenses,
+        repo.settings,
+        combine(uiFlagsFlow, modalFlagsFlow) { u, m -> u to m }
+    ) { core, sec, expenses, settings, (ui, modal) ->
+        DaySpaceUiState(
+            selectedTab = ui.tab,
+            openFolder = ui.folder,
+            activeJournalDateKey = ui.journalDate,
+            searchQuery = ui.query,
+            isSearchActive = ui.searchActive,
+            isCreateSheetOpen = modal.createOpen,
+            isAccountSheetOpen = modal.accountOpen,
+            isPinLocked = modal.settingsLoaded && settings.pinCode.length == 6 && !modal.pinUnlocked,
+            isSettingsLoaded = modal.settingsLoaded,
+            tasks = core.tasks,
+            journals = core.journals,
+            goals = core.goals,
+            habits = core.habits,
+            habitRecords = core.records,
+            calendarEvents = sec.events,
+            collections = sec.collections,
+            collectionImages = sec.images,
+            notes = sec.notes,
+            trashedNotes = sec.trashed,
+            expenses = expenses,
+            settings = settings,
+            storageBytes = modal.storage,
+            feedbackMessage = modal.feedback
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DaySpaceUiState())
+
+    fun selectTab(tab: MainTab) {
+        _selectedTab.value = tab
+        if (tab != MainTab.FILES) _openFolder.value = null
+    }
+
+    fun openFolder(folder: UtilityFolderType?) {
+        _selectedTab.value = MainTab.FILES
+        _openFolder.value = folder
+    }
+
+    fun openJournalForDate(dateKey: String?) {
+        _activeJournalDateKey.value = dateKey
+    }
+
+    fun setSearchActive(active: Boolean) {
+        _isSearchActive.value = active
+        if (!active) _searchQuery.value = ""
+    }
+
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun setCreateSheetOpen(open: Boolean) {
+        _isCreateSheetOpen.value = open
+    }
+
+    fun setAccountSheetOpen(open: Boolean) {
+        _isAccountSheetOpen.value = open
+    }
+
+    fun unlockPin() {
+        _isPinUnlocked.value = true
+    }
+
+    fun clearFeedback() {
+        _feedbackMessage.value = null
+    }
+
+    private fun postFeedback(msg: String) {
+        _feedbackMessage.value = msg
+    }
+
+    // Tasks
+    fun saveTask(task: TaskEntity) {
+        viewModelScope.launch {
+            repo.upsertTask(task)
+            postFeedback("Đã lưu công việc")
+        }
+    }
+
+    fun toggleTaskDone(task: TaskEntity) {
+        viewModelScope.launch {
+            val nextStatus = if (task.status == TaskStatus.DONE.name) TaskStatus.TODO.name else TaskStatus.DONE.name
+            repo.upsertTask(task.copy(status = nextStatus))
+        }
+    }
+
+    fun toggleTaskImportant(task: TaskEntity) {
+        viewModelScope.launch {
+            repo.upsertTask(task.copy(isImportant = !task.isImportant))
+        }
+    }
+
+    fun deleteTask(task: TaskEntity) {
+        viewModelScope.launch {
+            repo.deleteTask(task)
+            postFeedback("Đã xóa công việc")
+        }
+    }
+
+    // Journals
+    fun saveJournal(journal: DailyJournalEntity, showToast: Boolean = false) {
+        viewModelScope.launch {
+            repo.upsertJournal(journal)
+            if (showToast) postFeedback("Đã lưu nhật ký ngày ${journal.dateKey}")
+        }
+    }
+
+    // Goals
+    fun saveGoal(goal: GoalEntity) {
+        viewModelScope.launch {
+            repo.upsertGoal(goal)
+            postFeedback("Đã lưu mục tiêu")
+        }
+    }
+
+    fun deleteGoal(goal: GoalEntity) {
+        viewModelScope.launch {
+            repo.deleteGoal(goal)
+            postFeedback("Đã xóa mục tiêu")
+        }
+    }
+
+    // Habits
+    fun saveHabit(habit: HabitEntity) {
+        viewModelScope.launch {
+            repo.upsertHabit(habit)
+            postFeedback("Đã lưu thói quen")
+        }
+    }
+
+    fun deleteHabit(habit: HabitEntity) {
+        viewModelScope.launch {
+            repo.deleteHabit(habit)
+            postFeedback("Đã xóa thói quen")
+        }
+    }
+
+    fun toggleHabitToday(habitId: Long, dateKey: String = LocalDate.now().toString(), isCurrentlyDone: Boolean) {
+        viewModelScope.launch {
+            repo.toggleHabitRecord(habitId, dateKey, isCurrentlyDone)
+        }
+    }
+
+    // Calendar Events
+    fun saveEvent(event: CalendarEventEntity) {
+        viewModelScope.launch {
+            repo.upsertEvent(event)
+            postFeedback("Đã lưu sự kiện")
+        }
+    }
+
+    fun deleteEvent(event: CalendarEventEntity) {
+        viewModelScope.launch {
+            repo.deleteEvent(event)
+            postFeedback("Đã xóa sự kiện")
+        }
+    }
+
+    // Collections & Images
+    fun saveCollection(collection: CollectionEntity) {
+        viewModelScope.launch {
+            repo.upsertCollection(collection)
+            postFeedback("Đã lưu bộ sưu tập")
+        }
+    }
+
+    fun deleteCollection(collection: CollectionEntity) {
+        viewModelScope.launch {
+            repo.deleteCollection(collection)
+            postFeedback("Đã xóa bộ sưu tập")
+        }
+    }
+
+    fun importImage(uri: Uri, title: String, description: String, tags: String, collectionId: Long?) {
+        viewModelScope.launch {
+            val id = repo.importCollectionImage(uri, title, description, tags, collectionId)
+            _storageBytes.value = repo.getImageStorageBytes()
+            if (id != null) {
+                postFeedback("Đã thêm ảnh vào Bộ sưu tập")
+            } else {
+                postFeedback("Không thể đọc tệp ảnh")
+            }
+        }
+    }
+
+    suspend fun importRawImagePath(uri: Uri): String? {
+        val path = repo.importRawImagePath(uri)
+        _storageBytes.value = repo.getImageStorageBytes()
+        return path
+    }
+
+    fun updateImage(image: CollectionImageEntity) {
+        viewModelScope.launch {
+            repo.updateCollectionImage(image)
+        }
+    }
+
+    fun deleteImage(image: CollectionImageEntity) {
+        viewModelScope.launch {
+            repo.deleteCollectionImage(image)
+            _storageBytes.value = repo.getImageStorageBytes()
+            postFeedback("Đã xóa ảnh")
+        }
+    }
+
+    // Notes & Utilities
+    fun saveNote(note: NoteEntity) {
+        viewModelScope.launch {
+            repo.upsertNote(note)
+            postFeedback("Đã lưu ghi chú")
+        }
+    }
+
+    fun moveNoteToTrash(note: NoteEntity) {
+        viewModelScope.launch {
+            repo.moveNoteToTrash(note)
+            postFeedback("Đã chuyển vào Thùng rác")
+        }
+    }
+
+    fun restoreNote(note: NoteEntity) {
+        viewModelScope.launch {
+            repo.restoreNote(note)
+            postFeedback("Đã khôi phục")
+        }
+    }
+
+    fun deleteNotePermanently(note: NoteEntity) {
+        viewModelScope.launch {
+            repo.deleteNotePermanently(note)
+            postFeedback("Đã xóa vĩnh viễn")
+        }
+    }
+
+    // Expenses
+    fun saveExpense(expense: ExpenseEntity) {
+        viewModelScope.launch {
+            repo.upsertExpense(expense)
+            postFeedback("Đã lưu khoản thu/chi")
+        }
+    }
+
+    fun deleteExpense(expense: ExpenseEntity) {
+        viewModelScope.launch {
+            repo.deleteExpense(expense)
+            postFeedback("Đã xóa giao dịch")
+        }
+    }
+
+    // Settings, Backup, Clear Data
+    fun updateSettings(transform: (AppSettingsEntity) -> AppSettingsEntity) {
+        viewModelScope.launch {
+            val current = repo.getSettingsOnce()
+            val updated = transform(current)
+            repo.updateSettings(updated)
+            DailyNotificationManager.scheduleAll(getApplication(), updated)
+        }
+    }
+
+    fun toggleThemeMode(mode: AppThemeMode) {
+        updateSettings { it.copy(themeMode = mode.name) }
+    }
+
+    fun toggleLanguage(lang: AppLanguage) {
+        updateSettings { it.copy(language = lang.code) }
+    }
+
+    fun seedStarterData() {
+        viewModelScope.launch {
+            repo.seedStarterDataIfRequested()
+            postFeedback("Đã tạo dữ liệu mẫu khởi đầu")
+        }
+    }
+
+    suspend fun exportBackupJson(): String = repo.exportBackupJson()
+
+    fun exportFullBackupToZip(destUri: Uri) {
+        viewModelScope.launch {
+            val ok = repo.exportFullBackupToZip(destUri)
+            postFeedback(if (ok) "Đã xuất bản sao lưu .zip (gồm dữ liệu & ảnh)" else "Không thể xuất tệp sao lưu")
+        }
+    }
+
+    fun importFullBackupFromZip(sourceUri: Uri) {
+        viewModelScope.launch {
+            runCatching { repo.importFullBackupFromZip(sourceUri) }
+                .onSuccess { count ->
+                    _storageBytes.value = repo.getImageStorageBytes()
+                    postFeedback("Đã khôi phục $count mục và toàn bộ ảnh")
+                }
+                .onFailure { postFeedback("Tệp sao lưu .zip không hợp lệ") }
+        }
+    }
+
+    fun importBackupJson(json: String) {
+        viewModelScope.launch {
+            runCatching { repo.importBackupJson(json) }
+                .onSuccess { count -> postFeedback("Đã khôi phục $count mục") }
+                .onFailure { postFeedback("Tệp sao lưu không hợp lệ") }
+        }
+    }
+
+    fun clearAllPersonalData() {
+        viewModelScope.launch {
+            repo.clearAllPersonalData()
+            _storageBytes.value = 0L
+            postFeedback("Đã xóa toàn bộ dữ liệu cá nhân")
+        }
+    }
+
+    private data class CoreData(
+        val tasks: List<TaskEntity>,
+        val journals: List<DailyJournalEntity>,
+        val goals: List<GoalEntity>,
+        val habits: List<HabitEntity>,
+        val records: List<HabitRecordEntity>
+    )
+
+    private data class SecondaryData(
+        val events: List<CalendarEventEntity>,
+        val collections: List<CollectionEntity>,
+        val images: List<CollectionImageEntity>,
+        val notes: List<NoteEntity>,
+        val trashed: List<NoteEntity>
+    )
+
+    private data class UiFlags(
+        val tab: MainTab,
+        val folder: UtilityFolderType?,
+        val journalDate: String?,
+        val query: String,
+        val searchActive: Boolean
+    )
+
+    private data class ModalFlags(
+        val createOpen: Boolean,
+        val accountOpen: Boolean,
+        val pinUnlocked: Boolean,
+        val settingsLoaded: Boolean,
+        val feedback: String?,
+        val storage: Long
+    )
+}
