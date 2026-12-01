@@ -1,9 +1,12 @@
 package com.dayspace.app.presentation.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Flag
@@ -91,12 +95,40 @@ fun OneDriveCreateFabSheet(
     onSaveEvent: (CalendarEventEntity) -> Unit,
     onSaveNote: (NoteEntity) -> Unit,
     onSaveExpense: (ExpenseEntity) -> Unit,
-    onImportImage: (Uri, String, String, String, Long?) -> Unit
+    onImportImage: (Uri, String, String, String, Long?) -> Unit,
+    onImportMultipleImages: (List<Uri>, Long?) -> Unit = { _, _ -> },
+    onImportFolderAsBoard: (Uri) -> Unit = {}
 ) {
-    var activeDialog by remember { mutableStateOf<CreateActionType?>(null) }
+    val initialDialog = remember(state.selectedTab, state.openFolder) {
+        if (state.selectedTab == MainTab.FILES) {
+            when (state.openFolder) {
+                UtilityFolderType.TASKS -> CreateActionType.TASK
+                UtilityFolderType.GOALS -> CreateActionType.GOAL
+                UtilityFolderType.EXPENSES -> CreateActionType.EXPENSE
+                UtilityFolderType.NOTES,
+                UtilityFolderType.SHOPPING,
+                UtilityFolderType.REMINDERS,
+                UtilityFolderType.DOCUMENTS -> CreateActionType.NOTE
+                UtilityFolderType.JOURNALS -> CreateActionType.JOURNAL
+                null -> null
+            }
+        } else {
+            null
+        }
+    }
+
+    var activeDialog by remember(state.selectedTab, state.openFolder) { mutableStateOf(initialDialog) }
     var pendingPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var cameraTempUri by remember { mutableStateOf<Uri?>(null) }
     val context = LocalContext.current
+
+    if (activeDialog == CreateActionType.JOURNAL) {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            onDismiss()
+            onOpenJournalToday()
+        }
+        return
+    }
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -104,6 +136,24 @@ fun OneDriveCreateFabSheet(
         if (uri != null) {
             pendingPhotoUri = uri
             activeDialog = CreateActionType.PHOTO
+        }
+    }
+
+    val multiPhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(20)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            onImportMultipleImages(uris, null)
+            onDismiss()
+        }
+    }
+
+    val folderPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            onImportFolderAsBoard(treeUri)
+            onDismiss()
         }
     }
 
@@ -117,6 +167,22 @@ fun OneDriveCreateFabSheet(
         }
     }
 
+    val launchCamera: () -> Unit = {
+        runCatching {
+            val cacheDir = File(context.cacheDir, "camera_cache").apply { mkdirs() }
+            val file = File(cacheDir, "cam_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            cameraTempUri = uri
+            cameraLauncher.launch(uri)
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchCamera()
+    }
+
     if (activeDialog == null) {
         ModalBottomSheet(onDismissRequest = onDismiss) {
             Column(
@@ -124,32 +190,74 @@ fun OneDriveCreateFabSheet(
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 24.dp)
             ) {
+                val sheetTitle = when (state.selectedTab) {
+                    MainTab.PLANS -> if (state.isEnglish) "Add to Plans" else "Thêm vào Kế hoạch"
+                    MainTab.PHOTOS -> if (state.isEnglish) "Add to Gallery" else "Thêm vào Bộ sưu tập"
+                    MainTab.FILES -> if (state.isEnglish) "Add to My Space" else "Thêm vào Không gian"
+                    else -> if (state.isEnglish) "Quick create" else "Tạo nhanh trong DaySpace"
+                }
                 Text(
-                    text = if (state.isEnglish) "Create new" else "Tạo mới trong DaySpace",
+                    text = sheetTitle,
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
-                SheetActionRow(Icons.Filled.TaskAlt, "Công việc mới") { activeDialog = CreateActionType.TASK }
-                SheetActionRow(Icons.Filled.Book, "Viết nhật ký hôm nay") {
-                    onDismiss()
-                    onOpenJournalToday()
+
+                when (state.selectedTab) {
+                    MainTab.PLANS -> {
+                        SheetActionRow(Icons.Filled.Flag, "Tạo mục tiêu") { activeDialog = CreateActionType.GOAL }
+                        SheetActionRow(Icons.Filled.Repeat, "Tạo thói quen hằng ngày") { activeDialog = CreateActionType.HABIT }
+                        SheetActionRow(Icons.Filled.Event, "Thêm sự kiện / Lịch") { activeDialog = CreateActionType.EVENT }
+                        SheetActionRow(Icons.Filled.TaskAlt, "Công việc cần làm") { activeDialog = CreateActionType.TASK }
+                    }
+                    MainTab.PHOTOS -> {
+                        SheetActionRow(Icons.Filled.AddPhotoAlternate, "Chọn nhiều ảnh từ thư viện") {
+                            multiPhotoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
+                        SheetActionRow(Icons.Filled.AddPhotoAlternate, "Chọn 1 ảnh (kèm tiêu đề & thẻ)") {
+                            photoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
+                        SheetActionRow(Icons.Filled.CameraAlt, "Chụp ảnh mới bằng Camera") {
+                            val hasCam = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.CAMERA
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasCam) launchCamera()
+                            else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                        SheetActionRow(Icons.Filled.CreateNewFolder, "Tải thư mục ảnh thành Bảng") {
+                            folderPicker.launch(null)
+                        }
+                    }
+                    MainTab.FILES -> {
+                        SheetActionRow(Icons.Filled.TaskAlt, "Công việc mới") { activeDialog = CreateActionType.TASK }
+                        SheetActionRow(Icons.Filled.Book, "Viết nhật ký hôm nay") {
+                            onDismiss()
+                            onOpenJournalToday()
+                        }
+                        SheetActionRow(Icons.Filled.Description, "Ghi chú / Mua sắm / Việc cần nhớ") {
+                            activeDialog = CreateActionType.NOTE
+                        }
+                        SheetActionRow(Icons.Filled.AttachMoney, "Ghi nhận thu / chi") { activeDialog = CreateActionType.EXPENSE }
+                    }
+                    else -> {
+                        SheetActionRow(Icons.Filled.TaskAlt, "Công việc mới") { activeDialog = CreateActionType.TASK }
+                        SheetActionRow(Icons.Filled.Book, "Viết nhật ký hôm nay") {
+                            onDismiss()
+                            onOpenJournalToday()
+                        }
+                        SheetActionRow(Icons.Filled.Description, "Ghi chú nhanh") { activeDialog = CreateActionType.NOTE }
+                        SheetActionRow(Icons.Filled.AttachMoney, "Ghi nhận thu / chi") { activeDialog = CreateActionType.EXPENSE }
+                        SheetActionRow(Icons.Filled.Flag, "Tạo mục tiêu") { activeDialog = CreateActionType.GOAL }
+                        SheetActionRow(Icons.Filled.AddPhotoAlternate, "Thêm ảnh vào Bộ sưu tập") {
+                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                    }
                 }
-                SheetActionRow(Icons.Filled.AddPhotoAlternate, "Chọn ảnh từ thư viện") {
-                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }
-                SheetActionRow(Icons.Filled.CameraAlt, "Chụp ảnh mới bằng Camera") {
-                    val cacheDir = File(context.cacheDir, "camera_cache").apply { mkdirs() }
-                    val file = File(cacheDir, "cam_${System.currentTimeMillis()}.jpg")
-                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                    cameraTempUri = uri
-                    cameraLauncher.launch(uri)
-                }
-                SheetActionRow(Icons.Filled.Flag, "Tạo mục tiêu") { activeDialog = CreateActionType.GOAL }
-                SheetActionRow(Icons.Filled.Repeat, "Tạo thói quen hằng ngày") { activeDialog = CreateActionType.HABIT }
-                SheetActionRow(Icons.Filled.Event, "Thêm sự kiện / Lịch") { activeDialog = CreateActionType.EVENT }
-                SheetActionRow(Icons.Filled.Description, "Ghi chú / Mua sắm / Việc cần nhớ") { activeDialog = CreateActionType.NOTE }
-                SheetActionRow(Icons.Filled.AttachMoney, "Ghi nhận thu / chi") { activeDialog = CreateActionType.EXPENSE }
             }
         }
     }

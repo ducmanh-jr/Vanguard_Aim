@@ -340,6 +340,12 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
             onSaveExpense = { viewModel.saveExpense(it) },
             onImportImage = { uri, title, desc, tags, colId ->
                 viewModel.importImage(uri, title, desc, tags, colId)
+            },
+            onImportMultipleImages = { uris, colId ->
+                viewModel.importMultipleImages(uris, colId)
+            },
+            onImportFolderAsBoard = { treeUri ->
+                viewModel.importFolderAsBoard(treeUri)
             }
         )
     }

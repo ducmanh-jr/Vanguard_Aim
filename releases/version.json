@@ -1,6 +1,6 @@
 {
-  "versionCode": 12,
-  "versionName": "1.0.11",
+  "versionCode": 13,
+  "versionName": "1.0.12",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Tự động đọc ngày chụp thật của ảnh (EXIF Date Taken / ngày tệp) khi tải thư mục hoặc ảnh lẻ để luôn xếp ảnh mới chụp nhất lên đầu"
+  "changelog": "• Nút dấu cộng (+) thông minh theo từng tab: chỉ hiện chức năng của Kế hoạch khi ở tab Kế hoạch, của Bộ sưu tập khi ở tab Bộ sưu tập, và mở thẳng đúng mục khi đang ở trong thư mục"
 }
