@@ -21,13 +21,23 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,9 +45,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dayspace.app.data.notification.DailyReminderWorker
+import com.dayspace.app.data.update.UpdateDownloadState
 import com.dayspace.app.domain.model.AppThemeMode
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.presentation.DaySpaceViewModel
@@ -279,7 +291,8 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         onImportZipBackup = { uri, replace -> viewModel.importFullBackupFromZip(uri, replace) },
                         onRestoreNote = { viewModel.restoreNote(it) },
                         onDeleteNotePermanently = { viewModel.deleteNotePermanently(it) },
-                        onClearAllData = { viewModel.clearAllPersonalData() }
+                        onClearAllData = { viewModel.clearAllPersonalData() },
+                        onCheckUpdate = { viewModel.checkForAppUpdate(manual = true) }
                     )
                 }
             }
@@ -312,6 +325,80 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
             onSaveExpense = { viewModel.saveExpense(it) },
             onImportImage = { uri, title, desc, tags, colId ->
                 viewModel.importImage(uri, title, desc, tags, colId)
+            }
+        )
+    }
+
+    state.availableUpdate?.let { update ->
+        val dlState = state.updateDownloadState
+        val isDownloading = dlState is UpdateDownloadState.Downloading
+        AlertDialog(
+            onDismissRequest = { if (!isDownloading) viewModel.dismissUpdateDialog() },
+            title = { Text("Đã có bản cập nhật mới (${update.versionName})") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (update.changelog.isNotBlank()) {
+                        Text(
+                            text = update.changelog,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    } else {
+                        Text(
+                            text = "Phiên bản ${update.versionName} đã sẵn sàng. Nhấn cập nhật để tải và cài đặt đè mà vẫn giữ nguyên dữ liệu của bạn.",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    when (dlState) {
+                        is UpdateDownloadState.Downloading -> {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            LinearProgressIndicator(
+                                progress = { (dlState.progressPercent / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "Đang tải bản cập nhật... ${dlState.progressPercent}%",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        is UpdateDownloadState.ReadyToInstall -> {
+                            Text(
+                                text = "Đã tải xong! Nhấn Cài đặt ngay để cập nhật.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        is UpdateDownloadState.Error -> {
+                            Text(
+                                text = "Lỗi tải xuống: ${dlState.message}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        UpdateDownloadState.Idle -> Unit
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isDownloading,
+                    onClick = { viewModel.startUpdateDownloadOrInstall() }
+                ) {
+                    Text(
+                        when (dlState) {
+                            is UpdateDownloadState.Downloading -> "Đang tải..."
+                            is UpdateDownloadState.ReadyToInstall -> "Cài đặt ngay"
+                            is UpdateDownloadState.Error -> "Thử lại"
+                            UpdateDownloadState.Idle -> "Cập nhật ngay"
+                        }
+                    )
+                }
+            },
+            dismissButton = {
+                if (!isDownloading) {
+                    TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
+                        Text("Để sau")
+                    }
+                }
             }
         )
     }

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.RestoreFromTrash
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -95,6 +96,7 @@ fun MeScreen(
     onRestoreNote: (NoteEntity) -> Unit,
     onDeleteNotePermanently: (NoteEntity) -> Unit,
     onClearAllData: () -> Unit,
+    onCheckUpdate: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -229,6 +231,12 @@ fun MeScreen(
                 title = "Tạo dữ liệu mẫu trải nghiệm",
                 subtitle = "Thêm nhanh một vài công việc, mục tiêu và thói quen mẫu",
                 onClick = onSeedStarterData
+            )
+            MeMenuRow(
+                icon = Icons.Filled.SystemUpdate,
+                title = "Kiểm tra cập nhật",
+                subtitle = "Kiểm tra phiên bản DaySpace mới qua Internet",
+                onClick = onCheckUpdate
             )
             MeMenuRow(
                 icon = Icons.Filled.Info,

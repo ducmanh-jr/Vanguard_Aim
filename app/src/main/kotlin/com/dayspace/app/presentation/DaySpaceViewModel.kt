@@ -17,6 +17,10 @@ import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.notification.DailyNotificationManager
 import com.dayspace.app.data.repository.DaySpaceRepository
+import com.dayspace.app.data.update.AppUpdateInfo
+import com.dayspace.app.data.update.AppUpdateManager
+import com.dayspace.app.data.update.UpdateCheckResult
+import com.dayspace.app.data.update.UpdateDownloadState
 import com.dayspace.app.domain.model.AppLanguage
 import com.dayspace.app.domain.model.AppThemeMode
 import com.dayspace.app.domain.model.MainTab
@@ -53,7 +57,9 @@ data class DaySpaceUiState(
     val expenses: List<ExpenseEntity> = emptyList(),
     val settings: AppSettingsEntity = AppSettingsEntity(),
     val storageBytes: Long = 0L,
-    val feedbackMessage: String? = null
+    val feedbackMessage: String? = null,
+    val availableUpdate: AppUpdateInfo? = null,
+    val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle
 ) {
     val isEnglish: Boolean get() = settings.language == AppLanguage.EN.code
 }
@@ -72,6 +78,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _isSettingsLoaded = MutableStateFlow(false)
     private val _feedbackMessage = MutableStateFlow<String?>(null)
     private val _storageBytes = MutableStateFlow(0L)
+    private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
+    private val _updateDownloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
 
     init {
         viewModelScope.launch {
@@ -81,6 +89,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             repo.cleanupOrphanedStorage()
             _storageBytes.value = repo.getImageStorageBytes()
         }
+        checkForAppUpdate(manual = false)
     }
 
     private val coreDataFlow = combine(
@@ -118,9 +127,20 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         _isAccountSheetOpen,
         _isPinUnlocked,
         _isSettingsLoaded,
-        combine(_feedbackMessage, _storageBytes) { f, s -> f to s }
-    ) { createOpen, accountOpen, pinUnlocked, settingsLoaded, (feedback, storage) ->
-        ModalFlags(createOpen, accountOpen, pinUnlocked, settingsLoaded, feedback, storage)
+        combine(_feedbackMessage, _storageBytes, _availableUpdate, _updateDownloadState) { f, s, u, d ->
+            ExtraFlags(f, s, u, d)
+        }
+    ) { createOpen, accountOpen, pinUnlocked, settingsLoaded, extra ->
+        ModalFlags(
+            createOpen,
+            accountOpen,
+            pinUnlocked,
+            settingsLoaded,
+            extra.feedback,
+            extra.storage,
+            extra.update,
+            extra.downloadState
+        )
     }
 
     val uiState: StateFlow<DaySpaceUiState> = combine(
@@ -153,7 +173,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             expenses = expenses,
             settings = settings,
             storageBytes = modal.storage,
-            feedbackMessage = modal.feedback
+            feedbackMessage = modal.feedback,
+            availableUpdate = modal.availableUpdate,
+            updateDownloadState = modal.updateDownloadState
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DaySpaceUiState())
 
@@ -194,6 +216,60 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
 
     fun clearFeedback() {
         _feedbackMessage.value = null
+    }
+
+    fun checkForAppUpdate(manual: Boolean = false) {
+        viewModelScope.launch {
+            when (val result = AppUpdateManager.checkForUpdate(getApplication())) {
+                is UpdateCheckResult.Available -> {
+                    _availableUpdate.value = result.info
+                    _updateDownloadState.value = UpdateDownloadState.Idle
+                }
+                UpdateCheckResult.UpToDate -> {
+                    if (manual) postFeedback("Bạn đang dùng phiên bản mới nhất")
+                }
+                UpdateCheckResult.Failed -> {
+                    if (manual) postFeedback("Không thể kiểm tra cập nhật. Hãy kiểm tra kết nối mạng.")
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        if (_updateDownloadState.value !is UpdateDownloadState.Downloading) {
+            _availableUpdate.value = null
+            _updateDownloadState.value = UpdateDownloadState.Idle
+        }
+    }
+
+    fun startUpdateDownloadOrInstall() {
+        val update = _availableUpdate.value ?: return
+        val currentDownload = _updateDownloadState.value
+        if (currentDownload is UpdateDownloadState.Downloading) return
+        if (currentDownload is UpdateDownloadState.ReadyToInstall) {
+            val launched = AppUpdateManager.installApk(getApplication(), currentDownload.apkFile)
+            if (!launched) {
+                postFeedback("Vui lòng bật quyền cài đặt ứng dụng từ nguồn này rồi nhấn Cài đặt lại")
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _updateDownloadState.value = UpdateDownloadState.Downloading(0)
+            AppUpdateManager.downloadApk(
+                context = getApplication(),
+                apkUrl = update.apkUrl,
+                onProgress = { pct -> _updateDownloadState.value = UpdateDownloadState.Downloading(pct) }
+            ).onSuccess { apkFile ->
+                _updateDownloadState.value = UpdateDownloadState.ReadyToInstall(apkFile)
+                val launched = AppUpdateManager.installApk(getApplication(), apkFile)
+                if (!launched) {
+                    postFeedback("Vui lòng bật quyền cài đặt ứng dụng từ nguồn này rồi nhấn Cài đặt")
+                }
+            }.onFailure { err ->
+                _updateDownloadState.value = UpdateDownloadState.Error(err.message ?: "Tải xuống thất bại")
+            }
+        }
     }
 
     private fun postFeedback(msg: String) {
@@ -486,12 +562,21 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val searchActive: Boolean
     )
 
+    private data class ExtraFlags(
+        val feedback: String?,
+        val storage: Long,
+        val update: AppUpdateInfo?,
+        val downloadState: UpdateDownloadState
+    )
+
     private data class ModalFlags(
         val createOpen: Boolean,
         val accountOpen: Boolean,
         val pinUnlocked: Boolean,
         val settingsLoaded: Boolean,
         val feedback: String?,
-        val storage: Long
+        val storage: Long,
+        val availableUpdate: AppUpdateInfo?,
+        val updateDownloadState: UpdateDownloadState
     )
 }
