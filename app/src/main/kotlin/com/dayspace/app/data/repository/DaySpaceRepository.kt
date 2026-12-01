@@ -113,7 +113,8 @@ class DaySpaceRepository(private val context: Context) {
         title: String,
         description: String,
         tags: String,
-        collectionId: Long?
+        collectionId: Long?,
+        overrideCreatedAt: Long? = null
     ): Long? {
         val saved = imageStorage.importFromUri(uri) ?: return null
         return db.collectionDao().upsertImage(
@@ -124,7 +125,7 @@ class DaySpaceRepository(private val context: Context) {
                 description = description,
                 tags = tags,
                 aspectRatio = saved.aspectRatio,
-                createdAt = saved.capturedAtMillis
+                createdAt = overrideCreatedAt ?: System.currentTimeMillis()
             )
         )
     }
@@ -197,12 +198,27 @@ class DaySpaceRepository(private val context: Context) {
             .find { it.name.equals(folderName, ignoreCase = true) }
         val boardId = existingBoard?.id ?: upsertCollection(CollectionEntity(name = folderName))
 
-        var importedCount = 0
-        imageUris.forEach { imgUri ->
-            val id = importCollectionImage(imgUri, title = "", description = "", tags = "", collectionId = boardId)
-            if (id != null) importedCount++
+        val importedResults = imageUris.mapNotNull { imgUri ->
+            imageStorage.importFromUri(imgUri)
+        }.sortedBy { it.capturedAtMillis }
+
+        val batchNow = System.currentTimeMillis()
+        val total = importedResults.size
+        importedResults.forEachIndexed { index, saved ->
+            val batchTimestamp = batchNow - (total - 1 - index).toLong()
+            db.collectionDao().upsertImage(
+                CollectionImageEntity(
+                    collectionId = boardId,
+                    localFilePath = saved.absolutePath,
+                    title = "",
+                    description = "",
+                    tags = "",
+                    aspectRatio = saved.aspectRatio,
+                    createdAt = batchTimestamp
+                )
+            )
         }
-        folderName to importedCount
+        folderName to total
     }
 
     private fun isImageExtension(name: String): Boolean {

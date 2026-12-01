@@ -1,6 +1,6 @@
 {
-  "versionCode": 13,
-  "versionName": "1.0.12",
+  "versionCode": 14,
+  "versionName": "1.0.13",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Nút dấu cộng (+) thông minh theo từng tab: chỉ hiện chức năng của Kế hoạch khi ở tab Kế hoạch, của Bộ sưu tập khi ở tab Bộ sưu tập, và mở thẳng đúng mục khi đang ở trong thư mục"
+  "changelog": "• Bỏ thanh lướt nhanh bên cạnh ở Bộ sưu tập\n• Chuẩn hóa thứ tự ảnh: ảnh tải lẻ luôn ở đầu theo thời gian tải lên; ảnh tải theo thư mục xếp theo thời gian tải thư mục và sắp xếp nội bộ theo ngày chụp mới nhất"
 }

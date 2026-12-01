@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,20 +17,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
@@ -44,8 +39,6 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -62,29 +55,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import kotlin.math.roundToInt
 import com.dayspace.app.data.database.CollectionEntity
 import com.dayspace.app.data.database.CollectionImageEntity
 import com.dayspace.app.presentation.DaySpaceUiState
@@ -129,8 +113,6 @@ fun PhotosScreen(
     var showTimeMenu by remember { mutableStateOf(false) }
     var gridColumns by remember { mutableIntStateOf(2) } // 2, 3, or 4 columns
     var activePinId by remember { mutableStateOf<Long?>(null) }
-    val staggeredGridState = rememberLazyStaggeredGridState()
-    val scope = rememberCoroutineScope()
     var saveToBoardTargets by remember { mutableStateOf<List<CollectionImageEntity>>(emptyList()) }
     var deleteConfirmImages by remember { mutableStateOf<List<CollectionImageEntity>>(emptyList()) }
     var deleteConfirmBoards by remember { mutableStateOf<List<CollectionEntity>>(emptyList()) }
@@ -565,11 +547,6 @@ fun PhotosScreen(
                             3 -> 10
                             else -> 12
                         }
-                        val firstVisibleIndex by remember {
-                            derivedStateOf { staggeredGridState.firstVisibleItemIndex }
-                        }
-                        var isScrubbing by remember { mutableStateOf(false) }
-                        var scrubFraction by remember { mutableFloatStateOf(0f) }
 
                         Box(
                             modifier = Modifier
@@ -600,7 +577,6 @@ fun PhotosScreen(
                                 }
                         ) {
                             LazyVerticalStaggeredGrid(
-                                state = staggeredGridState,
                                 columns = StaggeredGridCells.Fixed(gridColumns),
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = gridGap, end = gridGap, top = 4.dp, bottom = 110.dp),
@@ -633,133 +609,6 @@ fun PhotosScreen(
                                         onEdit = { activePinId = image.id },
                                         onDelete = { deleteConfirmImages = listOf(image) }
                                     )
-                                }
-                            }
-
-                            // Side Quick-Scroll & Fast-Jump Rail
-                            if (filteredImages.size > 4) {
-                                val currentFraction = if (isScrubbing) {
-                                    scrubFraction
-                                } else {
-                                    (firstVisibleIndex.toFloat() / (filteredImages.size - 1).coerceAtLeast(1)).coerceIn(0f, 1f)
-                                }
-                                val previewIndex = (currentFraction * (filteredImages.size - 1)).roundToInt()
-                                    .coerceIn(0, filteredImages.lastIndex)
-                                val previewDateText = remember(previewIndex, filteredImages) {
-                                    val ts = filteredImages[previewIndex].createdAt
-                                    Instant.ofEpochMilli(ts)
-                                        .atZone(ZoneId.systemDefault())
-                                        .toLocalDate()
-                                        .format(DateTimeFormatter.ofPattern("MM/yyyy"))
-                                }
-
-                                Row(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .padding(end = 4.dp, bottom = 64.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (isScrubbing) {
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = DaySpaceTheme.colors.textPrimary,
-                                            shadowElevation = 4.dp,
-                                            modifier = Modifier.padding(end = 6.dp)
-                                        ) {
-                                            Text(
-                                                text = previewDateText,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.background,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                            )
-                                        }
-                                    }
-
-                                    Surface(
-                                        shape = RoundedCornerShape(20.dp),
-                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                                        shadowElevation = 3.dp,
-                                        tonalElevation = 2.dp
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            IconButton(
-                                                onClick = {
-                                                    scope.launch { staggeredGridState.animateScrollToItem(0) }
-                                                },
-                                                modifier = Modifier.size(28.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.KeyboardArrowUp,
-                                                    contentDescription = "Top",
-                                                    tint = DaySpaceTheme.colors.textPrimary,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-
-                                            var trackHeightPx by remember { mutableIntStateOf(1) }
-                                            Box(
-                                                modifier = Modifier
-                                                    .width(24.dp)
-                                                    .height(110.dp)
-                                                    .onSizeChanged { trackHeightPx = it.height.coerceAtLeast(1) }
-                                                    .pointerInput(filteredImages.size) {
-                                                        detectVerticalDragGestures(
-                                                            onDragStart = { offset ->
-                                                                isScrubbing = true
-                                                                scrubFraction = (offset.y / trackHeightPx).coerceIn(0f, 1f)
-                                                            },
-                                                            onDragEnd = { isScrubbing = false },
-                                                            onDragCancel = { isScrubbing = false },
-                                                            onVerticalDrag = { change, _ ->
-                                                                change.consume()
-                                                                val f = (change.position.y / trackHeightPx).coerceIn(0f, 1f)
-                                                                scrubFraction = f
-                                                                val targetIdx = (f * (filteredImages.size - 1)).roundToInt()
-                                                                    .coerceIn(0, filteredImages.lastIndex)
-                                                                scope.launch { staggeredGridState.scrollToItem(targetIdx) }
-                                                            }
-                                                        )
-                                                    },
-                                                contentAlignment = Alignment.TopCenter
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .width(3.dp)
-                                                        .fillMaxHeight()
-                                                        .clip(RoundedCornerShape(2.dp))
-                                                        .background(DaySpaceTheme.colors.divider)
-                                                )
-                                                val thumbTravelPx = (trackHeightPx - 48).coerceAtLeast(1)
-                                                Box(
-                                                    modifier = Modifier
-                                                        .offset { IntOffset(0, (currentFraction * thumbTravelPx).roundToInt()) }
-                                                        .size(width = 12.dp, height = 22.dp)
-                                                        .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.primary)
-                                                )
-                                            }
-
-                                            IconButton(
-                                                onClick = {
-                                                    scope.launch {
-                                                        staggeredGridState.animateScrollToItem(filteredImages.lastIndex)
-                                                    }
-                                                },
-                                                modifier = Modifier.size(28.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.KeyboardArrowDown,
-                                                    contentDescription = "Bottom",
-                                                    tint = DaySpaceTheme.colors.textPrimary,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-                                    }
                                 }
                             }
                         }
