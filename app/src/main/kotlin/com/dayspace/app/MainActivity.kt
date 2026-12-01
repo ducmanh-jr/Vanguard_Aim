@@ -28,6 +28,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,12 +63,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.abs
 import com.dayspace.app.data.notification.DailyReminderWorker
 import com.dayspace.app.data.update.UpdateDownloadState
 import com.dayspace.app.domain.model.AppThemeMode
@@ -257,6 +262,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
     )
     val maxWorldScrubPx = with(density) { 42.dp.toPx() }
     val maxChromeScrubPx = with(density) { 12.dp.toPx() }
+    var blockMainTabSwipe by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -299,6 +305,36 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .pointerInput(state.selectedTab, portalController.isLiftedOrFlying, blockMainTabSwipe) {
+                        if (portalController.isLiftedOrFlying || blockMainTabSwipe) return@pointerInput
+                        val triggerPx = with(density) { 64.dp.toPx() }
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var totalDx = 0f
+                            var totalDy = 0f
+                            var prev = down.position
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Main)
+                                if (event.changes.count { it.pressed } > 1) break
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed || change.isConsumed) break
+                                val delta = change.position - prev
+                                prev = change.position
+                                totalDx += delta.x
+                                totalDy += delta.y
+                                if (abs(totalDx) > triggerPx && abs(totalDx) > abs(totalDy) * 1.45f) {
+                                    val tabs = MainTab.entries
+                                    val curIdx = tabs.indexOf(state.selectedTab)
+                                    val nextIdx = if (totalDx < 0f) curIdx + 1 else curIdx - 1
+                                    if (nextIdx in tabs.indices) {
+                                        change.consume()
+                                        viewModel.selectTab(tabs[nextIdx])
+                                    }
+                                    break
+                                }
+                            }
+                        }
+                    }
                     .graphicsLayer {
                         val s = worldRecedeScaleState.value
                         scaleX = s
@@ -402,6 +438,12 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                             onToggleTaskDone = { viewModel.toggleTaskDone(it) },
                             onSaveTask = { viewModel.saveTask(it) },
                             onOpenFolder = { viewModel.openFolder(it) },
+                            onSetCalendarMonthView = { viewModel.setPlansCalendarMonthView(it) },
+                            onSwitchAdjacentTab = { delta ->
+                                val tabs = MainTab.entries
+                                val next = (tabs.indexOf(MainTab.PLANS) + delta).coerceIn(0, tabs.lastIndex)
+                                viewModel.selectTab(tabs[next])
+                            },
                             portalFocusTarget = portalController.activeFocusDestination,
                             highlightedPortalTarget = portalController.highlightedDestination,
                             onReportTargetRect = { dest, rect -> portalController.reportDestinationRect(dest, rect) }
@@ -413,6 +455,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                             onImportMultipleImages = { uris, colId -> viewModel.importMultipleImages(uris, colId) },
                             onImportFolderAsBoard = { treeUri -> viewModel.importFolderAsBoard(treeUri) },
                             onSetGridColumns = { cols -> viewModel.setPhotoGridColumns(cols) },
+                            onOverlayActiveChange = { blockMainTabSwipe = it },
                             onCreateCollection = { viewModel.saveCollection(it) },
                             onDeleteCollection = { viewModel.deleteCollection(it) },
                             onUpdateImage = { viewModel.updateImage(it) },

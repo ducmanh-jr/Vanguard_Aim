@@ -1,10 +1,8 @@
 package com.dayspace.app.presentation.screens
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -13,11 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +30,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
@@ -62,24 +58,28 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.dayspace.app.data.database.CalendarEventEntity
 import com.dayspace.app.data.database.GoalEntity
@@ -92,6 +92,7 @@ import com.dayspace.app.domain.model.UtilityFolderType
 import com.dayspace.app.domain.model.deadlineLabel
 import com.dayspace.app.domain.model.nextSuggestedTaskTitle
 import com.dayspace.app.domain.model.parsedSteps
+import com.dayspace.app.domain.model.scheduledDaysSet
 import com.dayspace.app.domain.model.withProgressPercent
 import com.dayspace.app.domain.model.withToggledStep
 import com.dayspace.app.presentation.DaySpaceUiState
@@ -100,12 +101,12 @@ import com.dayspace.app.ui.components.OneDriveFileRow
 import com.dayspace.app.ui.components.OneDrivePillStrip
 import com.dayspace.app.ui.components.OneDriveProgressBar
 import com.dayspace.app.ui.theme.DaySpaceTheme
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-
-private val PlansEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -121,6 +122,8 @@ fun PlansScreen(
     onToggleTaskDone: (TaskEntity) -> Unit,
     onSaveTask: (TaskEntity) -> Unit = {},
     onOpenFolder: (UtilityFolderType) -> Unit,
+    onSetCalendarMonthView: (Boolean) -> Unit = {},
+    onSwitchAdjacentTab: (Int) -> Unit = {},
     portalFocusTarget: PortalDestination? = null,
     highlightedPortalTarget: PortalDestination? = null,
     onReportTargetRect: (PortalDestination, Rect) -> Unit = { _, _ -> },
@@ -128,20 +131,20 @@ fun PlansScreen(
 ) {
     val isEn = state.isEnglish
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val zoneId = remember { ZoneId.systemDefault() }
     val today = remember { LocalDate.now() }
 
-    var selectedSection by remember {
-        mutableIntStateOf(
-            when (portalFocusTarget) {
-                is PortalDestination.PlanGoal -> 1
-                is PortalDestination.PlanHabit -> 2
-                else -> 0
-            }
-        )
-    } // 0: Lịch, 1: Mục tiêu, 2: Thói quen, 3: Quan trọng
+    val pagerState = rememberPagerState(
+        initialPage = when (portalFocusTarget) {
+            is PortalDestination.PlanGoal -> 1
+            is PortalDestination.PlanHabit -> 2
+            else -> 0
+        },
+        pageCount = { 4 }
+    )
 
-    var isMonthView by remember { mutableStateOf(false) }
+    val isMonthView = state.plansCalendarMonthView
     var selectedCalendarDate by remember {
         mutableStateOf(
             if (portalFocusTarget is PortalDestination.PlanEvent) {
@@ -157,6 +160,22 @@ fun PlansScreen(
     val eventsListState = rememberLazyListState()
     val goalsListState = rememberLazyListState()
     val habitsListState = rememberLazyListState()
+
+    val daySummaries = remember(
+        state.calendarEvents,
+        state.goals,
+        state.tasks,
+        state.habitRecords,
+        zoneId
+    ) {
+        buildCalendarDaySummaries(
+            events = state.calendarEvents,
+            goals = state.goals,
+            tasks = state.tasks,
+            habitRecords = state.habitRecords,
+            zoneId = zoneId
+        )
+    }
 
     val sortedGoals = remember(state.goals, goalScopeFilter) {
         val base = if (goalScopeFilter == "ALL") state.goals else state.goals.filter { it.scope == goalScopeFilter }
@@ -182,7 +201,7 @@ fun PlansScreen(
     LaunchedEffect(portalFocusTarget) {
         when (portalFocusTarget) {
             is PortalDestination.PlanGoal -> {
-                selectedSection = 1
+                pagerState.scrollToPage(1)
                 goalScopeFilter = "ALL"
                 val allSorted = state.goals.sortedWith(
                     compareBy<GoalEntity> { it.status == TaskStatus.DONE.name || it.progressPercent >= 100 }
@@ -213,10 +232,9 @@ fun PlansScreen(
                 }
             }
             is PortalDestination.PlanEvent -> {
-                selectedSection = 0
+                pagerState.scrollToPage(0)
                 val ev = state.calendarEvents.find { it.id == portalFocusTarget.eventId }
                 if (ev != null) {
-                    isMonthView = false
                     val evDate = Instant.ofEpochMilli(ev.startMillis).atZone(zoneId).toLocalDate()
                     selectedCalendarDate = evDate
                     val dayStart = evDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
@@ -231,7 +249,7 @@ fun PlansScreen(
                 }
             }
             is PortalDestination.PlanHabit -> {
-                selectedSection = 2
+                pagerState.scrollToPage(2)
                 val idx = state.habits.indexOfFirst { it.id == portalFocusTarget.habitId }
                 if (idx >= 0) {
                     habitsListState.scrollToItem(1 + idx)
@@ -281,24 +299,60 @@ fun PlansScreen(
     ) {
         PlansSegmentedTabBar(
             sections = sectionTabs,
-            selectedIndex = selectedSection,
-            onSelect = { selectedSection = it }
+            selectedIndex = pagerState.currentPage,
+            selectedTabFraction = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 3f),
+            onSelect = { target ->
+                scope.launch { pagerState.animateScrollToPage(target) }
+            }
         )
         HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider.copy(alpha = 0.65f))
 
-        AnimatedContent(
-            targetState = selectedSection,
-            transitionSpec = {
-                val forward = targetState >= initialState
-                val slideSpec = tween<IntOffset>(durationMillis = 240, easing = PlansEase)
-                (slideInHorizontally(slideSpec) { w -> (if (forward) w else -w) / 4 } +
-                    scaleIn(tween(240), initialScale = 0.985f) +
-                    fadeIn(tween(200))) togetherWith
-                    (slideOutHorizontally(slideSpec) { w -> (if (forward) -w else w) / 4 } +
-                        fadeOut(tween(150)))
-            },
-            label = "plansSectionTransition",
-            modifier = Modifier.weight(1f)
+        val density = LocalDensity.current
+        val edgeThresholdPx = with(density) { 48.dp.toPx() }
+        val edgeSwipeConnection = remember(pagerState, onSwitchAdjacentTab, edgeThresholdPx) {
+            object : NestedScrollConnection {
+                var accumX = 0f
+                var triggered = false
+
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource
+                ): Offset {
+                    if (source != NestedScrollSource.UserInput || triggered) return Offset.Zero
+                    if (abs(available.x) > 0.5f) {
+                        val atLeftEdgeRightSwipe = pagerState.currentPage == 0 && available.x > 0f
+                        val atRightEdgeLeftSwipe = pagerState.currentPage == 3 && available.x < 0f
+                        if (atLeftEdgeRightSwipe || atRightEdgeLeftSwipe) {
+                            accumX += available.x
+                            if (accumX >= edgeThresholdPx) {
+                                triggered = true
+                                onSwitchAdjacentTab(-1)
+                            } else if (accumX <= -edgeThresholdPx) {
+                                triggered = true
+                                onSwitchAdjacentTab(+1)
+                            }
+                        } else {
+                            accumX = 0f
+                        }
+                    }
+                    return Offset.Zero
+                }
+
+                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                    accumX = 0f
+                    triggered = false
+                    return Velocity.Zero
+                }
+            }
+        }
+
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .nestedScroll(edgeSwipeConnection)
         ) { section ->
             when (section) {
                 0 -> {
@@ -307,35 +361,35 @@ fun PlansScreen(
                     val now = System.currentTimeMillis()
                     val dayStartMillis = selectedCalendarDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
                     val dayEndMillis = selectedCalendarDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1
-
-                    val datesWithItems = remember(state.calendarEvents, state.tasks) {
-                        buildSet {
-                            state.calendarEvents.forEach { ev ->
-                                val startDate = Instant.ofEpochMilli(ev.startMillis).atZone(zoneId).toLocalDate()
-                                val endDate = Instant.ofEpochMilli(ev.endMillis).atZone(zoneId).toLocalDate()
-                                var d = startDate
-                                var guard = 0
-                                while (!d.isAfter(endDate) && guard < 60) {
-                                    add(d)
-                                    d = d.plusDays(1)
-                                    guard++
-                                }
-                            }
-                            state.tasks.forEach { t ->
-                                t.dueDate?.let { add(Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate()) }
-                            }
-                        }
-                    }
+                    val selectedDateKey = selectedCalendarDate.toString()
 
                     val dayEvents = remember(state.calendarEvents, dayStartMillis, dayEndMillis) {
                         state.calendarEvents
                             .filter { it.startMillis <= dayEndMillis && it.endMillis >= dayStartMillis }
                             .sortedBy { it.startMillis }
                     }
+                    val dayGoalDeadlines = remember(state.goals, dayStartMillis, dayEndMillis) {
+                        state.goals.filter { g ->
+                            val end = g.endDate ?: return@filter false
+                            end in dayStartMillis..dayEndMillis
+                        }
+                    }
                     val dayDeadlineTasks = remember(state.tasks, dayStartMillis, dayEndMillis) {
                         state.tasks.filter { t ->
                             val due = t.dueDate ?: return@filter false
                             due in dayStartMillis..dayEndMillis
+                        }
+                    }
+                    val dayHabitDoneIds = remember(state.habitRecords, selectedDateKey) {
+                        state.habitRecords
+                            .filter { it.dateKey == selectedDateKey && it.completed }
+                            .map { it.habitId }
+                            .toSet()
+                    }
+                    val dayHabits = remember(state.habits, selectedCalendarDate, dayHabitDoneIds) {
+                        val dow = selectedCalendarDate.dayOfWeek.value
+                        state.habits.filter { h ->
+                            dow in h.scheduledDaysSet() || h.id in dayHabitDoneIds
                         }
                     }
 
@@ -344,6 +398,17 @@ fun PlansScreen(
                         today.plusDays(1) -> if (isEn) "Tomorrow · ${selectedCalendarDate.format(dayFmt)}" else "Ngày mai · ${selectedCalendarDate.format(dayFmt)}"
                         today.minusDays(1) -> if (isEn) "Yesterday · ${selectedCalendarDate.format(dayFmt)}" else "Hôm qua · ${selectedCalendarDate.format(dayFmt)}"
                         else -> selectedCalendarDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                    }
+                    val hasAnyDayContent = dayEvents.isNotEmpty() || dayGoalDeadlines.isNotEmpty() ||
+                        dayDeadlineTasks.isNotEmpty() || dayHabits.isNotEmpty()
+                    val summaryParts = buildList {
+                        if (dayEvents.isNotEmpty()) add(if (isEn) "${dayEvents.size} events" else "${dayEvents.size} sự kiện")
+                        if (dayGoalDeadlines.isNotEmpty()) add(if (isEn) "${dayGoalDeadlines.size} goals" else "${dayGoalDeadlines.size} mục tiêu")
+                        if (dayDeadlineTasks.isNotEmpty()) add(if (isEn) "${dayDeadlineTasks.size} tasks" else "${dayDeadlineTasks.size} việc")
+                        if (dayHabits.isNotEmpty()) {
+                            val doneH = dayHabits.count { it.id in dayHabitDoneIds }
+                            add(if (isEn) "$doneH/${dayHabits.size} habits" else "$doneH/${dayHabits.size} thói quen")
+                        }
                     }
 
                     LazyColumn(
@@ -354,11 +419,10 @@ fun PlansScreen(
                         item(key = "calendar_header") {
                             PlansSectionHeaderRow(
                                 title = selectedDateLabel,
-                                subtitle = if (dayEvents.isEmpty() && dayDeadlineTasks.isEmpty()) {
-                                    if (isEn) "Free schedule" else "Lịch trống"
+                                subtitle = if (summaryParts.isEmpty()) {
+                                    if (isEn) "Free schedule" else "Ngày thảnh thơi"
                                 } else {
-                                    if (isEn) "${dayEvents.size} events · ${dayDeadlineTasks.size} deadlines"
-                                    else "${dayEvents.size} sự kiện · ${dayDeadlineTasks.size} hạn việc"
+                                    summaryParts.joinToString(" · ")
                                 },
                                 actionLabel = if (isEn) "Event" else "Sự kiện",
                                 onActionClick = { isCreatingEvent = true }
@@ -366,24 +430,32 @@ fun PlansScreen(
                             InteractiveCalendarCard(
                                 selectedDate = selectedCalendarDate,
                                 isMonthView = isMonthView,
-                                datesWithItems = datesWithItems,
+                                daySummaries = daySummaries,
                                 isEnglish = isEn,
-                                onSelectDate = { selectedCalendarDate = it },
-                                onToggleMonthView = { isMonthView = it },
+                                onSelectDate = { clickedDate ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val sameDate = clickedDate == selectedCalendarDate
+                                    selectedCalendarDate = clickedDate
+                                    val summary = daySummaries[clickedDate]
+                                    if (sameDate && (summary?.totalCount ?: 0) > 0) {
+                                        scope.launch { eventsListState.animateScrollToItem(1) }
+                                    }
+                                },
+                                onToggleMonthView = { onSetCalendarMonthView(it) },
                                 onJumpToday = { selectedCalendarDate = today }
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                         }
 
-                        if (dayEvents.isEmpty() && dayDeadlineTasks.isEmpty()) {
+                        if (!hasAnyDayContent) {
                             item(key = "calendar_empty") {
                                 PlansEmptyStateCard(
                                     icon = Icons.Filled.Event,
-                                    title = if (isEn) "Nothing scheduled" else "Chưa có lịch trình ngày này",
+                                    title = if (isEn) "Nothing scheduled" else "Chưa có hoạt động nào ngày này",
                                     subtitle = if (isEn) {
                                         "Plan your day cleanly by adding a meeting, study block, or reminder."
                                     } else {
-                                        "Thêm một lịch hẹn, khung giờ học tập hoặc nhắc việc cho ngày đã chọn."
+                                        "Thêm một lịch hẹn, kế hoạch hoặc thói quen để lấp đầy ngày đã chọn."
                                     },
                                     ctaLabel = if (isEn) "Add event" else "Thêm sự kiện",
                                     onCtaClick = { isCreatingEvent = true }
@@ -425,6 +497,55 @@ fun PlansScreen(
                                         },
                                         onMoreClick = { overflowEvent = ev }
                                     )
+                                }
+                            }
+
+                            items(dayGoalDeadlines, key = { "day_goal_${it.id}" }) { goal ->
+                                MinimalWhiteCard(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
+                                    borderColor = DaySpaceTheme.colors.folderAmber.copy(alpha = 0.45f),
+                                    cornerRadius = 14.dp,
+                                    onClick = { detailGoalId = goal.id },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        overflowGoal = goal
+                                    }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Flag,
+                                            contentDescription = null,
+                                            tint = DaySpaceTheme.colors.folderAmber,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = goal.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = DaySpaceTheme.colors.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = if (isEn) "Goal deadline" else "Hạn mục tiêu · Chạm để mở",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        AnimatedProgressRing(
+                                            progressPercent = goal.progressPercent,
+                                            size = 36.dp,
+                                            strokeWidth = 3.2.dp
+                                        )
+                                    }
                                 }
                             }
 
@@ -485,6 +606,62 @@ fun PlansScreen(
                                                 modifier = Modifier.size(18.dp),
                                                 tint = DaySpaceTheme.colors.textSecondary
                                             )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (dayHabits.isNotEmpty()) {
+                                item(key = "day_habits_card") {
+                                    StarredGroupLabel(
+                                        text = if (isEn) "Habits on this day" else "Thói quen trong ngày"
+                                    )
+                                    MinimalWhiteCard(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                        cornerRadius = 14.dp
+                                    ) {
+                                        Column {
+                                            dayHabits.forEachIndexed { idx, habit ->
+                                                if (idx > 0) {
+                                                    HorizontalDivider(
+                                                        thickness = 0.5.dp,
+                                                        color = DaySpaceTheme.colors.divider.copy(alpha = 0.45f)
+                                                    )
+                                                }
+                                                val doneOnDate = habit.id in dayHabitDoneIds
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            onToggleHabitToday(habit.id, selectedDateKey, doneOnDate)
+                                                        }
+                                                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (doneOnDate) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                                        contentDescription = "Toggle habit",
+                                                        tint = if (doneOnDate) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(12.dp))
+                                                    Text(
+                                                        text = habit.title,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = if (doneOnDate) DaySpaceTheme.colors.textSecondary else DaySpaceTheme.colors.textPrimary,
+                                                        textDecoration = if (doneOnDate) TextDecoration.LineThrough else TextDecoration.None,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Text(
+                                                        text = if (doneOnDate) (if (isEn) "Done" else "Đã xong") else (if (isEn) "Check" else "Chấm"),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (doneOnDate) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -919,7 +1096,7 @@ fun PlansScreen(
                                         "Gắn sao cho mục tiêu trọng tâm, việc cần gấp hoặc ghi chú để truy cập nhanh tại đây."
                                     },
                                     ctaLabel = if (isEn) "Browse Goals" else "Xem Mục tiêu",
-                                    onCtaClick = { selectedSection = 1 }
+                                    onCtaClick = { scope.launch { pagerState.animateScrollToPage(1) } }
                                 )
                             }
                         } else {

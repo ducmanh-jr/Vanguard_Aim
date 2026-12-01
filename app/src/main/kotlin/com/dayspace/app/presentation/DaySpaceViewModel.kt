@@ -1,6 +1,7 @@
 package com.dayspace.app.presentation
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -69,6 +70,7 @@ data class DaySpaceUiState(
     val availableUpdate: AppUpdateInfo? = null,
     val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     val photoGridColumns: Int = 2,
+    val plansCalendarMonthView: Boolean = false,
     val pendingFolderInspection: DaySpaceRepository.FolderInspectionResult? = null,
     val hiddenHomeFeedKeys: Set<String> = emptySet()
 ) {
@@ -77,6 +79,7 @@ data class DaySpaceUiState(
 
 class DaySpaceViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = DaySpaceRepository(application)
+    private val uiPrefs = application.getSharedPreferences("dayspace_ui_prefs", Context.MODE_PRIVATE)
 
     private val _selectedTab = MutableStateFlow(MainTab.HOME)
     private val _openFolder = MutableStateFlow<UtilityFolderType?>(null)
@@ -91,7 +94,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _storageBytes = MutableStateFlow(0L)
     private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
     private val _updateDownloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
-    private val _photoGridColumns = MutableStateFlow(2)
+    private val _photoGridColumns = MutableStateFlow(uiPrefs.getInt("photo_grid_columns", 2).coerceIn(2, 4))
+    private val _plansCalendarMonthView = MutableStateFlow(uiPrefs.getBoolean("plans_calendar_month_view", false))
     private val _pendingFolderInspection = MutableStateFlow<DaySpaceRepository.FolderInspectionResult?>(null)
     private val _hiddenHomeFeedKeys = MutableStateFlow<Set<String>>(emptySet())
     private var lastUpdateCheckMillis = 0L
@@ -150,11 +154,16 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             _storageBytes,
             _availableUpdate,
             _updateDownloadState,
-            combine(_photoGridColumns, _pendingFolderInspection, _hiddenHomeFeedKeys) { cols, folder, hidden ->
-                Triple(cols, folder, hidden)
+            combine(
+                _photoGridColumns,
+                _plansCalendarMonthView,
+                _pendingFolderInspection,
+                _hiddenHomeFeedKeys
+            ) { cols, monthView, folder, hidden ->
+                QuadFlags(cols, monthView, folder, hidden)
             }
-        ) { f, s, u, d, (cols, folder, hidden) ->
-            ExtraFlags(f, s, u, d, cols, folder, hidden)
+        ) { f, s, u, d, quad ->
+            ExtraFlags(f, s, u, d, quad.photoGridColumns, quad.plansCalendarMonthView, quad.pendingFolderInspection, quad.hiddenHomeFeedKeys)
         }
     ) { createOpen, accountOpen, pinUnlocked, settingsLoaded, extra ->
         ModalFlags(
@@ -167,6 +176,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             extra.update,
             extra.downloadState,
             extra.photoGridColumns,
+            extra.plansCalendarMonthView,
             extra.pendingFolderInspection,
             extra.hiddenHomeFeedKeys
         )
@@ -207,6 +217,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             availableUpdate = modal.availableUpdate,
             updateDownloadState = modal.updateDownloadState,
             photoGridColumns = modal.photoGridColumns,
+            plansCalendarMonthView = modal.plansCalendarMonthView,
             pendingFolderInspection = modal.pendingFolderInspection,
             hiddenHomeFeedKeys = modal.hiddenHomeFeedKeys
         )
@@ -503,7 +514,14 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setPhotoGridColumns(columns: Int) {
-        _photoGridColumns.value = columns.coerceIn(2, 4)
+        val clamped = columns.coerceIn(2, 4)
+        _photoGridColumns.value = clamped
+        uiPrefs.edit().putInt("photo_grid_columns", clamped).apply()
+    }
+
+    fun setPlansCalendarMonthView(isMonthView: Boolean) {
+        _plansCalendarMonthView.value = isMonthView
+        uiPrefs.edit().putBoolean("plans_calendar_month_view", isMonthView).apply()
     }
 
     fun dismissFolderInspection() {
@@ -732,12 +750,20 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val searchActive: Boolean
     )
 
+    private data class QuadFlags(
+        val photoGridColumns: Int,
+        val plansCalendarMonthView: Boolean,
+        val pendingFolderInspection: DaySpaceRepository.FolderInspectionResult?,
+        val hiddenHomeFeedKeys: Set<String>
+    )
+
     private data class ExtraFlags(
         val feedback: String?,
         val storage: Long,
         val update: AppUpdateInfo?,
         val downloadState: UpdateDownloadState,
         val photoGridColumns: Int,
+        val plansCalendarMonthView: Boolean,
         val pendingFolderInspection: DaySpaceRepository.FolderInspectionResult?,
         val hiddenHomeFeedKeys: Set<String>
     )
@@ -752,6 +778,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val availableUpdate: AppUpdateInfo?,
         val updateDownloadState: UpdateDownloadState,
         val photoGridColumns: Int,
+        val plansCalendarMonthView: Boolean,
         val pendingFolderInspection: DaySpaceRepository.FolderInspectionResult?,
         val hiddenHomeFeedKeys: Set<String>
     )

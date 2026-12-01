@@ -56,6 +56,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -113,6 +115,7 @@ fun PhotosScreen(
     onImportMultipleImages: (List<Uri>, Long?) -> Unit = { _, _ -> },
     onImportFolderAsBoard: (Uri) -> Unit = {},
     onSetGridColumns: (Int) -> Unit = {},
+    onOverlayActiveChange: (Boolean) -> Unit = {},
     onCreateCollection: (CollectionEntity) -> Unit,
     onDeleteCollection: (CollectionEntity) -> Unit,
     onUpdateImage: (CollectionImageEntity) -> Unit,
@@ -146,6 +149,13 @@ fun PhotosScreen(
     val isBoardSelectionMode = selectedBoardIds.isNotEmpty()
     val activePin = activePinId?.let { id -> state.collectionImages.find { it.id == id } }
     val openBoard = openBoardId?.let { id -> state.collections.find { it.id == id } }
+
+    LaunchedEffect(activePin, openBoard) {
+        onOverlayActiveChange(activePin != null || openBoard != null)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onOverlayActiveChange(false) }
+    }
 
     var pendingImportBoardId by remember { mutableStateOf<Long?>(null) }
     val multiPhotoPicker = rememberLauncherForActivityResult(

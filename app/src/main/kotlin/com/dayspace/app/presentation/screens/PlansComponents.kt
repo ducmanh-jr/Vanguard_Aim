@@ -7,7 +7,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -35,7 +34,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -99,6 +97,8 @@ import androidx.compose.ui.unit.sp
 import com.dayspace.app.data.database.CalendarEventEntity
 import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.HabitEntity
+import com.dayspace.app.data.database.HabitRecordEntity
+import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.GoalStepItem
 import com.dayspace.app.domain.model.computeHabitStreak
@@ -111,10 +111,72 @@ import com.dayspace.app.domain.model.withSteps
 import com.dayspace.app.domain.model.withToggledStep
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.roundToInt
+
+internal data class DayCalendarSummary(
+    val eventCount: Int = 0,
+    val goalCount: Int = 0,
+    val taskCount: Int = 0,
+    val habitDoneCount: Int = 0
+) {
+    val totalCount: Int get() = eventCount + goalCount + taskCount + habitDoneCount
+}
+
+internal fun buildCalendarDaySummaries(
+    events: List<CalendarEventEntity>,
+    goals: List<GoalEntity>,
+    tasks: List<TaskEntity>,
+    habitRecords: List<HabitRecordEntity>,
+    zoneId: ZoneId = ZoneId.systemDefault()
+): Map<LocalDate, DayCalendarSummary> {
+    val counts = HashMap<LocalDate, IntArray>()
+    fun ensure(date: LocalDate): IntArray = counts.getOrPut(date) { IntArray(4) }
+
+    events.forEach { ev ->
+        val startDate = Instant.ofEpochMilli(ev.startMillis).atZone(zoneId).toLocalDate()
+        val endDate = Instant.ofEpochMilli(ev.endMillis).atZone(zoneId).toLocalDate()
+        var d = startDate
+        var guard = 0
+        while (!d.isAfter(endDate) && guard < 60) {
+            ensure(d)[0]++
+            d = d.plusDays(1)
+            guard++
+        }
+    }
+    goals.forEach { goal ->
+        goal.endDate?.let { end ->
+            val d = Instant.ofEpochMilli(end).atZone(zoneId).toLocalDate()
+            ensure(d)[1]++
+        }
+    }
+    tasks.forEach { task ->
+        task.dueDate?.let { due ->
+            val d = Instant.ofEpochMilli(due).atZone(zoneId).toLocalDate()
+            ensure(d)[2]++
+        }
+    }
+    habitRecords.forEach { rec ->
+        if (rec.completed) {
+            runCatching { LocalDate.parse(rec.dateKey) }.getOrNull()?.let { d ->
+                ensure(d)[3]++
+            }
+        }
+    }
+
+    return counts.mapValues { (_, arr) ->
+        DayCalendarSummary(
+            eventCount = arr[0],
+            goalCount = arr[1],
+            taskCount = arr[2],
+            habitDoneCount = arr[3]
+        )
+    }
+}
 
 /**
  * Pure helper generating the 6x7 or 5x7 calendar grid cells (leading nulls + days of month)
@@ -136,12 +198,13 @@ internal fun buildMonthCalendarCells(month: YearMonth): List<LocalDate?> {
 }
 
 /**
- * Sliding white pill segmented bar for Plans top sections.
+ * Sliding white pill segmented bar synced 1:1 with HorizontalPager offset fraction.
  */
 @Composable
 internal fun PlansSegmentedTabBar(
     sections: List<Pair<String, Int>>,
     selectedIndex: Int,
+    selectedTabFraction: Float = selectedIndex.toFloat(),
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -159,21 +222,16 @@ internal fun PlansSegmentedTabBar(
         ) {
             val count = sections.size.coerceAtLeast(1)
             val tabWidth = maxWidth / count
-            val indicatorOffset by animateDpAsState(
-                targetValue = tabWidth * selectedIndex.coerceIn(0, count - 1),
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                ),
-                label = "plansTabIndicator"
-            )
+            val clampedFraction = selectedTabFraction.coerceIn(0f, (count - 1).toFloat())
 
-            // Sliding white card pill
+            // GPU-driven continuous white pill following finger swipe 1:1
             Box(
                 modifier = Modifier
-                    .offset(x = indicatorOffset)
                     .width(tabWidth)
                     .height(36.dp)
+                    .graphicsLayer {
+                        translationX = tabWidth.toPx() * clampedFraction
+                    }
                     .shadow(
                         elevation = 2.dp,
                         shape = RoundedCornerShape(12.dp),
@@ -440,7 +498,7 @@ internal fun PlansEmptyStateCard(
 internal fun InteractiveCalendarCard(
     selectedDate: LocalDate,
     isMonthView: Boolean,
-    datesWithItems: Set<LocalDate>,
+    daySummaries: Map<LocalDate, DayCalendarSummary>,
     isEnglish: Boolean,
     onSelectDate: (LocalDate) -> Unit,
     onToggleMonthView: (Boolean) -> Unit,
@@ -462,9 +520,10 @@ internal fun InteractiveCalendarCard(
     MinimalWhiteCard(
         modifier = modifier
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .animateContentSize(animationSpec = tween(260, easing = FastOutSlowInEasing))
+            .animateContentSize(animationSpec = tween(260, easing = FastOutSlowInEasing)),
+        cornerRadius = 18.dp
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -485,7 +544,7 @@ internal fun InteractiveCalendarCard(
                     Text(
                         text = headerTitle,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         color = DaySpaceTheme.colors.textPrimary
                     )
                     IconButton(
@@ -555,11 +614,13 @@ internal fun InteractiveCalendarCard(
 
             // Weekday labels row
             Row(modifier = Modifier.fillMaxWidth()) {
-                weekdayLabels.forEach { label ->
+                weekdayLabels.forEachIndexed { idx, label ->
+                    val isWeekend = idx >= 5
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = DaySpaceTheme.colors.textSecondary,
+                        fontWeight = FontWeight.Medium,
+                        color = if (isWeekend) MaterialTheme.colorScheme.primary.copy(alpha = 0.72f) else DaySpaceTheme.colors.textSecondary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f)
                     )
@@ -577,14 +638,17 @@ internal fun InteractiveCalendarCard(
             ) { (monthMode, anchorDate) ->
                 if (!monthMode) {
                     val weekStart = anchorDate as LocalDate
-                    Row(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         for (i in 0..6) {
                             val d = weekStart.plusDays(i.toLong())
                             CalendarDayCell(
                                 date = d,
                                 isSelected = d == selectedDate,
                                 isToday = d == today,
-                                hasMarker = d in datesWithItems,
+                                summary = daySummaries[d],
                                 onClick = { onSelectDate(d) },
                                 modifier = Modifier.weight(1f)
                             )
@@ -595,7 +659,10 @@ internal fun InteractiveCalendarCard(
                     val cells = remember(ym) { buildMonthCalendarCells(ym) }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         cells.chunked(7).forEach { week ->
-                            Row(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 week.forEach { cellDate ->
                                     if (cellDate == null) {
                                         Spacer(modifier = Modifier.weight(1f))
@@ -604,7 +671,7 @@ internal fun InteractiveCalendarCard(
                                             date = cellDate,
                                             isSelected = cellDate == selectedDate,
                                             isToday = cellDate == today,
-                                            hasMarker = cellDate in datesWithItems,
+                                            summary = daySummaries[cellDate],
                                             onClick = { onSelectDate(cellDate) },
                                             modifier = Modifier.weight(1f)
                                         )
@@ -615,7 +682,54 @@ internal fun InteractiveCalendarCard(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider.copy(alpha = 0.45f))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Crisp semantic legend strip
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CalendarLegendDot(
+                    color = MaterialTheme.colorScheme.primary,
+                    label = if (isEnglish) "Event" else "Sự kiện"
+                )
+                CalendarLegendDot(
+                    color = DaySpaceTheme.colors.folderAmber,
+                    label = if (isEnglish) "Goal" else "Kế hoạch"
+                )
+                CalendarLegendDot(
+                    color = DaySpaceTheme.colors.warning,
+                    label = if (isEnglish) "Task" else "Việc làm"
+                )
+                CalendarLegendDot(
+                    color = DaySpaceTheme.colors.success,
+                    label = if (isEnglish) "Habit" else "Thói quen"
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun CalendarLegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            color = DaySpaceTheme.colors.textSecondary,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
@@ -624,66 +738,144 @@ private fun CalendarDayCell(
     date: LocalDate,
     isSelected: Boolean,
     isToday: Boolean,
-    hasMarker: Boolean,
+    summary: DayCalendarSummary?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val total = summary?.totalCount ?: 0
     val bgColor by animateColorAsState(
         targetValue = when {
             isSelected -> MaterialTheme.colorScheme.primary
-            isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+            isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+            total > 0 -> DaySpaceTheme.colors.surfaceSubtle.copy(alpha = 0.72f)
             else -> Color.Transparent
         },
         animationSpec = tween(200),
         label = "calDayBg"
     )
     val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1.06f else 1f,
+        targetValue = if (isSelected) 1.04f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "calDayScale"
     )
-    Column(
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val amberColor = DaySpaceTheme.colors.folderAmber
+    val warnColor = DaySpaceTheme.colors.warning
+    val successColor = DaySpaceTheme.colors.success
+
+    Box(
         modifier = modifier
+            .height(46.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
+            .then(
+                if (isSelected) {
+                    Modifier.shadow(
+                        elevation = 4.dp,
+                        shape = RoundedCornerShape(12.dp),
+                        ambientColor = primaryColor.copy(alpha = 0.35f),
+                        spotColor = primaryColor.copy(alpha = 0.35f)
+                    )
+                } else Modifier
+            )
             .clip(RoundedCornerShape(12.dp))
+            .background(bgColor)
+            .then(
+                if (isToday && !isSelected) {
+                    Modifier.border(1.2.dp, primaryColor.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                } else if (!isSelected && total > 0) {
+                    Modifier.border(0.6.dp, DaySpaceTheme.colors.divider.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                } else Modifier
+            )
             .clickable(onClick = onClick)
-            .padding(vertical = 3.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
+        // Numeric count badge in top-right corner when day has activity
+        if (total > 0) {
+            val badgeText = if (total > 9) "9+" else "$total"
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 3.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(
+                        if (isSelected) Color.White.copy(alpha = 0.24f)
+                        else primaryColor.copy(alpha = 0.13f)
+                    )
+                    .padding(horizontal = 3.5.dp, vertical = 0.5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = badgeText,
+                    fontSize = 8.5.sp,
+                    lineHeight = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isSelected) Color.White else primaryColor
+                )
+            }
+        }
+
+        Column(
             modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(bgColor),
-            contentAlignment = Alignment.Center
+                .fillMaxSize()
+                .padding(vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = "${date.dayOfMonth}",
                 style = MaterialTheme.typography.bodySmall,
-                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (isSelected || isToday || total > 0) FontWeight.Bold else FontWeight.Medium,
                 color = when {
                     isSelected -> MaterialTheme.colorScheme.onPrimary
-                    isToday -> MaterialTheme.colorScheme.primary
+                    isToday -> primaryColor
                     else -> DaySpaceTheme.colors.textPrimary
                 }
             )
-        }
-        Spacer(modifier = Modifier.height(3.dp))
-        Box(
-            modifier = Modifier
-                .size(4.dp)
-                .clip(CircleShape)
-                .background(
-                    when {
-                        !hasMarker -> Color.Transparent
-                        isSelected -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+            Spacer(modifier = Modifier.height(3.dp))
+            if (summary != null && summary.totalCount > 0) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (summary.eventCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(4.5.dp)
+                                .clip(CircleShape)
+                                .background(if (isSelected) Color.White else primaryColor)
+                        )
                     }
-                )
-        )
+                    if (summary.goalCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(4.5.dp)
+                                .clip(CircleShape)
+                                .background(if (isSelected) Color(0xFFFFE57F) else amberColor)
+                        )
+                    }
+                    if (summary.taskCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(4.5.dp)
+                                .clip(CircleShape)
+                                .background(if (isSelected) Color(0xFFFFB085) else warnColor)
+                        )
+                    }
+                    if (summary.habitDoneCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(4.5.dp)
+                                .clip(CircleShape)
+                                .background(if (isSelected) Color(0xFFA5F3B4) else successColor)
+                        )
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.height(4.5.dp))
+            }
+        }
     }
 }
 

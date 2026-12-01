@@ -28,6 +28,7 @@ import com.dayspace.app.presentation.components.PortalPreviewItem
 import com.dayspace.app.presentation.components.SpatialPortalController
 import com.dayspace.app.presentation.components.SpatialPortalPayload
 import com.dayspace.app.presentation.components.SpatialPortalPhase
+import com.dayspace.app.presentation.screens.buildCalendarDaySummaries
 import com.dayspace.app.presentation.screens.buildMonthCalendarCells
 import com.dayspace.app.presentation.screens.photos.LaneAnchor
 import com.dayspace.app.presentation.screens.photos.VisibleGridSlot
@@ -288,5 +289,48 @@ class DaySpaceUnitTest {
         assertEquals(LocalDate.of(2026, 12, 1), dec2026[1])
         assertEquals(31, dec2026.filterNotNull().size)
         assertEquals(LocalDate.of(2026, 12, 31), dec2026.filterNotNull().last())
+    }
+
+    @Test
+    fun calendarDaySummaries_countsEventsGoalsTasksAndHabitsPerDay() {
+        val zone = ZoneId.of("UTC")
+        val d1 = LocalDate.of(2026, 12, 5)
+        val d2 = LocalDate.of(2026, 12, 6)
+        val ev = com.dayspace.app.data.database.CalendarEventEntity(
+            id = 1L,
+            title = "Workshop",
+            startMillis = d1.atTime(9, 0).atZone(zone).toInstant().toEpochMilli(),
+            endMillis = d2.atTime(17, 0).atZone(zone).toInstant().toEpochMilli()
+        )
+        val goal = GoalEntity(
+            id = 2L,
+            title = "Finish module",
+            endDate = d1.atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
+        )
+        val task = TaskEntity(
+            id = 3L,
+            title = "Send report",
+            dueDate = d1.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        )
+        val habitRec = HabitRecordEntity(habitId = 4L, dateKey = d1.toString(), completed = true)
+
+        val map = buildCalendarDaySummaries(
+            events = listOf(ev),
+            goals = listOf(goal),
+            tasks = listOf(task),
+            habitRecords = listOf(habitRec),
+            zoneId = zone
+        )
+
+        val sum1 = map[d1]!!
+        assertEquals(1, sum1.eventCount)
+        assertEquals(1, sum1.goalCount)
+        assertEquals(1, sum1.taskCount)
+        assertEquals(1, sum1.habitDoneCount)
+        assertEquals(4, sum1.totalCount)
+
+        val sum2 = map[d2]!!
+        assertEquals(1, sum2.eventCount)
+        assertEquals(1, sum2.totalCount)
     }
 }

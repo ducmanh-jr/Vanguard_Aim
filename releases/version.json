@@ -1,6 +1,6 @@
 {
-  "versionCode": 24,
-  "versionName": "1.0.23",
+  "versionCode": 25,
+  "versionName": "1.0.24",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Trang Kế hoạch mới (trắng tinh giản & giàu hiệu ứng): thanh chuyển mục trượt spring, lịch Tuần/Tháng 7 cột có chấm báo ngày bận & Timeline phát nhịp sự kiện đang diễn ra, thẻ Tiêu điểm có vòng tiến độ & tick 1 chạm bước kế, sheet chi tiết mượt mà, thói quen dải 7 ngày tròn gọn gàng thay cho 28 ô nhỏ\n• Tối ưu độ mượt Hiệu ứng Không gian: loại bỏ recomposition 60fps trên CPU khi giữ/lướt thẻ, bỏ dòng chữ hướng dẫn và thanh chạy dưới thẻ nổi để thao tác nhẹ và mượt hơn"
+  "changelog": "• Nâng cấp Sơ đồ Lịch Tháng: đánh số lượng tổng và chấm màu phân loại (Sự kiện, Kế hoạch, Việc làm, Thói quen) cùng thanh chú giải rõ ràng, chạm ngày mở ngay đầy đủ lịch trình và check-in thói quen\n• Lưu vĩnh viễn chế độ Lịch Tháng/Tuần: giữ nguyên tùy chọn Tháng sau mỗi lần chuyển tab hoặc mở lại ứng dụng\n• Điều hướng vuốt ngang mượt mà: vuốt giữa 4 mục trong Kế hoạch (Lịch ↔ Mục tiêu ↔ Thói quen ↔ Ưu tiên) đồng bộ 1:1 với thanh trượt, vuốt ở mép hoặc trên các tab chính để chuyển trang liền mạch"
 }
