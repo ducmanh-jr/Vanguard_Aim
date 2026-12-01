@@ -1,53 +1,116 @@
 package com.dayspace.app.data.notification
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
-import androidx.work.Data
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
+import android.content.Intent
+import android.os.Build
 import com.dayspace.app.data.database.AppSettingsEntity
 import java.time.Duration
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.util.concurrent.TimeUnit
+import java.time.ZoneId
 
 object DailyNotificationManager {
-    private const val WORK_EVENING = "dayspace_evening_reminder_work"
-    private const val WORK_MORNING = "dayspace_morning_reminder_work"
+    private const val REQ_EVENING = 20301
+    private const val REQ_MORNING = 7301
 
     fun scheduleAll(context: Context, settings: AppSettingsEntity) {
         DailyReminderWorker.ensureChannel(context)
-        val workManager = WorkManager.getInstance(context)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         if (settings.dailyReminderEnabled) {
-            val delayMillis = computeDelayMillis(settings.dailyReminderHour, settings.dailyReminderMinute)
-            val request = OneTimeWorkRequestBuilder<DailyReminderWorker>()
-                .setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
-                .setInputData(
-                    Data.Builder()
-                        .putString(DailyReminderWorker.KEY_REMINDER_TYPE, DailyReminderWorker.TYPE_EVENING)
-                        .build()
-                )
-                .build()
-            workManager.enqueueUniqueWork(WORK_EVENING, ExistingWorkPolicy.REPLACE, request)
+            val triggerAt = computeTriggerAtMillis(settings.dailyReminderHour, settings.dailyReminderMinute)
+            scheduleExactOrIdle(
+                context = context,
+                alarmManager = alarmManager,
+                requestCode = REQ_EVENING,
+                type = DailyReminderWorker.TYPE_EVENING,
+                triggerAtMillis = triggerAt
+            )
         } else {
-            workManager.cancelUniqueWork(WORK_EVENING)
+            cancelAlarm(context, alarmManager, REQ_EVENING, DailyReminderWorker.TYPE_EVENING)
         }
 
         if (settings.morningReminderEnabled) {
-            val delayMillis = computeDelayMillis(settings.morningReminderHour, settings.morningReminderMinute)
-            val request = OneTimeWorkRequestBuilder<DailyReminderWorker>()
-                .setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
-                .setInputData(
-                    Data.Builder()
-                        .putString(DailyReminderWorker.KEY_REMINDER_TYPE, DailyReminderWorker.TYPE_MORNING)
-                        .build()
-                )
-                .build()
-            workManager.enqueueUniqueWork(WORK_MORNING, ExistingWorkPolicy.REPLACE, request)
+            val triggerAt = computeTriggerAtMillis(settings.morningReminderHour, settings.morningReminderMinute)
+            scheduleExactOrIdle(
+                context = context,
+                alarmManager = alarmManager,
+                requestCode = REQ_MORNING,
+                type = DailyReminderWorker.TYPE_MORNING,
+                triggerAtMillis = triggerAt
+            )
         } else {
-            workManager.cancelUniqueWork(WORK_MORNING)
+            cancelAlarm(context, alarmManager, REQ_MORNING, DailyReminderWorker.TYPE_MORNING)
         }
+    }
+
+    fun sendTestNotification(context: Context): Boolean {
+        return DailyReminderWorker.showSystemNotification(
+            context = context,
+            title = "DaySpace · Thông báo thử",
+            body = "Thông báo hệ thống đang hoạt động bình thường! Chạm để mở Nhật ký hôm nay.",
+            dateKey = LocalDate.now().toString(),
+            notifId = DailyReminderWorker.NOTIF_ID_TEST
+        )
+    }
+
+    fun canScheduleExactAlarms(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        return alarmManager.canScheduleExactAlarms()
+    }
+
+    private fun scheduleExactOrIdle(
+        context: Context,
+        alarmManager: AlarmManager,
+        requestCode: Int,
+        type: String,
+        triggerAtMillis: Long
+    ) {
+        val pendingIntent = buildAlarmPendingIntent(context, requestCode, type)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+        } else {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+        }
+    }
+
+    private fun cancelAlarm(
+        context: Context,
+        alarmManager: AlarmManager,
+        requestCode: Int,
+        type: String
+    ) {
+        val pendingIntent = buildAlarmPendingIntent(context, requestCode, type)
+        alarmManager.cancel(pendingIntent)
+    }
+
+    private fun buildAlarmPendingIntent(
+        context: Context,
+        requestCode: Int,
+        type: String
+    ): PendingIntent {
+        val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+            putExtra(DailyReminderWorker.KEY_REMINDER_TYPE, type)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    internal fun computeTriggerAtMillis(hour: Int, minute: Int): Long {
+        val now = LocalDateTime.now()
+        var target = now.with(LocalTime.of(hour.coerceIn(0, 23), minute.coerceIn(0, 59))).withSecond(0).withNano(0)
+        if (!target.isAfter(now)) {
+            target = target.plusDays(1)
+        }
+        return target.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
 
     internal fun computeDelayMillis(hour: Int, minute: Int): Long {

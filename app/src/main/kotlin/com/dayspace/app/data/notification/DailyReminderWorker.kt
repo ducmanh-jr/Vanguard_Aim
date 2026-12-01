@@ -1,6 +1,7 @@
 package com.dayspace.app.data.notification
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -15,7 +16,6 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.dayspace.app.MainActivity
 import com.dayspace.app.data.repository.DaySpaceRepository
-import java.time.DayOfWeek
 import java.time.LocalDate
 
 class DailyReminderWorker(
@@ -25,82 +25,8 @@ class DailyReminderWorker(
 
     override suspend fun doWork(): Result {
         val type = inputData.getString(KEY_REMINDER_TYPE) ?: TYPE_EVENING
-        val repo = DaySpaceRepository(applicationContext)
-        val settings = repo.getSettingsOnce()
-
-        if (type == TYPE_EVENING && !settings.dailyReminderEnabled) return Result.success()
-        if (type == TYPE_MORNING && !settings.morningReminderEnabled) return Result.success()
-
-        // Check selected days of week (1=Mon..7=Sun)
-        val todayIso = LocalDate.now().dayOfWeek.value.toString()
-        val allowedDays = settings.dailyReminderDays.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        if (allowedDays.isNotEmpty() && todayIso !in allowedDays) {
-            DailyNotificationManager.scheduleAll(applicationContext, settings)
-            return Result.success()
-        }
-
-        val todayKey = LocalDate.now().toString()
-        val existingJournal = repo.getJournalByDateOnce(todayKey)
-
-        if (type == TYPE_EVENING && existingJournal != null &&
-            (existingJournal.completedSummary.isNotBlank() || existingJournal.tomorrowGoal1.isNotBlank())
-        ) {
-            // Already logged today: reschedule next day without nagging
-            DailyNotificationManager.scheduleAll(applicationContext, settings)
-            return Result.success()
-        }
-
-        val title = if (type == TYPE_MORNING) {
-            "DaySpace · Mục tiêu hôm nay"
-        } else {
-            "DaySpace · %02d:%02d".format(settings.dailyReminderHour, settings.dailyReminderMinute)
-        }
-        val body = if (type == TYPE_MORNING) {
-            "Chúc bạn một ngày hiệu quả! Chạm để xem mục tiêu hôm nay."
-        } else {
-            settings.dailyReminderText.ifBlank {
-                "Hôm nay bạn đã làm được gì? Mục tiêu cho ngày mai là gì?"
-            }
-        }
-
-        showNotification(title, body, todayKey, if (type == TYPE_MORNING) NOTIF_ID_MORNING else NOTIF_ID_EVENING)
-        DailyNotificationManager.scheduleAll(applicationContext, settings)
+        deliverReminder(applicationContext, type)
         return Result.success()
-    }
-
-    private fun showNotification(title: String, body: String, dateKey: String, notifId: Int) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                applicationContext,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return
-        }
-
-        ensureChannel(applicationContext)
-
-        val intent = Intent(applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_OPEN_JOURNAL_DATE, dateKey)
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            applicationContext,
-            notifId,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
-            .build()
-
-        NotificationManagerCompat.from(applicationContext).notify(notifId, notification)
     }
 
     companion object {
@@ -111,6 +37,90 @@ class DailyReminderWorker(
         const val EXTRA_OPEN_JOURNAL_DATE = "extra_open_journal_date"
         const val NOTIF_ID_EVENING = 2030
         const val NOTIF_ID_MORNING = 730
+        const val NOTIF_ID_TEST = 9999
+
+        suspend fun deliverReminder(context: Context, type: String) {
+            val repo = DaySpaceRepository(context)
+            val settings = repo.getSettingsOnce()
+
+            if (type == TYPE_EVENING && !settings.dailyReminderEnabled) return
+            if (type == TYPE_MORNING && !settings.morningReminderEnabled) return
+
+            val todayIso = LocalDate.now().dayOfWeek.value.toString()
+            val allowedDays = settings.dailyReminderDays.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (allowedDays.isNotEmpty() && todayIso !in allowedDays) {
+                DailyNotificationManager.scheduleAll(context, settings)
+                return
+            }
+
+            val todayKey = LocalDate.now().toString()
+            val title = if (type == TYPE_MORNING) {
+                "DaySpace · %02d:%02d".format(settings.morningReminderHour, settings.morningReminderMinute)
+            } else {
+                "DaySpace · %02d:%02d".format(settings.dailyReminderHour, settings.dailyReminderMinute)
+            }
+            val body = if (type == TYPE_MORNING) {
+                "Chào buổi sáng! Chạm để xem việc cần làm và kế hoạch hôm nay."
+            } else {
+                settings.dailyReminderText.ifBlank {
+                    "Hôm nay bạn đã làm được gì? Chạm để ghi lại nhật ký hôm nay."
+                }
+            }
+
+            showSystemNotification(
+                context = context,
+                title = title,
+                body = body,
+                dateKey = todayKey,
+                notifId = if (type == TYPE_MORNING) NOTIF_ID_MORNING else NOTIF_ID_EVENING
+            )
+            DailyNotificationManager.scheduleAll(context, settings)
+        }
+
+        fun showSystemNotification(
+            context: Context,
+            title: String,
+            body: String,
+            dateKey: String,
+            notifId: Int
+        ): Boolean {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) return false
+            }
+
+            ensureChannel(context)
+
+            val intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_OPEN_JOURNAL_DATE, dateKey)
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                notifId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .build()
+
+            NotificationManagerCompat.from(context).notify(notifId, notification)
+            return true
+        }
 
         fun ensureChannel(context: Context) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -119,7 +129,10 @@ class DailyReminderWorker(
                 "Nhắc nhở mỗi ngày",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Nhắc nhở tổng kết nhật ký cuối ngày và mục tiêu buổi sáng"
+                description = "Thông báo nhắc nhở tổng kết cuối ngày và kế hoạch buổi sáng"
+                enableVibration(true)
+                enableLights(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             manager.createNotificationChannel(channel)
         }

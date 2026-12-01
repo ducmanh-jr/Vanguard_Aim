@@ -1,7 +1,13 @@
 package com.dayspace.app.presentation.screens
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.ContextCompat
+import com.dayspace.app.data.notification.DailyNotificationManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -412,6 +418,58 @@ fun MeScreen(
                     ) {
                         Text("Nhắc mục tiêu buổi sáng (07:30)")
                         Switch(checked = morningEnabled, onCheckedChange = { morningEnabled = it })
+                    }
+                    var testStatus by remember { mutableStateOf<String?>(null) }
+                    OutlinedButton(
+                        onClick = {
+                            val sent = DailyNotificationManager.sendTestNotification(context)
+                            testStatus = if (sent) {
+                                "Đã gửi thông báo ra thanh thông báo điện thoại!"
+                            } else {
+                                "Ứng dụng chưa được cấp quyền Thông báo. Hãy bật quyền thông báo trong Cài đặt."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.Notifications, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Gửi thông báo thử ngay")
+                    }
+                    if (testStatus != null) {
+                        Text(
+                            text = testStatus!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        TextButton(
+                            onClick = {
+                                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                }
+                                context.startActivity(intent)
+                            }
+                        ) {
+                            Text("Bật quyền thông báo trong Cài đặt")
+                        }
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        !DailyNotificationManager.canScheduleExactAlarms(context)
+                    ) {
+                        TextButton(
+                            onClick = {
+                                val intent = Intent(
+                                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                                context.startActivity(intent)
+                            }
+                        ) {
+                            Text("Bật quyền nhắc đúng giờ (Exact Alarm)")
+                        }
                     }
                 }
             },
