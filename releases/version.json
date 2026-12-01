@@ -1,6 +1,6 @@
 {
-  "versionCode": 19,
-  "versionName": "1.0.18",
+  "versionCode": 20,
+  "versionName": "1.0.19",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Ở chế độ 3 hoặc 4 cột, ảnh ngang được bố trí xen kẽ linh hoạt giữa 1 cột và 2 cột cho bố cục đa dạng, đẹp mắt hơn"
+  "changelog": "• Bộ sưu tập > Khám phá: ảnh ngang trở lại nằm gọn trong 1 cột như trước, không còn trải rộng 2 cột"
 }
