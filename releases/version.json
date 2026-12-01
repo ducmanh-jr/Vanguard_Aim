@@ -1,6 +1,6 @@
 {
-  "versionCode": 21,
-  "versionName": "1.0.20",
+  "versionCode": 22,
+  "versionName": "1.0.21",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Trang chủ mới: bỏ khối \"Hôm nay bạn muốn gì\", thêm tính năng Đăng tin (chữ + nhiều ảnh), ghim nhắc mục tiêu hôm nay và giữ giao diện mảnh gọn\n• Nhật ký: viết được nhiều bài trong 1 ngày, chèn tổng kết hoạt động thực tế trong ngày, lưu tự động khi thoát\n• Kế hoạch: quản lý nhiều kế hoạch theo phạm vi & hạn chót, checklist từng bước, lịch cá nhân chọn ngày/giờ đầy đủ, thói quen lặp theo thứ & chấm bù 7 ngày, nhấn giữ để thao tác nhanh"
+  "changelog": "• Trang chủ: bổ sung tùy chọn \"Ẩn tin khỏi Trang chủ\" trong menu 3 chấm cho mọi thẻ tổng hợp (Việc cần làm, Thói quen, Lịch, Chi tiêu, Ảnh) kèm nút khôi phục tin đã ẩn\n• Hiệu ứng Không gian (Hold-to-Lift & World-Glide): nhấn giữ thẻ trên Trang chủ để nhấc nổi kèm ánh sáng lấp lánh (sparkle); giữ tiếp để cả thế giới bên dưới trượt mượt sang tab Kế hoạch/Ảnh/Thư mục đích và hạ thẻ đúng vị trí mục tiêu; thả sớm trước ngưỡng bay để mở sheet xem nhanh"
 }

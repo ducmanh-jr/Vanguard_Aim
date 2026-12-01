@@ -72,8 +72,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -101,6 +105,11 @@ import com.dayspace.app.domain.model.parsedSteps
 import com.dayspace.app.domain.model.withProgressPercent
 import com.dayspace.app.domain.model.withToggledStep
 import com.dayspace.app.presentation.DaySpaceUiState
+import com.dayspace.app.presentation.components.PortalDestination
+import com.dayspace.app.presentation.components.SpatialPortalController
+import com.dayspace.app.presentation.components.SpatialPortalPayload
+import com.dayspace.app.presentation.components.longPressSheetGesture
+import com.dayspace.app.presentation.components.portalHoldGesture
 import com.dayspace.app.ui.components.DaySpaceSafeImage
 import com.dayspace.app.ui.components.OneDriveProgressBar
 import com.dayspace.app.ui.theme.DaySpaceTheme
@@ -111,6 +120,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private data class ShortHoldSummarySheetData(
+    val title: String,
+    val openLabel: String,
+    val cardKey: String,
+    val onOpen: () -> Unit
+)
 
 private enum class HomeFeedFilter(val labelVi: String, val labelEn: String) {
     ALL("Tất cả", "All"),
@@ -160,6 +176,10 @@ fun HomeScreen(
     onSelectTab: (MainTab) -> Unit,
     onOpenCreateSheet: () -> Unit = {},
     onToggleHabitToday: (Long, String, Boolean) -> Unit = { _, _, _ -> },
+    onHideFeedCard: (String) -> Unit = {},
+    onRestoreHiddenFeedCards: () -> Unit = {},
+    portalController: SpatialPortalController? = null,
+    onPortalNavigate: (PortalDestination) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isEn = state.isEnglish
@@ -324,6 +344,7 @@ fun HomeScreen(
     var longPressedGoal by remember { mutableStateOf<GoalEntity?>(null) }
     var longPressedEvent by remember { mutableStateOf<CalendarEventEntity?>(null) }
     var longPressedNote by remember { mutableStateOf<NoteEntity?>(null) }
+    var shortHoldSummary by remember { mutableStateOf<ShortHoldSummarySheetData?>(null) }
     var showCreateTodayGoalDialog by remember { mutableStateOf(false) }
     var previewPhotoPaths by remember { mutableStateOf<List<String>>(emptyList()) }
 
@@ -399,19 +420,39 @@ fun HomeScreen(
         }
 
         // 2. To-do Tasks Feed Post
-        if ("TASKS" in enabledWidgets && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.TASKS)) {
+        if ("TASKS" in enabledWidgets && "feed_tasks" !in state.hiddenHomeFeedKeys && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.TASKS)) {
             item(key = "feed_tasks") {
                 val visibleTasks = if (selectedFilter == HomeFeedFilter.TASKS) sortedTasks else sortedTasks.take(5)
+                val tasksTitle = if (isEn) "To-do · $doneCount/$totalCount" else "Việc cần làm · $doneCount/$totalCount"
                 FeedPostContainer(
                     displayName = displayName,
                     initials = initials,
                     avatarPath = avatarPath,
                     metaLabel = if (totalCount == 0) {
                         if (isEn) "To-do" else "Việc cần làm"
-                    } else {
-                        if (isEn) "To-do · $doneCount/$totalCount" else "Việc cần làm · $doneCount/$totalCount"
-                    },
+                    } else tasksTitle,
                     showThreadLine = visibleTasks.isNotEmpty(),
+                    cardKey = "feed_tasks",
+                    portalController = portalController,
+                    onPortalNavigate = onPortalNavigate,
+                    buildPortalPayload = { rect ->
+                        SpatialPortalPayload(
+                            cardKey = "feed_tasks",
+                            title = tasksTitle,
+                            subtitle = visibleTasks.firstOrNull()?.title ?: (if (isEn) "All tasks" else "Danh sách công việc"),
+                            progressPercent = (taskProgress * 100).toInt(),
+                            sourceRectInRoot = rect,
+                            destination = PortalDestination.FilesFolder(UtilityFolderType.TASKS),
+                            onShortHoldRelease = {
+                                shortHoldSummary = ShortHoldSummarySheetData(
+                                    title = tasksTitle,
+                                    openLabel = if (isEn) "Open all tasks" else "Mở tất cả việc cần làm",
+                                    cardKey = "feed_tasks",
+                                    onOpen = { onOpenFolder(UtilityFolderType.TASKS) }
+                                )
+                            }
+                        )
+                    },
                     menuContent = { dismiss ->
                         DropdownMenuItem(
                             text = { Text(if (isEn) "Add new task" else "Thêm việc mới") },
@@ -427,6 +468,14 @@ fun HomeScreen(
                             onClick = {
                                 dismiss()
                                 onOpenFolder(UtilityFolderType.TASKS)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (isEn) "Hide from Home" else "Ẩn tin khỏi Trang chủ") },
+                            leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                            onClick = {
+                                dismiss()
+                                onHideFeedCard("feed_tasks")
                             }
                         )
                     }
@@ -562,19 +611,41 @@ fun HomeScreen(
         }
 
         // 4. Today's Habits Feed Post
-        if (state.habits.isNotEmpty() && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.PLANS)) {
+        if (state.habits.isNotEmpty() && "feed_habits" !in state.hiddenHomeFeedKeys && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.PLANS)) {
             item(key = "feed_habits") {
                 val habitDoneCount = state.habits.count { it.id in todayHabitDoneIds }
+                val habitMeta = if (isEn) {
+                    "Habits · $habitDoneCount/${state.habits.size}"
+                } else {
+                    "Thói quen · $habitDoneCount/${state.habits.size}"
+                }
                 FeedPostContainer(
                     displayName = displayName,
                     initials = initials,
                     avatarPath = avatarPath,
-                    metaLabel = if (isEn) {
-                        "Habits · $habitDoneCount/${state.habits.size}"
-                    } else {
-                        "Thói quen · $habitDoneCount/${state.habits.size}"
-                    },
+                    metaLabel = habitMeta,
                     showThreadLine = false,
+                    cardKey = "feed_habits",
+                    portalController = portalController,
+                    onPortalNavigate = onPortalNavigate,
+                    buildPortalPayload = { rect ->
+                        SpatialPortalPayload(
+                            cardKey = "feed_habits",
+                            title = habitMeta,
+                            subtitle = state.habits.joinToString(" · ") { it.title },
+                            progressPercent = if (state.habits.isEmpty()) 0 else (habitDoneCount * 100 / state.habits.size),
+                            sourceRectInRoot = rect,
+                            destination = PortalDestination.PlanHabit(state.habits.first().id),
+                            onShortHoldRelease = {
+                                shortHoldSummary = ShortHoldSummarySheetData(
+                                    title = habitMeta,
+                                    openLabel = if (isEn) "Open Habits in Plans" else "Mở Thói quen trong Kế hoạch",
+                                    cardKey = "feed_habits",
+                                    onOpen = { onSelectTab(MainTab.PLANS) }
+                                )
+                            }
+                        )
+                    },
                     menuContent = { dismiss ->
                         DropdownMenuItem(
                             text = { Text(if (isEn) "Edit & manage habits" else "Sửa & quản lý thói quen") },
@@ -582,6 +653,14 @@ fun HomeScreen(
                             onClick = {
                                 dismiss()
                                 onSelectTab(MainTab.PLANS)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (isEn) "Hide from Home" else "Ẩn tin khỏi Trang chủ") },
+                            leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                            onClick = {
+                                dismiss()
+                                onHideFeedCard("feed_habits")
                             }
                         )
                     }
@@ -642,15 +721,30 @@ fun HomeScreen(
 
         // 5. Upcoming Calendar Events Feed Post
         val visibleEvents = if (selectedFilter == HomeFeedFilter.PLANS) allUpcomingEvents else upcomingEvents
-        if (visibleEvents.isNotEmpty() && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.PLANS)) {
+        if (visibleEvents.isNotEmpty() && "feed_events" !in state.hiddenHomeFeedKeys && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.PLANS)) {
             item(key = "feed_events") {
+                val firstEv = visibleEvents.first()
                 FeedPostContainer(
                     displayName = displayName,
                     initials = initials,
                     avatarPath = avatarPath,
                     metaLabel = if (isEn) "Schedule · Upcoming" else "Lịch trình · Sắp tới",
                     showThreadLine = visibleEvents.size > 1,
-                    onLongClick = { onSelectTab(MainTab.PLANS) },
+                    cardKey = "feed_events",
+                    portalController = portalController,
+                    onPortalNavigate = onPortalNavigate,
+                    buildPortalPayload = { rect ->
+                        SpatialPortalPayload(
+                            cardKey = "feed_events",
+                            title = firstEv.title,
+                            subtitle = if (visibleEvents.size > 1) {
+                                "${firstEv.category} · +${visibleEvents.size - 1} lịch khác"
+                            } else firstEv.category,
+                            sourceRectInRoot = rect,
+                            destination = PortalDestination.PlanEvent(firstEv.id),
+                            onShortHoldRelease = { longPressedEvent = firstEv }
+                        )
+                    },
                     menuContent = { dismiss ->
                         DropdownMenuItem(
                             text = { Text(if (isEn) "View & edit schedule" else "Xem & sửa lịch trình") },
@@ -660,14 +754,21 @@ fun HomeScreen(
                                 onSelectTab(MainTab.PLANS)
                             }
                         )
+                        DropdownMenuItem(
+                            text = { Text(if (isEn) "Hide from Home" else "Ẩn tin khỏi Trang chủ") },
+                            leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                            onClick = {
+                                dismiss()
+                                onHideFeedCard("feed_events")
+                            }
+                        )
                     }
                 ) {
                     visibleEvents.forEachIndexed { idx, event ->
                         EventFeedRow(
                             event = event,
                             isEnglish = isEn,
-                            onClick = { onSelectTab(MainTab.PLANS) },
-                            onLongClick = { longPressedEvent = event }
+                            onClick = { onSelectTab(MainTab.PLANS) }
                         )
                         if (idx < visibleEvents.lastIndex) {
                             Spacer(modifier = Modifier.height(6.dp))
@@ -677,7 +778,7 @@ fun HomeScreen(
             }
         }
 
-        // 6. Goals / Plans Feed Posts (slim summary on Home; tap to view details in Plans, long-press for quick actions)
+        // 6. Goals / Plans Feed Posts (slim summary on Home; tap to view details in Plans, short-hold for quick menu, long-hold to fly to Plans)
         val visibleGoals = if (selectedFilter == HomeFeedFilter.PLANS) sortedGoals else sortedGoals.take(5)
         if ((("RECENT" in enabledWidgets && selectedFilter == HomeFeedFilter.ALL) || selectedFilter == HomeFeedFilter.PLANS) && visibleGoals.isNotEmpty()) {
             items(visibleGoals, key = { "feed_goal_${it.id}" }) { goal ->
@@ -687,6 +788,8 @@ fun HomeScreen(
                     avatarPath = avatarPath,
                     goal = goal,
                     isEnglish = isEn,
+                    portalController = portalController,
+                    onPortalNavigate = onPortalNavigate,
                     onClick = { onSelectTab(MainTab.PLANS) },
                     onLongClick = { longPressedGoal = goal },
                     onEdit = { editingGoal = goal },
@@ -704,6 +807,8 @@ fun HomeScreen(
                     avatarPath = avatarPath,
                     note = note,
                     isEnglish = isEn,
+                    portalController = portalController,
+                    onPortalNavigate = onPortalNavigate,
                     onClick = { onOpenFolder(UtilityFolderType.NOTES) },
                     onLongClick = { longPressedNote = note },
                     onEdit = { editingNote = note },
@@ -713,7 +818,7 @@ fun HomeScreen(
         }
 
         // 8. Expenses Summary Feed Post
-        if (state.expenses.isNotEmpty() && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.FINANCE)) {
+        if (state.expenses.isNotEmpty() && "feed_expenses" !in state.hiddenHomeFeedKeys && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.FINANCE)) {
             item(key = "feed_expenses") {
                 ExpenseFeedPost(
                     displayName = displayName,
@@ -721,6 +826,17 @@ fun HomeScreen(
                     avatarPath = avatarPath,
                     expenses = state.expenses,
                     isEnglish = isEn,
+                    portalController = portalController,
+                    onPortalNavigate = onPortalNavigate,
+                    onShortHold = {
+                        shortHoldSummary = ShortHoldSummarySheetData(
+                            title = if (isEn) "Personal Expenses" else "Chi tiêu cá nhân",
+                            openLabel = if (isEn) "View & edit expenses" else "Xem & sửa chi tiêu",
+                            cardKey = "feed_expenses",
+                            onOpen = { onOpenFolder(UtilityFolderType.EXPENSES) }
+                        )
+                    },
+                    onHide = { onHideFeedCard("feed_expenses") },
                     onClick = { onOpenFolder(UtilityFolderType.EXPENSES) }
                 )
             }
@@ -732,6 +848,7 @@ fun HomeScreen(
             val photoPosts = state.collectionImages
                 .groupBy { it.collectionId }
                 .entries
+                .filter { (colId, _) -> "feed_photos_${colId ?: "loose"}" !in state.hiddenHomeFeedKeys }
                 .map { (colId, imgs) ->
                     val sortedImgs = imgs.sortedByDescending { it.createdAt }
                     val boardName = colId?.let { boardById[it]?.name }
@@ -742,16 +859,48 @@ fun HomeScreen(
                 .map { it.first }
                 .take(10)
 
-            items(photoPosts, key = { (colId, _, _) -> "feed_photos_${colId ?: "loose"}" }) { (_, boardName, imgs) ->
+            items(photoPosts, key = { (colId, _, _) -> "feed_photos_${colId ?: "loose"}" }) { (colId, boardName, imgs) ->
+                val feedKey = "feed_photos_${colId ?: "loose"}"
                 PhotosFeedPost(
                     displayName = displayName,
                     initials = initials,
                     avatarPath = avatarPath,
+                    cardKey = feedKey,
+                    boardId = colId,
                     boardName = boardName,
                     images = imgs,
                     isEnglish = isEn,
+                    portalController = portalController,
+                    onPortalNavigate = onPortalNavigate,
+                    onShortHold = {
+                        shortHoldSummary = ShortHoldSummarySheetData(
+                            title = boardName ?: (if (isEn) "Gallery" else "Bộ sưu tập ảnh"),
+                            openLabel = if (isEn) "Open in Gallery" else "Mở trong Bộ sưu tập",
+                            cardKey = feedKey,
+                            onOpen = { onSelectTab(MainTab.PHOTOS) }
+                        )
+                    },
+                    onHide = { onHideFeedCard(feedKey) },
                     onPhotoClick = { onSelectTab(MainTab.PHOTOS) }
                 )
+            }
+        }
+
+        if (state.hiddenHomeFeedKeys.isNotEmpty()) {
+            item(key = "restore_hidden_feed") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    TextButton(onClick = onRestoreHiddenFeedCards) {
+                        Text(
+                            if (isEn) "Restore ${state.hiddenHomeFeedKeys.size} hidden feed card(s)"
+                            else "Hiện lại ${state.hiddenHomeFeedKeys.size} tin đã ẩn"
+                        )
+                    }
+                }
             }
         }
     }
@@ -968,6 +1117,38 @@ fun HomeScreen(
                     onClick = {
                         longPressedNote = null
                         onDeleteNote(note)
+                    }
+                )
+            }
+        }
+    }
+
+    shortHoldSummary?.let { data ->
+        ModalBottomSheet(onDismissRequest = { shortHoldSummary = null }) {
+            Column(modifier = Modifier.padding(bottom = 24.dp)) {
+                Text(
+                    text = data.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                PlanSheetRow(
+                    icon = Icons.Filled.OpenInNew,
+                    label = data.openLabel,
+                    onClick = {
+                        shortHoldSummary = null
+                        data.onOpen()
+                    }
+                )
+                PlanSheetRow(
+                    icon = Icons.Filled.DeleteOutline,
+                    label = if (isEn) "Hide from Home" else "Ẩn tin khỏi Trang chủ",
+                    isDestructive = true,
+                    onClick = {
+                        shortHoldSummary = null
+                        onHideFeedCard(data.cardKey)
                     }
                 )
             }
@@ -1236,29 +1417,57 @@ private fun FeedPostContainer(
     avatarPath: String,
     metaLabel: String,
     showThreadLine: Boolean,
+    cardKey: String? = null,
+    portalController: SpatialPortalController? = null,
+    onPortalNavigate: (PortalDestination) -> Unit = {},
+    buildPortalPayload: ((Rect) -> SpatialPortalPayload)? = null,
     onLongClick: (() -> Unit)? = null,
     menuContent: @Composable (dismiss: () -> Unit) -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    var cardRectInRoot by remember { mutableStateOf(Rect.Zero) }
     val threadLineColor = DaySpaceTheme.colors.divider
     val haptic = LocalHapticFeedback.current
+    val isCurrentlyLifted = cardKey != null && portalController?.liftedCardKey == cardKey
+    val latestBuildPayload by androidx.compose.runtime.rememberUpdatedState(buildPortalPayload)
+    val latestOnPortalNavigate by androidx.compose.runtime.rememberUpdatedState(onPortalNavigate)
+    val latestOnLongClick by androidx.compose.runtime.rememberUpdatedState(onLongClick)
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                cardRectInRoot = coords.boundsInRoot()
+            }
+            .graphicsLayer {
+                alpha = if (isCurrentlyLifted) 0f else 1f
+            }
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
-                    if (onLongClick != null) {
-                        Modifier.combinedClickable(
-                            onClick = {},
-                            onLongClick = {
+                    when {
+                        portalController != null && buildPortalPayload != null -> {
+                            Modifier.portalHoldGesture(
+                                enabled = true,
+                                controller = portalController,
+                                buildPayload = {
+                                    if (cardRectInRoot.width > 10f && cardRectInRoot.height > 10f) {
+                                        latestBuildPayload?.invoke(cardRectInRoot)
+                                    } else null
+                                },
+                                onStartGlide = { dest -> latestOnPortalNavigate(dest) }
+                            )
+                        }
+                        onLongClick != null -> {
+                            Modifier.longPressSheetGesture(enabled = true) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onLongClick()
+                                latestOnLongClick?.invoke()
                             }
-                        )
-                    } else {
-                        Modifier
+                        }
+                        else -> Modifier
                     }
                 )
                 .drawBehind {
@@ -1673,15 +1882,12 @@ private fun JournalFeedPost(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EventFeedRow(
     event: CalendarEventEntity,
     isEnglish: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit = {}
+    onClick: () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
     val startZdt = remember(event.startMillis) {
         Instant.ofEpochMilli(event.startMillis).atZone(ZoneId.systemDefault())
     }
@@ -1703,13 +1909,7 @@ private fun EventFeedRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onLongClick()
-                }
-            )
+            .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -1744,7 +1944,6 @@ private fun EventFeedRow(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GoalFeedPost(
     displayName: String,
@@ -1752,6 +1951,8 @@ private fun GoalFeedPost(
     avatarPath: String,
     goal: GoalEntity,
     isEnglish: Boolean,
+    portalController: SpatialPortalController? = null,
+    onPortalNavigate: (PortalDestination) -> Unit = {},
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
     onEdit: () -> Unit,
@@ -1766,17 +1967,37 @@ private fun GoalFeedPost(
     val deadlineStr = remember(goal.endDate, goal.progressPercent, goal.status, isEnglish) {
         goal.deadlineLabel(isEnglish)
     }
-    val haptic = LocalHapticFeedback.current
+    val metaText = buildString {
+        append(if (isEnglish) "Goal · $scopeLabel" else "Kế hoạch · $scopeLabel")
+        if (deadlineStr != null) append(" · $deadlineStr")
+    }
 
     FeedPostContainer(
         displayName = displayName,
         initials = initials,
         avatarPath = avatarPath,
-        metaLabel = buildString {
-            append(if (isEnglish) "Goal · $scopeLabel" else "Kế hoạch · $scopeLabel")
-            if (deadlineStr != null) append(" · $deadlineStr")
-        },
+        metaLabel = metaText,
         showThreadLine = hasImage,
+        cardKey = "feed_goal_${goal.id}",
+        portalController = portalController,
+        onPortalNavigate = onPortalNavigate,
+        buildPortalPayload = { rect ->
+            SpatialPortalPayload(
+                cardKey = "feed_goal_${goal.id}",
+                title = goal.title,
+                subtitle = buildString {
+                    append(metaText)
+                    if (steps.isNotEmpty()) {
+                        val doneSteps = steps.count { it.done }
+                        append(" · $doneSteps/${steps.size} bước")
+                    }
+                },
+                progressPercent = goal.progressPercent,
+                sourceRectInRoot = rect,
+                destination = PortalDestination.PlanGoal(goal.id),
+                onShortHoldRelease = onLongClick
+            )
+        },
         onLongClick = onLongClick,
         menuContent = { dismiss ->
             DropdownMenuItem(
@@ -1805,15 +2026,7 @@ private fun GoalFeedPost(
             )
         }
     ) {
-        Column(
-            modifier = Modifier.combinedClickable(
-                onClick = onClick,
-                onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onLongClick()
-                }
-            )
-        ) {
+        Column(modifier = Modifier.clickable(onClick = onClick)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = goal.title,
@@ -1890,17 +2103,38 @@ private fun NoteFeedPost(
     avatarPath: String,
     note: NoteEntity,
     isEnglish: Boolean,
+    portalController: SpatialPortalController? = null,
+    onPortalNavigate: (PortalDestination) -> Unit = {},
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val folderType = when (note.noteType) {
+        "SHOPPING" -> UtilityFolderType.SHOPPING
+        "REMINDER" -> UtilityFolderType.REMINDERS
+        "DOCUMENT" -> UtilityFolderType.DOCUMENTS
+        else -> UtilityFolderType.NOTES
+    }
     FeedPostContainer(
         displayName = displayName,
         initials = initials,
         avatarPath = avatarPath,
         metaLabel = "${note.folderName} · ${formatRelativeTime(note.updatedAt, isEnglish)}",
         showThreadLine = false,
+        cardKey = "feed_note_${note.id}",
+        portalController = portalController,
+        onPortalNavigate = onPortalNavigate,
+        buildPortalPayload = { rect ->
+            SpatialPortalPayload(
+                cardKey = "feed_note_${note.id}",
+                title = note.title,
+                subtitle = note.content.ifBlank { note.folderName },
+                sourceRectInRoot = rect,
+                destination = PortalDestination.FilesFolder(folderType),
+                onShortHoldRelease = onLongClick
+            )
+        },
         onLongClick = onLongClick,
         menuContent = { dismiss ->
             DropdownMenuItem(
@@ -1972,6 +2206,10 @@ private fun ExpenseFeedPost(
     avatarPath: String,
     expenses: List<ExpenseEntity>,
     isEnglish: Boolean,
+    portalController: SpatialPortalController? = null,
+    onPortalNavigate: (PortalDestination) -> Unit = {},
+    onShortHold: () -> Unit = {},
+    onHide: () -> Unit = {},
     onClick: () -> Unit
 ) {
     val totalExpense = remember(expenses) { expenses.filter { !it.isIncome }.sumOf { it.amount } }
@@ -1984,6 +2222,19 @@ private fun ExpenseFeedPost(
         avatarPath = avatarPath,
         metaLabel = if (isEnglish) "Expenses" else "Chi tiêu cá nhân",
         showThreadLine = false,
+        cardKey = "feed_expenses",
+        portalController = portalController,
+        onPortalNavigate = onPortalNavigate,
+        buildPortalPayload = { rect ->
+            SpatialPortalPayload(
+                cardKey = "feed_expenses",
+                title = if (isEnglish) "Personal Expenses" else "Chi tiêu cá nhân",
+                subtitle = "-${formatter.format(totalExpense)} đ · +${formatter.format(totalIncome)} đ",
+                sourceRectInRoot = rect,
+                destination = PortalDestination.FilesFolder(UtilityFolderType.EXPENSES),
+                onShortHoldRelease = onShortHold
+            )
+        },
         menuContent = { dismiss ->
             DropdownMenuItem(
                 text = { Text(if (isEnglish) "View & edit expenses" else "Xem & sửa chi tiêu") },
@@ -1991,6 +2242,14 @@ private fun ExpenseFeedPost(
                 onClick = {
                     dismiss()
                     onClick()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Hide from Home" else "Ẩn tin khỏi Trang chủ") },
+                leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onHide()
                 }
             )
         }
@@ -2043,9 +2302,15 @@ private fun PhotosFeedPost(
     displayName: String,
     initials: String,
     avatarPath: String,
+    cardKey: String,
+    boardId: Long?,
     boardName: String?,
     images: List<CollectionImageEntity>,
     isEnglish: Boolean,
+    portalController: SpatialPortalController? = null,
+    onPortalNavigate: (PortalDestination) -> Unit = {},
+    onShortHold: () -> Unit = {},
+    onHide: () -> Unit = {},
     onPhotoClick: () -> Unit
 ) {
     val latest = images.first()
@@ -2066,6 +2331,19 @@ private fun PhotosFeedPost(
         avatarPath = avatarPath,
         metaLabel = metaLabel,
         showThreadLine = false,
+        cardKey = cardKey,
+        portalController = portalController,
+        onPortalNavigate = onPortalNavigate,
+        buildPortalPayload = { rect ->
+            SpatialPortalPayload(
+                cardKey = cardKey,
+                title = boardName ?: (if (isEnglish) "Gallery" else "Bộ sưu tập ảnh"),
+                subtitle = "${images.size} ảnh · $relTime",
+                sourceRectInRoot = rect,
+                destination = PortalDestination.GalleryTab(boardId),
+                onShortHoldRelease = onShortHold
+            )
+        },
         menuContent = { dismiss ->
             DropdownMenuItem(
                 text = {
@@ -2081,6 +2359,14 @@ private fun PhotosFeedPost(
                 onClick = {
                     dismiss()
                     onPhotoClick()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Hide from Home" else "Ẩn tin khỏi Trang chủ") },
+                leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onHide()
                 }
             )
         }

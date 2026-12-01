@@ -69,7 +69,8 @@ data class DaySpaceUiState(
     val availableUpdate: AppUpdateInfo? = null,
     val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     val photoGridColumns: Int = 2,
-    val pendingFolderInspection: DaySpaceRepository.FolderInspectionResult? = null
+    val pendingFolderInspection: DaySpaceRepository.FolderInspectionResult? = null,
+    val hiddenHomeFeedKeys: Set<String> = emptySet()
 ) {
     val isEnglish: Boolean get() = settings.language == AppLanguage.EN.code
 }
@@ -92,6 +93,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _updateDownloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
     private val _photoGridColumns = MutableStateFlow(2)
     private val _pendingFolderInspection = MutableStateFlow<DaySpaceRepository.FolderInspectionResult?>(null)
+    private val _hiddenHomeFeedKeys = MutableStateFlow<Set<String>>(emptySet())
     private var lastUpdateCheckMillis = 0L
 
     init {
@@ -148,9 +150,11 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             _storageBytes,
             _availableUpdate,
             _updateDownloadState,
-            combine(_photoGridColumns, _pendingFolderInspection) { cols, folder -> cols to folder }
-        ) { f, s, u, d, (cols, folder) ->
-            ExtraFlags(f, s, u, d, cols, folder)
+            combine(_photoGridColumns, _pendingFolderInspection, _hiddenHomeFeedKeys) { cols, folder, hidden ->
+                Triple(cols, folder, hidden)
+            }
+        ) { f, s, u, d, (cols, folder, hidden) ->
+            ExtraFlags(f, s, u, d, cols, folder, hidden)
         }
     ) { createOpen, accountOpen, pinUnlocked, settingsLoaded, extra ->
         ModalFlags(
@@ -163,7 +167,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             extra.update,
             extra.downloadState,
             extra.photoGridColumns,
-            extra.pendingFolderInspection
+            extra.pendingFolderInspection,
+            extra.hiddenHomeFeedKeys
         )
     }
 
@@ -202,7 +207,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             availableUpdate = modal.availableUpdate,
             updateDownloadState = modal.updateDownloadState,
             photoGridColumns = modal.photoGridColumns,
-            pendingFolderInspection = modal.pendingFolderInspection
+            pendingFolderInspection = modal.pendingFolderInspection,
+            hiddenHomeFeedKeys = modal.hiddenHomeFeedKeys
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DaySpaceUiState())
 
@@ -214,6 +220,15 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun openFolder(folder: UtilityFolderType?) {
         _selectedTab.value = MainTab.FILES
         _openFolder.value = folder
+    }
+
+    fun hideHomeFeedCard(key: String) {
+        _hiddenHomeFeedKeys.value = _hiddenHomeFeedKeys.value + key
+        postFeedback("Đã ẩn tin khỏi Trang chủ")
+    }
+
+    fun restoreHiddenHomeFeedCards() {
+        _hiddenHomeFeedKeys.value = emptySet()
     }
 
     fun openJournalForDate(dateKey: String?) {
@@ -723,7 +738,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val update: AppUpdateInfo?,
         val downloadState: UpdateDownloadState,
         val photoGridColumns: Int,
-        val pendingFolderInspection: DaySpaceRepository.FolderInspectionResult?
+        val pendingFolderInspection: DaySpaceRepository.FolderInspectionResult?,
+        val hiddenHomeFeedKeys: Set<String>
     )
 
     private data class ModalFlags(
@@ -736,6 +752,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val availableUpdate: AppUpdateInfo?,
         val updateDownloadState: UpdateDownloadState,
         val photoGridColumns: Int,
-        val pendingFolderInspection: DaySpaceRepository.FolderInspectionResult?
+        val pendingFolderInspection: DaySpaceRepository.FolderInspectionResult?,
+        val hiddenHomeFeedKeys: Set<String>
     )
 }

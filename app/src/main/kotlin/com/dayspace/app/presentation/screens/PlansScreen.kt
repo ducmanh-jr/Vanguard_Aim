@@ -1,7 +1,10 @@
 package com.dayspace.app.presentation.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -51,6 +55,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +64,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -80,6 +89,7 @@ import com.dayspace.app.domain.model.scheduledDaysSet
 import com.dayspace.app.domain.model.withProgressPercent
 import com.dayspace.app.domain.model.withToggledStep
 import com.dayspace.app.presentation.DaySpaceUiState
+import com.dayspace.app.presentation.components.PortalDestination
 import com.dayspace.app.ui.components.OneDriveFileRow
 import com.dayspace.app.ui.components.OneDrivePillStrip
 import com.dayspace.app.ui.components.OneDriveProgressBar
@@ -108,14 +118,89 @@ fun PlansScreen(
     onToggleTaskDone: (TaskEntity) -> Unit,
     onSaveTask: (TaskEntity) -> Unit = {},
     onOpenFolder: (UtilityFolderType) -> Unit,
+    portalFocusTarget: PortalDestination? = null,
+    highlightedPortalTarget: PortalDestination? = null,
+    onReportTargetRect: (PortalDestination, Rect) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val isEn = state.isEnglish
-    var selectedSection by remember { mutableIntStateOf(0) } // 0: Lịch, 1: Mục tiêu, 2: Thói quen, 3: Quan trọng
-    var calendarMode by remember { mutableStateOf("DAY") } // DAY, WEEK, MONTH
-    var selectedCalendarDate by remember { mutableStateOf(LocalDate.now()) }
+    var selectedSection by remember {
+        mutableIntStateOf(
+            when (portalFocusTarget) {
+                is PortalDestination.PlanGoal -> 1
+                is PortalDestination.PlanHabit -> 2
+                else -> 0
+            }
+        )
+    } // 0: Lịch, 1: Mục tiêu, 2: Thói quen, 3: Quan trọng
+    var calendarMode by remember {
+        mutableStateOf(
+            if (portalFocusTarget is PortalDestination.PlanEvent) {
+                if (state.calendarEvents.any { it.id == portalFocusTarget.eventId }) "DAY" else "MONTH"
+            } else "DAY"
+        )
+    } // DAY, WEEK, MONTH
+    var selectedCalendarDate by remember {
+        mutableStateOf(
+            if (portalFocusTarget is PortalDestination.PlanEvent) {
+                state.calendarEvents.find { it.id == portalFocusTarget.eventId }?.let { ev ->
+                    Instant.ofEpochMilli(ev.startMillis).atZone(ZoneId.systemDefault()).toLocalDate()
+                } ?: LocalDate.now()
+            } else LocalDate.now()
+        )
+    }
     var goalScopeFilter by remember { mutableStateOf("ALL") } // ALL or GoalScope.name
     val haptic = LocalHapticFeedback.current
+    val eventsListState = rememberLazyListState()
+    val goalsListState = rememberLazyListState()
+    val habitsListState = rememberLazyListState()
+
+    val sortedGoalsAll = remember(state.goals, goalScopeFilter) {
+        val base = if (goalScopeFilter == "ALL") state.goals else state.goals.filter { it.scope == goalScopeFilter }
+        base.sortedWith(
+            compareBy<GoalEntity> { it.status == TaskStatus.DONE.name || it.progressPercent >= 100 }
+                .thenByDescending { it.isStarred }
+                .thenByDescending { it.updatedAt }
+        )
+    }
+
+    LaunchedEffect(portalFocusTarget) {
+        when (portalFocusTarget) {
+            is PortalDestination.PlanGoal -> {
+                selectedSection = 1
+                goalScopeFilter = "ALL"
+                val allSorted = state.goals.sortedWith(
+                    compareBy<GoalEntity> { it.status == TaskStatus.DONE.name || it.progressPercent >= 100 }
+                        .thenByDescending { it.isStarred }
+                        .thenByDescending { it.updatedAt }
+                )
+                val idx = allSorted.indexOfFirst { it.id == portalFocusTarget.goalId }
+                if (idx > 1) {
+                    goalsListState.scrollToItem(idx + 1) // +1 for scope strip header
+                }
+            }
+            is PortalDestination.PlanEvent -> {
+                selectedSection = 0
+                val ev = state.calendarEvents.find { it.id == portalFocusTarget.eventId }
+                if (ev != null) {
+                    calendarMode = "DAY"
+                    selectedCalendarDate = Instant.ofEpochMilli(ev.startMillis)
+                        .atZone(ZoneId.systemDefault())
+                        .toLocalDate()
+                } else {
+                    calendarMode = "MONTH"
+                }
+            }
+            is PortalDestination.PlanHabit -> {
+                selectedSection = 2
+                val idx = state.habits.indexOfFirst { it.id == portalFocusTarget.habitId }
+                if (idx > 0) {
+                    habitsListState.scrollToItem(idx)
+                }
+            }
+            else -> Unit
+        }
+    }
 
     var overflowGoal by remember { mutableStateOf<GoalEntity?>(null) }
     var editingGoal by remember { mutableStateOf<GoalEntity?>(null) }
@@ -191,6 +276,7 @@ fun PlansScreen(
                 }
 
                 LazyColumn(
+                    state = eventsListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
@@ -253,8 +339,30 @@ fun PlansScreen(
                                 else -> ""
                             }
                             val locPart = if (ev.location.isNotBlank()) " · ${ev.location}" else ""
+                            val isPortalTarget = portalFocusTarget is PortalDestination.PlanEvent &&
+                                portalFocusTarget.eventId == ev.id
+                            val isHighlighted = highlightedPortalTarget is PortalDestination.PlanEvent &&
+                                highlightedPortalTarget.eventId == ev.id
+                            val highlightBorderColor by animateColorAsState(
+                                targetValue = if (isHighlighted) DaySpaceTheme.colors.folderAmber else Color.Transparent,
+                                animationSpec = tween(300),
+                                label = "eventHighlight"
+                            )
                             Box(
-                                modifier = Modifier.combinedClickable(
+                                modifier = Modifier
+                                    .then(
+                                        if (isPortalTarget) {
+                                            Modifier.onGloballyPositioned { coords ->
+                                                onReportTargetRect(portalFocusTarget, coords.boundsInRoot())
+                                            }
+                                        } else Modifier
+                                    )
+                                    .border(
+                                        width = if (isHighlighted) 2.dp else 0.dp,
+                                        color = highlightBorderColor,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .combinedClickable(
                                     onClick = { editingEvent = ev },
                                     onLongClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -291,18 +399,12 @@ fun PlansScreen(
             }
 
             1 -> {
-                val filteredGoals = remember(state.goals, goalScopeFilter) {
-                    val base = if (goalScopeFilter == "ALL") state.goals else state.goals.filter { it.scope == goalScopeFilter }
-                    base.sortedWith(
-                        compareBy<GoalEntity> { it.status == TaskStatus.DONE.name || it.progressPercent >= 100 }
-                            .thenByDescending { it.isStarred }
-                            .thenByDescending { it.updatedAt }
-                    )
-                }
+                val filteredGoals = sortedGoalsAll
                 val doneGoalsCount = state.goals.count { it.status == TaskStatus.DONE.name || it.progressPercent >= 100 }
                 val activeGoalsCount = state.goals.size - doneGoalsCount
 
                 LazyColumn(
+                    state = goalsListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
@@ -350,11 +452,32 @@ fun PlansScreen(
                                 if (isEn) it.labelEn else it.labelVi
                             } ?: "Tháng"
                             val steps = remember(goal.stepsJson) { goal.parsedSteps() }
+                            val isPortalTarget = portalFocusTarget is PortalDestination.PlanGoal &&
+                                portalFocusTarget.goalId == goal.id
+                            val isHighlighted = highlightedPortalTarget is PortalDestination.PlanGoal &&
+                                highlightedPortalTarget.goalId == goal.id
+                            val glowColor by animateColorAsState(
+                                targetValue = if (isHighlighted) DaySpaceTheme.colors.folderAmber else Color.Transparent,
+                                animationSpec = tween(320),
+                                label = "goalHighlight"
+                            )
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 6.dp)
+                                    .then(
+                                        if (isPortalTarget) {
+                                            Modifier.onGloballyPositioned { coords ->
+                                                onReportTargetRect(portalFocusTarget, coords.boundsInRoot())
+                                            }
+                                        } else Modifier
+                                    )
                                     .clip(RoundedCornerShape(12.dp))
+                                    .border(
+                                        width = if (isHighlighted) 2.dp else 0.dp,
+                                        color = glowColor,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
                                     .combinedClickable(
                                         onClick = { editingGoal = goal },
                                         onLongClick = {
@@ -475,6 +598,7 @@ fun PlansScreen(
                     (6 downTo 0).map { LocalDate.now().minusDays(it.toLong()) }
                 }
                 LazyColumn(
+                    state = habitsListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
@@ -508,11 +632,33 @@ fun PlansScreen(
                             val doneIn28 = last28Days.count { it in habitDoneDates }
                             val ratePct = ((doneIn28 * 100f) / scheduledIn28).toInt().coerceIn(0, 100)
 
+                            val isPortalTarget = portalFocusTarget is PortalDestination.PlanHabit &&
+                                portalFocusTarget.habitId == habit.id
+                            val isHighlighted = highlightedPortalTarget is PortalDestination.PlanHabit &&
+                                highlightedPortalTarget.habitId == habit.id
+                            val habitGlowColor by animateColorAsState(
+                                targetValue = if (isHighlighted) DaySpaceTheme.colors.folderAmber else Color.Transparent,
+                                animationSpec = tween(320),
+                                label = "habitHighlight"
+                            )
+
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 6.dp)
+                                    .then(
+                                        if (isPortalTarget) {
+                                            Modifier.onGloballyPositioned { coords ->
+                                                onReportTargetRect(portalFocusTarget, coords.boundsInRoot())
+                                            }
+                                        } else Modifier
+                                    )
                                     .clip(RoundedCornerShape(12.dp))
+                                    .border(
+                                        width = if (isHighlighted) 2.dp else 0.dp,
+                                        color = habitGlowColor,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
                                     .combinedClickable(
                                         onClick = { editingHabit = habit },
                                         onLongClick = {
