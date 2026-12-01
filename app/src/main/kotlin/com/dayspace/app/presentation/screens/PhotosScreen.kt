@@ -1,16 +1,19 @@
 package com.dayspace.app.presentation.screens
 
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,26 +24,25 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Collections
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.PhotoAlbum
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Style
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,243 +56,485 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.dayspace.app.data.database.CollectionEntity
 import com.dayspace.app.data.database.CollectionImageEntity
 import com.dayspace.app.presentation.DaySpaceUiState
+import com.dayspace.app.presentation.screens.photos.BoardDetailView
+import com.dayspace.app.presentation.screens.photos.BoardsGridView
+import com.dayspace.app.presentation.screens.photos.PinDetailOverlay
+import com.dayspace.app.presentation.screens.photos.PinterestPinCard
+import com.dayspace.app.presentation.screens.photos.SaveToBoardSheet
+import com.dayspace.app.presentation.screens.photos.belongsToBoard
+import com.dayspace.app.presentation.screens.photos.parsedTags
+import com.dayspace.app.presentation.screens.photos.shareImageFile
+import com.dayspace.app.presentation.screens.photos.withToggledBoard
 import com.dayspace.app.ui.theme.DaySpaceTheme
-import java.io.File
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PhotosScreen(
     state: DaySpaceUiState,
     onAddPhotoClick: () -> Unit,
+    onImportMultipleImages: (List<Uri>, Long?) -> Unit = { _, _ -> },
     onCreateCollection: (CollectionEntity) -> Unit,
     onDeleteCollection: (CollectionEntity) -> Unit,
     onUpdateImage: (CollectionImageEntity) -> Unit,
     onDeleteImage: (CollectionImageEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedSubTab by remember { mutableIntStateOf(0) } // 0: Tất cả, 1: Bộ sưu tập, 2: Yêu thích
-    var selectedCollectionId by remember { mutableStateOf<Long?>(null) }
-    var photoSearch by remember { mutableStateOf("") }
-    var detailImage by remember { mutableStateOf<CollectionImageEntity?>(null) }
-    var deleteConfirmImage by remember { mutableStateOf<CollectionImageEntity?>(null) }
+    val isEn = state.isEnglish
+    val context = LocalContext.current
+
+    var selectedSubTab by remember { mutableIntStateOf(0) } // 0: Khám phá, 1: Bảng, 2: Yêu thích
+    var openBoardId by remember { mutableStateOf<Long?>(null) }
+    var selectedTag by remember { mutableStateOf<String?>(null) }
+    var activePinId by remember { mutableStateOf<Long?>(null) }
+    var saveToBoardTargets by remember { mutableStateOf<List<CollectionImageEntity>>(emptyList()) }
+    var deleteConfirmImages by remember { mutableStateOf<List<CollectionImageEntity>>(emptyList()) }
     var showNewAlbumDialog by remember { mutableStateOf(false) }
     var editingCollection by remember { mutableStateOf<CollectionEntity?>(null) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
-    val subTabs = listOf(
-        Triple(0, Icons.Filled.PhotoLibrary, "Khoảnh khắc"),
-        Triple(1, Icons.Filled.PhotoAlbum, "Album"),
-        Triple(2, Icons.Filled.Favorite, "Yêu thích")
-    )
+    val isSelectionMode = selectedIds.isNotEmpty()
+    val activePin = activePinId?.let { id -> state.collectionImages.find { it.id == id } }
+    val openBoard = openBoardId?.let { id -> state.collections.find { it.id == id } }
 
-    val filteredImages = state.collectionImages.filter { img ->
-        val matchesSubTab = when (selectedSubTab) {
-            2 -> img.isFavorite
-            else -> true
+    var pendingImportBoardId by remember { mutableStateOf<Long?>(null) }
+    val multiPhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(20)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            onImportMultipleImages(uris, pendingImportBoardId)
         }
-        val matchesAlbum = selectedCollectionId == null || img.collectionId == selectedCollectionId
-        val matchesQuery = photoSearch.isBlank() ||
-            img.title.contains(photoSearch, true) ||
-            img.tags.contains(photoSearch, true) ||
-            img.description.contains(photoSearch, true)
-        matchesSubTab && matchesAlbum && matchesQuery
+        pendingImportBoardId = null
     }
 
-    Column(
+    BackHandler(enabled = activePin != null || openBoard != null || isSelectionMode) {
+        when {
+            activePin != null -> activePinId = null
+            isSelectionMode -> selectedIds = emptySet()
+            openBoard != null -> openBoardId = null
+        }
+    }
+
+    val allTags = remember(state.collectionImages) {
+        state.collectionImages
+            .flatMap { it.parsedTags() }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .map { it.key }
+            .take(15)
+    }
+
+    val filteredImages = remember(state.collectionImages, selectedSubTab, selectedTag) {
+        state.collectionImages.filter { img ->
+            val matchesTab = if (selectedSubTab == 2) img.isFavorite else true
+            val matchesTag = selectedTag == null || img.parsedTags().any { it.equals(selectedTag, ignoreCase = true) }
+            matchesTab && matchesTag
+        }
+    }
+
+    val subTabs = listOf(
+        Triple(0, Icons.Filled.Explore, if (isEn) "Explore" else "Khám phá"),
+        Triple(1, Icons.Filled.PhotoAlbum, if (isEn) "Boards" else "Bảng"),
+        Triple(2, Icons.Filled.Favorite, if (isEn) "Favorites" else "Yêu thích")
+    )
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // OneDrive Photos sub-navigation icon row (matching Screenshot 2)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            subTabs.forEach { (idx, icon, label) ->
-                val active = selectedSubTab == idx
-                val tint = if (active) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.textSecondary
-                Column(
+        if (openBoard != null) {
+            val boardImages = remember(state.collectionImages, openBoard.id) {
+                state.collectionImages.filter { it.belongsToBoard(openBoard.id) }
+            }
+            BoardDetailView(
+                board = openBoard,
+                images = boardImages,
+                isEnglish = isEn,
+                selectedIds = selectedIds,
+                isSelectionMode = isSelectionMode,
+                onBack = { openBoardId = null },
+                onEditBoard = { editingCollection = openBoard },
+                onAddPhotosToBoard = {
+                    pendingImportBoardId = openBoard.id
+                    multiPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onPinClick = { img ->
+                    if (isSelectionMode) {
+                        selectedIds = if (img.id in selectedIds) selectedIds - img.id else selectedIds + img.id
+                    } else {
+                        activePinId = img.id
+                    }
+                },
+                onPinLongClick = { img ->
+                    selectedIds = selectedIds + img.id
+                },
+                onSaveToBoard = { img -> saveToBoardTargets = listOf(img) },
+                onToggleFavorite = { img -> onUpdateImage(img.copy(isFavorite = !img.isFavorite)) },
+                onSharePin = { img -> shareImageFile(context, img.localFilePath, img.title) },
+                onEditPin = { img -> activePinId = img.id },
+                onDeletePin = { img -> deleteConfirmImages = listOf(img) }
+            )
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Sub-navigation row (Khám phá | Bảng | Yêu thích)
+                Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable {
-                            selectedSubTab = idx
-                            if (idx != 1) selectedCollectionId = null
-                        }
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        color = tint
+                    subTabs.forEach { (idx, icon, label) ->
+                        val active = selectedSubTab == idx
+                        val tint = if (active) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.textSecondary
+                        Column(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { selectedSubTab = idx }
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                color = tint
+                            )
+                            if (active) {
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .width(28.dp)
+                                        .height(2.5.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+
+                if (selectedSubTab == 1) {
+                    BoardsGridView(
+                        collections = state.collections,
+                        allImages = state.collectionImages,
+                        isEnglish = isEn,
+                        onBoardClick = { board -> openBoardId = board.id },
+                        onCreateBoardClick = { showNewAlbumDialog = true }
                     )
-                    if (active) {
-                        Spacer(modifier = Modifier.height(3.dp))
+                } else {
+                    // Tag Filter & Batch Import Strip
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TagChip(
+                            label = if (isEn) "All (${state.collectionImages.size})" else "Tất cả (${state.collectionImages.size})",
+                            selected = selectedTag == null,
+                            onClick = { selectedTag = null }
+                        )
+                        allTags.forEach { tag ->
+                            TagChip(
+                                label = "#$tag",
+                                selected = selectedTag.equals(tag, ignoreCase = true),
+                                onClick = {
+                                    selectedTag = if (selectedTag.equals(tag, ignoreCase = true)) null else tag
+                                }
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable {
+                                    pendingImportBoardId = null
+                                    multiPhotoPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AddPhotoAlternate,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = if (isEn) "Batch add" else "Thêm nhiều ảnh",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        if (filteredImages.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = DaySpaceTheme.colors.surfaceSubtle,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable {
+                                        selectedIds = if (isSelectionMode) emptySet() else setOf(filteredImages.first().id)
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Checklist,
+                                        contentDescription = null,
+                                        tint = DaySpaceTheme.colors.textPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (isEn) "Select" else "Chọn nhiều",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = DaySpaceTheme.colors.textPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (filteredImages.isEmpty()) {
                         Box(
                             modifier = Modifier
-                                .width(28.dp)
-                                .height(2.5.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(MaterialTheme.colorScheme.primary)
+                                .fillMaxSize()
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = Icons.Filled.Collections,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = if (selectedSubTab == 2) {
+                                        if (isEn) "No favorite pins yet" else "Chưa có ảnh yêu thích nào"
+                                    } else {
+                                        if (isEn) "Your gallery is empty" else "Chưa có ảnh nào trong Bộ sưu tập"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = DaySpaceTheme.colors.textPrimary
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = if (isEn) {
+                                        "Add one or multiple photos to build your Pinterest-style boards."
+                                    } else {
+                                        "Thêm một hoặc nhiều ảnh cùng lúc để sắp xếp thành Bảng theo phong cách Pinterest."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DaySpaceTheme.colors.textSecondary
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Button(onClick = {
+                                        pendingImportBoardId = null
+                                        multiPhotoPicker.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    }) {
+                                        Text(if (isEn) "Pick multiple" else "Chọn nhiều ảnh")
+                                    }
+                                    OutlinedButton(onClick = onAddPhotoClick) {
+                                        Text(if (isEn) "Single / Camera" else "Chụp / Thêm 1 ảnh")
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        LazyVerticalStaggeredGrid(
+                            columns = StaggeredGridCells.Fixed(2),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 110.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalItemSpacing = 12.dp
+                        ) {
+                            items(filteredImages, key = { it.id }) { image ->
+                                PinterestPinCard(
+                                    image = image,
+                                    isSelectionMode = isSelectionMode,
+                                    isSelected = image.id in selectedIds,
+                                    isEnglish = isEn,
+                                    onClick = {
+                                        if (isSelectionMode) {
+                                            selectedIds = if (image.id in selectedIds) {
+                                                selectedIds - image.id
+                                            } else {
+                                                selectedIds + image.id
+                                            }
+                                        } else {
+                                            activePinId = image.id
+                                        }
+                                    },
+                                    onLongClick = { selectedIds = selectedIds + image.id },
+                                    onSaveToBoard = { saveToBoardTargets = listOf(image) },
+                                    onToggleFavorite = { onUpdateImage(image.copy(isFavorite = !image.isFavorite)) },
+                                    onShare = { shareImageFile(context, image.localFilePath, image.title) },
+                                    onEdit = { activePinId = image.id },
+                                    onDelete = { deleteConfirmImages = listOf(image) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Multi-select Batch Action Bar
+        if (isSelectionMode && activePin == null) {
+            val selectedItems = state.collectionImages.filter { it.id in selectedIds }
+            Surface(
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 76.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IconButton(onClick = { selectedIds = emptySet() }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = "Cancel")
+                    }
+                    Text(
+                        text = if (isEn) "${selectedItems.size} selected" else "Đã chọn ${selectedItems.size}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    TextButton(
+                        enabled = selectedItems.isNotEmpty(),
+                        onClick = { saveToBoardTargets = selectedItems }
+                    ) {
+                        Icon(Icons.Filled.BookmarkBorder, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (isEn) "Board" else "Lưu Bảng")
+                    }
+                    TextButton(
+                        enabled = selectedItems.isNotEmpty(),
+                        onClick = { deleteConfirmImages = selectedItems }
+                    ) {
+                        Icon(
+                            Icons.Filled.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (isEn) "Delete" else "Xóa",
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 }
             }
         }
-        HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
 
-        // Album filter chips when viewing Albums or All (borderless Fluent 2 pills)
-        if (selectedSubTab == 1 || state.collections.isNotEmpty()) {
-            val selectedCol = state.collections.find { it.id == selectedCollectionId }
-            val albumItems = buildList {
-                add("ALL" to "Tất cả (${state.collectionImages.size})")
-                state.collections.forEach { add(it.id.toString() to it.name) }
-                if (selectedCol != null) add("EDIT_ALBUM" to "Sửa album")
-                add("NEW" to "+ Album")
-            }
-            com.dayspace.app.ui.components.OneDrivePillStrip(
-                items = albumItems,
-                selectedKey = selectedCollectionId?.toString() ?: "ALL",
-                onSelect = { key ->
-                    when (key) {
-                        "ALL" -> selectedCollectionId = null
-                        "NEW" -> showNewAlbumDialog = true
-                        "EDIT_ALBUM" -> editingCollection = selectedCol
-                        else -> selectedCollectionId = key.toLongOrNull()
-                    }
+        // Full-Screen Pin Detail Overlay
+        if (activePin != null) {
+            PinDetailOverlay(
+                pin = activePin,
+                allImages = state.collectionImages,
+                collections = state.collections,
+                isEnglish = isEn,
+                onBack = { activePinId = null },
+                onUpdateImage = onUpdateImage,
+                onDeleteImage = { img -> deleteConfirmImages = listOf(img) },
+                onOpenSaveToBoard = { img -> saveToBoardTargets = listOf(img) },
+                onSelectRelatedPin = { related -> activePinId = related.id },
+                onTagClick = { tag ->
+                    selectedTag = tag
+                    selectedSubTab = 0
+                    openBoardId = null
+                    activePinId = null
                 }
             )
         }
-
-        if (filteredImages.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Filled.Collections,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(48.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Chưa có ảnh nào trong Bộ sưu tập",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = DaySpaceTheme.colors.textPrimary
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Thêm ảnh từ thư viện hoặc camera để hiển thị dạng lưới Masonry.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DaySpaceTheme.colors.textSecondary
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Button(onClick = onAddPhotoClick) {
-                        Text("Thêm ảnh ngay")
-                    }
-                }
-            }
-        } else {
-            // Pinterest-style 2-column Masonry Grid inside OneDrive Photos shell
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalItemSpacing = 10.dp
-            ) {
-                items(filteredImages, key = { it.id }) { image ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(DaySpaceTheme.colors.surfaceSubtle)
-                            .clickable { detailImage = image }
-                    ) {
-                        Box {
-                            com.dayspace.app.ui.components.DaySpaceSafeImage(
-                                path = image.localFilePath,
-                                contentDescription = image.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(image.aspectRatio.coerceIn(0.55f, 1.6f))
-                                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                            )
-                            IconButton(
-                                onClick = { onUpdateImage(image.copy(isFavorite = !image.isFavorite)) },
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(6.dp)
-                                    .size(30.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f))
-                            ) {
-                                Icon(
-                                    imageVector = if (image.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                    contentDescription = "Favorite",
-                                    tint = if (image.isFavorite) MaterialTheme.colorScheme.error else DaySpaceTheme.colors.textPrimary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                        if (image.title.isNotBlank() || image.tags.isNotBlank()) {
-                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                if (image.title.isNotBlank()) {
-                                    Text(
-                                        text = image.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = DaySpaceTheme.colors.textPrimary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (image.tags.isNotBlank()) {
-                                    Text(
-                                        text = image.tags,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 
-    // Create Album dialog
+    // Save to Board BottomSheet (Multi-Board Pinning)
+    if (saveToBoardTargets.isNotEmpty()) {
+        val currentTargets = saveToBoardTargets.mapNotNull { t ->
+            state.collectionImages.find { it.id == t.id }
+        }
+        SaveToBoardSheet(
+            targetImages = currentTargets,
+            collections = state.collections,
+            allImages = state.collectionImages,
+            isEnglish = isEn,
+            onDismiss = {
+                saveToBoardTargets = emptyList()
+                selectedIds = emptySet()
+            },
+            onToggleBoard = { board ->
+                val allInBoard = currentTargets.isNotEmpty() && currentTargets.all { it.belongsToBoard(board.id) }
+                currentTargets.forEach { img ->
+                    val updated = if (allInBoard) {
+                        img.withToggledBoard(board.id)
+                    } else if (!img.belongsToBoard(board.id)) {
+                        img.withToggledBoard(board.id)
+                    } else {
+                        img
+                    }
+                    onUpdateImage(updated)
+                }
+            },
+            onCreateBoard = onCreateCollection
+        )
+    }
+
+    // Create Board Dialog
     if (showNewAlbumDialog) {
         var name by remember { mutableStateOf("") }
         var desc by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showNewAlbumDialog = false },
-            title = { Text("Tạo bộ sưu tập mới") },
+            title = { Text(if (isEn) "Create new board" else "Tạo Bảng mới") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Tên bộ sưu tập") }, singleLine = true)
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Mô tả") }, singleLine = true)
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(if (isEn) "Board name" else "Tên Bảng") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = desc,
+                        onValueChange = { desc = it },
+                        label = { Text(if (isEn) "Description" else "Mô tả") },
+                        singleLine = true
+                    )
                 }
             },
             confirmButton = {
@@ -300,23 +544,37 @@ fun PhotosScreen(
                         onCreateCollection(CollectionEntity(name = name.trim(), description = desc.trim()))
                         showNewAlbumDialog = false
                     }
-                ) { Text("Tạo") }
+                ) { Text(if (isEn) "Create" else "Tạo") }
             },
-            dismissButton = { TextButton(onClick = { showNewAlbumDialog = false }) { Text("Hủy") } }
+            dismissButton = {
+                TextButton(onClick = { showNewAlbumDialog = false }) {
+                    Text(if (isEn) "Cancel" else "Hủy")
+                }
+            }
         )
     }
 
-    // Edit / Delete Album dialog
+    // Edit / Delete Board Dialog
     editingCollection?.let { col ->
         var name by remember(col.id) { mutableStateOf(col.name) }
         var desc by remember(col.id) { mutableStateOf(col.description) }
         AlertDialog(
             onDismissRequest = { editingCollection = null },
-            title = { Text("Quản lý bộ sưu tập") },
+            title = { Text(if (isEn) "Manage board" else "Quản lý Bảng") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Tên bộ sưu tập") }, singleLine = true)
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Mô tả") }, singleLine = true)
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(if (isEn) "Board name" else "Tên Bảng") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = desc,
+                        onValueChange = { desc = it },
+                        label = { Text(if (isEn) "Description" else "Mô tả") },
+                        singleLine = true
+                    )
                 }
             },
             confirmButton = {
@@ -326,85 +584,84 @@ fun PhotosScreen(
                         onCreateCollection(col.copy(name = name.trim(), description = desc.trim()))
                         editingCollection = null
                     }
-                ) { Text("Lưu") }
+                ) { Text(if (isEn) "Save" else "Lưu") }
             },
             dismissButton = {
                 Row {
                     TextButton(onClick = {
                         onDeleteCollection(col)
-                        if (selectedCollectionId == col.id) selectedCollectionId = null
+                        if (openBoardId == col.id) openBoardId = null
                         editingCollection = null
-                    }) { Text("Xóa album", color = MaterialTheme.colorScheme.error) }
-                    TextButton(onClick = { editingCollection = null }) { Text("Hủy") }
-                }
-            }
-        )
-    }
-
-    // Image Detail & Edit Dialog
-    detailImage?.let { img ->
-        var title by remember(img.id) { mutableStateOf(img.title) }
-        var desc by remember(img.id) { mutableStateOf(img.description) }
-        var tags by remember(img.id) { mutableStateOf(img.tags) }
-        var colId by remember(img.id) { mutableStateOf(img.collectionId) }
-        AlertDialog(
-            onDismissRequest = { detailImage = null },
-            title = { Text(img.title.ifBlank { "Chi tiết hình ảnh" }) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    com.dayspace.app.ui.components.DaySpaceSafeImage(
-                        path = img.localFilePath,
-                        contentDescription = img.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    )
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tiêu đề") }, singleLine = true)
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Chú thích") }, minLines = 2)
-                    OutlinedTextField(value = tags, onValueChange = { tags = it }, label = { Text("Thẻ (tag)") }, singleLine = true)
-                    if (state.collections.isNotEmpty()) {
-                        Text("Album:", style = MaterialTheme.typography.labelMedium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(selected = colId == null, onClick = { colId = null }, label = { Text("Không có") })
-                            state.collections.forEach { col ->
-                                FilterChip(selected = colId == col.id, onClick = { colId = col.id }, label = { Text(col.name) })
-                            }
-                        }
+                    }) {
+                        Text(
+                            if (isEn) "Delete board" else "Xóa Bảng",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    TextButton(onClick = { editingCollection = null }) {
+                        Text(if (isEn) "Cancel" else "Hủy")
                     }
                 }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    onUpdateImage(img.copy(title = title.trim(), description = desc.trim(), tags = tags.trim(), collectionId = colId))
-                    detailImage = null
-                }) { Text("Lưu") }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = {
-                        deleteConfirmImage = img
-                        detailImage = null
-                    }) { Text("Xóa", color = MaterialTheme.colorScheme.error) }
-                    TextButton(onClick = { detailImage = null }) { Text("Đóng") }
-                }
             }
         )
     }
 
-    deleteConfirmImage?.let { img ->
+    // Delete Pin(s) Confirmation Dialog
+    if (deleteConfirmImages.isNotEmpty()) {
+        val count = deleteConfirmImages.size
         AlertDialog(
-            onDismissRequest = { deleteConfirmImage = null },
-            title = { Text("Xác nhận xóa ảnh") },
-            text = { Text("Bạn có chắc muốn xóa ảnh này khỏi Bộ sưu tập?") },
-            confirmButton = {
-                Button(onClick = { onDeleteImage(img); deleteConfirmImage = null }) { Text("Xóa") }
+            onDismissRequest = { deleteConfirmImages = emptyList() },
+            title = { Text(if (isEn) "Confirm delete" else "Xác nhận xóa") },
+            text = {
+                Text(
+                    if (count == 1) {
+                        if (isEn) "Delete this pin from your gallery?" else "Bạn có chắc muốn xóa ảnh này khỏi Bộ sưu tập?"
+                    } else {
+                        if (isEn) "Delete $count selected pins?" else "Bạn có chắc muốn xóa $count ảnh đã chọn?"
+                    }
+                )
             },
-            dismissButton = { TextButton(onClick = { deleteConfirmImage = null }) { Text("Hủy") } }
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        deleteConfirmImages.forEach { img ->
+                            if (activePinId == img.id) activePinId = null
+                            onDeleteImage(img)
+                        }
+                        selectedIds = emptySet()
+                        deleteConfirmImages = emptyList()
+                    }
+                ) { Text(if (isEn) "Delete" else "Xóa") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirmImages = emptyList() }) {
+                    Text(if (isEn) "Cancel" else "Hủy")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun TagChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) DaySpaceTheme.colors.textPrimary else DaySpaceTheme.colors.surfaceSubtle,
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.background else DaySpaceTheme.colors.textSecondary,
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
         )
     }
 }

@@ -397,6 +397,22 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun importMultipleImages(uris: List<Uri>, collectionId: Long?) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            var imported = 0
+            uris.forEach { uri ->
+                val id = repo.importCollectionImage(uri, "", "", "", collectionId)
+                if (id != null) imported++
+            }
+            _storageBytes.value = repo.getImageStorageBytes()
+            postFeedback(
+                if (imported > 0) "Đã thêm $imported ảnh vào Bộ sưu tập"
+                else "Không thể đọc các tệp ảnh đã chọn"
+            )
+        }
+    }
+
     suspend fun importRawImagePath(uri: Uri): String? {
         val path = repo.importRawImagePath(uri)
         _storageBytes.value = repo.getImageStorageBytes()

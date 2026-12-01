@@ -281,6 +281,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                     MainTab.PHOTOS -> PhotosScreen(
                         state = state,
                         onAddPhotoClick = { viewModel.setCreateSheetOpen(true) },
+                        onImportMultipleImages = { uris, colId -> viewModel.importMultipleImages(uris, colId) },
                         onCreateCollection = { viewModel.saveCollection(it) },
                         onDeleteCollection = { viewModel.deleteCollection(it) },
                         onUpdateImage = { viewModel.updateImage(it) },

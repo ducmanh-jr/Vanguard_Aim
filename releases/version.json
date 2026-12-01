@@ -1,6 +1,6 @@
 {
-  "versionCode": 5,
-  "versionName": "1.0.4",
+  "versionCode": 6,
+  "versionName": "1.0.5",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Đơn giản hóa giao diện Viết nhật ký (chỉ tập trung vào đánh giá ngày, nội dung nhật ký và ảnh, bỏ toàn bộ mục tiêu/kế hoạch)"
+  "changelog": "• Nâng cấp Bộ sưu tập phong cách Pinterest (Masonry chuẩn tỉ lệ EXIF, Bảng Collage 3 ảnh, Xem ảnh toàn màn hình có Zoom & Ghim liên quan, Lưu đa Bảng, Chọn & thêm nhiều ảnh)"
 }

@@ -3,6 +3,8 @@ package com.dayspace.app.data.storage
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,6 +29,8 @@ class LocalImageStorage(private val context: Context) {
             val fileName = "img_${UUID.randomUUID()}.jpg"
             val destFile = File(imagesDir, fileName)
 
+            val exifRotation = readExifRotationDegrees(uri)
+
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             val boundsStream = context.contentResolver.openInputStream(uri) ?: return@withContext null
             boundsStream.use { input ->
@@ -46,34 +50,59 @@ class LocalImageStorage(private val context: Context) {
                 BitmapFactory.decodeStream(input, null, decodeOptions)
             } ?: return@withContext null
 
-            val maxSide = max(decoded.width, decoded.height)
+            val uprightBitmap = rotateBitmapIfNeeded(decoded, exifRotation)
+
+            val maxSide = max(uprightBitmap.width, uprightBitmap.height)
             val finalBitmap = if (maxSide > MAX_DIMENSION) {
                 val scale = MAX_DIMENSION.toFloat() / maxSide.toFloat()
-                val targetW = (decoded.width * scale).roundToInt().coerceAtLeast(1)
-                val targetH = (decoded.height * scale).roundToInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
-                    if (it !== decoded) decoded.recycle()
+                val targetW = (uprightBitmap.width * scale).roundToInt().coerceAtLeast(1)
+                val targetH = (uprightBitmap.height * scale).roundToInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(uprightBitmap, targetW, targetH, true).also {
+                    if (it !== uprightBitmap) uprightBitmap.recycle()
                 }
             } else {
-                decoded
+                uprightBitmap
             }
 
-            val ratio = (finalBitmap.width.toFloat() / finalBitmap.height.toFloat()).coerceIn(0.55f, 1.8f)
+            // Store true un-clamped aspect ratio (width / height) for accurate Pin Detail & Masonry clamping
+            val rawRatio = (finalBitmap.width.toFloat() / finalBitmap.height.toFloat()).coerceAtLeast(0.1f)
             destFile.outputStream().use { out ->
                 finalBitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
             }
             finalBitmap.recycle()
 
-            SavedImageResult(destFile.absolutePath, ratio)
+            SavedImageResult(destFile.absolutePath, rawRatio)
         }.onFailure {
             android.util.Log.e("LocalImageStorage", "importFromUri failed for $uri", it)
         }.getOrNull()
     }
 
+    private fun readExifRotationDegrees(uri: Uri): Int {
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val exif = ExifInterface(input)
+                when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                    else -> 0
+                }
+            } ?: 0
+        }.getOrDefault(0)
+    }
+
+    private fun rotateBitmapIfNeeded(bitmap: Bitmap, degrees: Int): Bitmap {
+        if (degrees == 0) return bitmap
+        val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true).also {
+            if (it !== bitmap) bitmap.recycle()
+        }
+    }
+
     private fun calculateInSampleSize(width: Int, height: Int, maxDim: Int): Int {
         var inSampleSize = 1
-        var halfW = width / 2
-        var halfH = height / 2
+        val halfW = width / 2
+        val halfH = height / 2
         while ((halfW / inSampleSize) >= maxDim && (halfH / inSampleSize) >= maxDim) {
             inSampleSize *= 2
         }
@@ -119,7 +148,7 @@ class LocalImageStorage(private val context: Context) {
     }
 
     companion object {
-        private const val MAX_DIMENSION = 1920
-        private const val JPEG_QUALITY = 85
+        private const val MAX_DIMENSION = 1600
+        private const val JPEG_QUALITY = 86
     }
 }
