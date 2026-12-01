@@ -80,6 +80,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _storageBytes = MutableStateFlow(0L)
     private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
     private val _updateDownloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
+    private var lastUpdateCheckMillis = 0L
 
     init {
         viewModelScope.launch {
@@ -219,6 +220,11 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun checkForAppUpdate(manual: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!manual && (_availableUpdate.value != null || now - lastUpdateCheckMillis < 30_000L)) {
+            return
+        }
+        lastUpdateCheckMillis = now
         viewModelScope.launch {
             when (val result = AppUpdateManager.checkForUpdate(getApplication())) {
                 is UpdateCheckResult.Available -> {

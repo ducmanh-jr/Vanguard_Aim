@@ -1,6 +1,6 @@
 {
-  "versionCode": 6,
-  "versionName": "1.0.5",
+  "versionCode": 7,
+  "versionName": "1.0.6",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Nâng cấp Bộ sưu tập phong cách Pinterest (Masonry chuẩn tỉ lệ EXIF, Bảng Collage 3 ảnh, Xem ảnh toàn màn hình có Zoom & Ghim liên quan, Lưu đa Bảng, Chọn & thêm nhiều ảnh)"
+  "changelog": "• Tự động kiểm tra bản cập nhật mới mỗi khi mở lại ứng dụng từ nền (onResume)"
 }
