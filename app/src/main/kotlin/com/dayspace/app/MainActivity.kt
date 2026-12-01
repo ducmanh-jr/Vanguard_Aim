@@ -331,7 +331,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                     },
                     onSearchClick = { viewModel.setSearchActive(true) },
                     onFabClick = { viewModel.setCreateSheetOpen(true) },
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    modifier = Modifier.align(Alignment.BottomEnd)
                 )
             }
         }

@@ -1,6 +1,6 @@
 {
-  "versionCode": 16,
-  "versionName": "1.0.15",
+  "versionCode": 17,
+  "versionName": "1.0.16",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Thư mục có từ 4 ảnh trở lên ở chế độ Khám phá được bao quanh bằng viền mỏng dịu nhẹ theo đúng rãnh lưới"
+  "changelog": "• Bỏ thanh tìm kiếm ngang ở dưới cùng, chỉ giữ lại nút dấu cộng (+) tròn gọn ở góc dưới phải"
 }
