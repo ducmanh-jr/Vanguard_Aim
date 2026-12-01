@@ -123,7 +123,8 @@ class DaySpaceRepository(private val context: Context) {
                 title = title,
                 description = description,
                 tags = tags,
-                aspectRatio = saved.aspectRatio
+                aspectRatio = saved.aspectRatio,
+                createdAt = saved.capturedAtMillis
             )
         )
     }

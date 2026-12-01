@@ -1,6 +1,6 @@
 {
-  "versionCode": 11,
-  "versionName": "1.0.10",
+  "versionCode": 12,
+  "versionName": "1.0.11",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Hỗ trợ chụm/phóng hoặc bấm nút để đổi lưới ảnh 2 / 3 / 4 cột\n• Thêm bộ lọc thời gian (Hôm nay, 7 ngày qua, Tháng này, Mới/Cũ nhất)\n• Thêm thanh cuộn nhanh bên cạnh (lên đầu, xuống cuối, kéo trượt xem theo tháng)"
+  "changelog": "• Tự động đọc ngày chụp thật của ảnh (EXIF Date Taken / ngày tệp) khi tải thư mục hoặc ảnh lẻ để luôn xếp ảnh mới chụp nhất lên đầu"
 }

@@ -6,16 +6,22 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 data class SavedImageResult(
     val absolutePath: String,
-    val aspectRatio: Float
+    val aspectRatio: Float,
+    val capturedAtMillis: Long = System.currentTimeMillis()
 )
 
 class LocalImageStorage(private val context: Context) {
@@ -29,7 +35,8 @@ class LocalImageStorage(private val context: Context) {
             val fileName = "img_${UUID.randomUUID()}.jpg"
             val destFile = File(imagesDir, fileName)
 
-            val exifRotation = readExifRotationDegrees(uri)
+            val (exifRotation, exifCapturedAt) = readExifMetadata(uri)
+            val capturedAtMillis = exifCapturedAt ?: readContentTimestampMillis(uri) ?: System.currentTimeMillis()
 
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             val boundsStream = context.contentResolver.openInputStream(uri) ?: return@withContext null
@@ -41,7 +48,7 @@ class LocalImageStorage(private val context: Context) {
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     destFile.outputStream().use { output -> input.copyTo(output) }
                 } ?: return@withContext null
-                return@withContext SavedImageResult(destFile.absolutePath, 0.8f)
+                return@withContext SavedImageResult(destFile.absolutePath, 0.8f, capturedAtMillis)
             }
 
             val sampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, MAX_DIMENSION)
@@ -71,24 +78,71 @@ class LocalImageStorage(private val context: Context) {
             }
             finalBitmap.recycle()
 
-            SavedImageResult(destFile.absolutePath, rawRatio)
+            SavedImageResult(destFile.absolutePath, rawRatio, capturedAtMillis)
         }.onFailure {
             android.util.Log.e("LocalImageStorage", "importFromUri failed for $uri", it)
         }.getOrNull()
     }
 
-    private fun readExifRotationDegrees(uri: Uri): Int {
+    private fun readExifMetadata(uri: Uri): Pair<Int, Long?> {
         return runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 val exif = ExifInterface(input)
-                when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                val rotation = when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
                     ExifInterface.ORIENTATION_ROTATE_90 -> 90
                     ExifInterface.ORIENTATION_ROTATE_180 -> 180
                     ExifInterface.ORIENTATION_ROTATE_270 -> 270
                     else -> 0
                 }
-            } ?: 0
-        }.getOrDefault(0)
+                val dateStr = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+                    ?: exif.getAttribute(ExifInterface.TAG_DATETIME_DIGITIZED)
+                    ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
+                val millis = parseExifDateMillis(dateStr)
+                rotation to millis
+            } ?: (0 to null)
+        }.getOrDefault(0 to null)
+    }
+
+    private fun parseExifDateMillis(dateStr: String?): Long? {
+        if (dateStr.isNullOrBlank()) return null
+        return runCatching {
+            val ldt = LocalDateTime.parse(dateStr.trim(), EXIF_DATE_FORMATTER)
+            ldt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        }.getOrNull()
+    }
+
+    private fun readContentTimestampMillis(uri: Uri): Long? {
+        return runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(
+                    MediaStore.Images.Media.DATE_TAKEN,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                    MediaStore.MediaColumns.DATE_MODIFIED
+                ),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+                val dateTakenIdx = cursor.getColumnIndex(MediaStore.Images.Media.DATE_TAKEN)
+                if (dateTakenIdx >= 0 && !cursor.isNull(dateTakenIdx)) {
+                    val v = cursor.getLong(dateTakenIdx)
+                    if (v > 0L) return@use v
+                }
+                val docModIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                if (docModIdx >= 0 && !cursor.isNull(docModIdx)) {
+                    val v = cursor.getLong(docModIdx)
+                    if (v > 0L) return@use v
+                }
+                val dateModIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                if (dateModIdx >= 0 && !cursor.isNull(dateModIdx)) {
+                    val sec = cursor.getLong(dateModIdx)
+                    if (sec > 0L) return@use sec * 1000L
+                }
+                null
+            }
+        }.getOrNull()
     }
 
     private fun rotateBitmapIfNeeded(bitmap: Bitmap, degrees: Int): Bitmap {
@@ -150,5 +204,6 @@ class LocalImageStorage(private val context: Context) {
     companion object {
         private const val MAX_DIMENSION = 1600
         private const val JPEG_QUALITY = 86
+        private val EXIF_DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
     }
 }
