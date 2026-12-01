@@ -1091,8 +1091,8 @@ private fun JournalFeedPost(
                 onClick = onEditJournal
             )
         } else {
-            val mainText = journal!!.completedSummary.ifBlank {
-                journal.achievements.ifBlank { journal.freeNotes }
+            val mainText = journal.freeNotes.ifBlank {
+                journal.completedSummary.ifBlank { journal.achievements }
             }
             if (mainText.isNotBlank()) {
                 Text(

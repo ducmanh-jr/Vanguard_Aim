@@ -88,12 +88,14 @@ fun DailyJournalScreen(
         allJournals.find { it.dateKey == selectedDateKey } ?: DailyJournalEntity(dateKey = selectedDateKey)
     }
 
-    var completedSummary by remember(selectedDateKey, existing.id) { mutableStateOf(existing.completedSummary) }
-    var achievements by remember(selectedDateKey, existing.id) { mutableStateOf(existing.achievements) }
-    var unfinishedSummary by remember(selectedDateKey, existing.id) { mutableStateOf(existing.unfinishedSummary) }
-    var difficulties by remember(selectedDateKey, existing.id) { mutableStateOf(existing.difficulties) }
-    var lessonsLearned by remember(selectedDateKey, existing.id) { mutableStateOf(existing.lessonsLearned) }
-    var freeNotes by remember(selectedDateKey, existing.id) { mutableStateOf(existing.freeNotes) }
+    var journalContent by remember(selectedDateKey, existing.id) {
+        val merged = existing.freeNotes.ifBlank {
+            listOf(existing.completedSummary, existing.achievements, existing.lessonsLearned)
+                .filter { it.isNotBlank() }
+                .joinToString("\n\n")
+        }
+        mutableStateOf(merged)
+    }
     var attachedPaths by remember(selectedDateKey, existing.id) {
         mutableStateOf(existing.attachedImagePaths.split("|").filter { it.isNotBlank() })
     }
@@ -115,25 +117,14 @@ fun DailyJournalScreen(
     }
 
     // Auto-save debounce
-    LaunchedEffect(
-        selectedDateKey, completedSummary, achievements, unfinishedSummary,
-        difficulties, lessonsLearned, freeNotes, attachedPaths, rating
-    ) {
-        val hasContent = completedSummary.isNotBlank() || achievements.isNotBlank() ||
-            unfinishedSummary.isNotBlank() || difficulties.isNotBlank() ||
-            lessonsLearned.isNotBlank() || freeNotes.isNotBlank() ||
-            attachedPaths.isNotEmpty() || rating > 0
+    LaunchedEffect(selectedDateKey, journalContent, attachedPaths, rating) {
+        val hasContent = journalContent.isNotBlank() || attachedPaths.isNotEmpty() || rating > 0
         if (hasContent) {
             delay(500)
             onSaveJournal(
                 existing.copy(
                     dateKey = selectedDateKey,
-                    completedSummary = completedSummary,
-                    achievements = achievements,
-                    unfinishedSummary = unfinishedSummary,
-                    difficulties = difficulties,
-                    lessonsLearned = lessonsLearned,
-                    freeNotes = freeNotes,
+                    freeNotes = journalContent,
                     attachedImagePaths = attachedPaths.joinToString("|"),
                     rating = rating
                 ),
@@ -179,25 +170,18 @@ fun DailyJournalScreen(
                         }
                         IconButton(
                             onClick = {
-                                val hasAnyContent = completedSummary.isNotBlank() || achievements.isNotBlank() ||
-                                    unfinishedSummary.isNotBlank() || difficulties.isNotBlank() ||
-                                    lessonsLearned.isNotBlank() || freeNotes.isNotBlank() ||
+                                val hasAnyContent = journalContent.isNotBlank() ||
                                     attachedPaths.isNotEmpty() || rating > 0
                                 if (!hasAnyContent) {
                                     scope.launch {
-                                        snackbarHostState.showSnackbar("Hãy nhập nội dung nhật ký hoặc chọn ảnh trước khi lưu")
+                                        snackbarHostState.showSnackbar("Hãy viết vài dòng nhật ký hoặc chọn ảnh trước khi lưu")
                                     }
                                     return@IconButton
                                 }
                                 onSaveJournal(
                                     existing.copy(
                                         dateKey = selectedDateKey,
-                                        completedSummary = completedSummary,
-                                        achievements = achievements,
-                                        unfinishedSummary = unfinishedSummary,
-                                        difficulties = difficulties,
-                                        lessonsLearned = lessonsLearned,
-                                        freeNotes = freeNotes,
+                                        freeNotes = journalContent,
                                         attachedImagePaths = attachedPaths.joinToString("|"),
                                         rating = rating
                                     ),
@@ -325,12 +309,11 @@ fun DailyJournalScreen(
                     }
                 }
 
-                JournalField("Hôm nay tôi đã hoàn thành những gì?", completedSummary) { completedSummary = it }
-                JournalField("Tôi đã đạt được thành tựu gì?", achievements) { achievements = it }
-                JournalField("Điều gì chưa hoàn thành và tại sao?", unfinishedSummary) { unfinishedSummary = it }
-                JournalField("Những khó khăn gặp phải", difficulties) { difficulties = it }
-                JournalField("Điều tôi học được hôm nay", lessonsLearned) { lessonsLearned = it }
-                JournalField("Ghi chú & cảm nghĩ tự do", freeNotes, minLines = 3) { freeNotes = it }
+                JournalField(
+                    label = "Hôm nay của bạn thế nào? Viết lại khoảnh khắc, cảm nghĩ của bạn...",
+                    value = journalContent,
+                    minLines = 6
+                ) { journalContent = it }
 
                 // Attachments
                 Row(

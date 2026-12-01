@@ -1,6 +1,6 @@
 {
-  "versionCode": 4,
-  "versionName": "1.0.3",
+  "versionCode": 5,
+  "versionName": "1.0.4",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Nâng cấp hệ thống thông báo sang AlarmManager (báo đúng giờ ra thanh thông báo & màn hình khóa)\n• Thêm nút Gửi thông báo thử ngay và kiểm tra quyền thông báo trong Cài đặt"
+  "changelog": "• Đơn giản hóa giao diện Viết nhật ký (chỉ tập trung vào đánh giá ngày, nội dung nhật ký và ảnh, bỏ toàn bộ mục tiêu/kế hoạch)"
 }
