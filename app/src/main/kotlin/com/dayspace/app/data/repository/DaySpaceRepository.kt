@@ -21,6 +21,8 @@ import com.dayspace.app.domain.model.TaskStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,6 +35,7 @@ import java.util.zip.ZipOutputStream
 class DaySpaceRepository(private val context: Context) {
     private val db = DaySpaceDatabase.getInstance(context)
     private val imageStorage = LocalImageStorage(context)
+    private val journalMutex = Mutex()
 
     val tasks: Flow<List<TaskEntity>> = db.taskDao().observeAll()
     val journals: Flow<List<DailyJournalEntity>> = db.dailyJournalDao().observeAll()
@@ -67,10 +70,10 @@ class DaySpaceRepository(private val context: Context) {
     suspend fun deleteTask(task: TaskEntity) = db.taskDao().delete(task)
 
     // Journals
-    suspend fun upsertJournal(journal: DailyJournalEntity): Long {
+    suspend fun upsertJournal(journal: DailyJournalEntity): Long = journalMutex.withLock {
         val existing = db.dailyJournalDao().getByDateOnce(journal.dateKey)
         val target = if (existing != null && journal.id == 0L) journal.copy(id = existing.id) else journal
-        return db.dailyJournalDao().upsert(target.copy(updatedAt = System.currentTimeMillis()))
+        db.dailyJournalDao().upsert(target.copy(updatedAt = System.currentTimeMillis()))
     }
 
     suspend fun deleteJournal(journal: DailyJournalEntity) {

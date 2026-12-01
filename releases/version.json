@@ -1,6 +1,6 @@
 {
-  "versionCode": 2,
-  "versionName": "1.0.1",
+  "versionCode": 3,
+  "versionName": "1.0.2",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Giao diện Trang chủ mới dạng feed cá nhân hóa\n• Sao lưu & khôi phục toàn phần .ZIP kèm ảnh\n• Tự động kiểm tra và cài đặt cập nhật khi có Internet"
+  "changelog": "• Nút 3 chấm trên mỗi bài viết Trang chủ hiện menu Sửa / Xóa đầy đủ\n• Tách riêng Tạo nhật ký và Tạo kế hoạch, không còn lẫn mục tiêu vào nhật ký\n• Sửa lỗi nhấn dấu tích (✓) lưu nhật ký"
 }

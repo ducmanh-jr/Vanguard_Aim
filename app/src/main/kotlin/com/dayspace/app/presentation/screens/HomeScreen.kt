@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,18 +32,32 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -100,8 +113,16 @@ private enum class HomeFeedFilter(val labelVi: String, val labelEn: String) {
 fun HomeScreen(
     state: DaySpaceUiState,
     onOpenJournalToday: () -> Unit,
+    onOpenJournalDate: (String) -> Unit = { onOpenJournalToday() },
+    onDeleteJournal: (DailyJournalEntity) -> Unit = {},
     onToggleTaskDone: (TaskEntity) -> Unit,
+    onSaveTask: (TaskEntity) -> Unit = {},
+    onDeleteTask: (TaskEntity) -> Unit = {},
     onTaskMoreClick: (TaskEntity) -> Unit,
+    onSaveGoal: (GoalEntity) -> Unit = {},
+    onDeleteGoal: (GoalEntity) -> Unit = {},
+    onSaveNote: (NoteEntity) -> Unit = {},
+    onDeleteNote: (NoteEntity) -> Unit = {},
     onOpenFolder: (UtilityFolderType) -> Unit,
     onSelectTab: (MainTab) -> Unit,
     onOpenCreateSheet: () -> Unit = {},
@@ -152,7 +173,6 @@ fun HomeScreen(
         )
     }
 
-    val nowMillis = remember { System.currentTimeMillis() }
     val todayStartMillis = remember(todayKey) {
         today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
@@ -214,6 +234,10 @@ fun HomeScreen(
         selectedFilter = HomeFeedFilter.ALL
     }
 
+    var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
+    var editingGoal by remember { mutableStateOf<GoalEntity?>(null) }
+    var editingNote by remember { mutableStateOf<NoteEntity?>(null) }
+
     val haptic = LocalHapticFeedback.current
 
     LazyColumn(
@@ -222,7 +246,7 @@ fun HomeScreen(
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(bottom = 96.dp)
     ) {
-        // 1. Threads-style Personal Quick Composer Header
+        // 1. Personal Quick Composer Header
         item(key = "home_composer") {
             QuickStatusComposer(
                 displayName = displayName,
@@ -257,7 +281,24 @@ fun HomeScreen(
                         if (isEn) "To-do · $doneCount/$totalCount" else "Việc cần làm · $doneCount/$totalCount"
                     },
                     showThreadLine = visibleTasks.isNotEmpty(),
-                    onMoreClick = { onOpenFolder(UtilityFolderType.TASKS) }
+                    menuContent = { dismiss ->
+                        DropdownMenuItem(
+                            text = { Text(if (isEn) "Add new task" else "Thêm việc mới") },
+                            leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                            onClick = {
+                                dismiss()
+                                onOpenCreateSheet()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (isEn) "Open all tasks" else "Mở tất cả việc cần làm") },
+                            leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
+                            onClick = {
+                                dismiss()
+                                onOpenFolder(UtilityFolderType.TASKS)
+                            }
+                        )
+                    }
                 ) {
                     if (visibleTasks.isEmpty()) {
                         Text(
@@ -285,7 +326,8 @@ fun HomeScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onToggleTaskDone(task)
                                 },
-                                onMore = { onTaskMoreClick(task) }
+                                onEdit = { editingTask = task },
+                                onDelete = { onDeleteTask(task) }
                             )
                             if (idx < visibleTasks.lastIndex) {
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -338,7 +380,8 @@ fun HomeScreen(
                     dateLabel = if (isEn) "Journal · Today" else "Nhật ký · Hôm nay",
                     isToday = true,
                     isEnglish = isEn,
-                    onOpenJournal = onOpenJournalToday
+                    onEditJournal = onOpenJournalToday,
+                    onDeleteJournal = { j -> onDeleteJournal(j) }
                 )
             }
             if (selectedFilter == HomeFeedFilter.JOURNAL) {
@@ -355,7 +398,8 @@ fun HomeScreen(
                         dateLabel = if (isEn) "Journal · ${past.dateKey}" else "Nhật ký · ${past.dateKey}",
                         isToday = false,
                         isEnglish = isEn,
-                        onOpenJournal = { onOpenFolder(UtilityFolderType.JOURNALS) }
+                        onEditJournal = { onOpenJournalDate(past.dateKey) },
+                        onDeleteJournal = { onDeleteJournal(past) }
                     )
                 }
             }
@@ -375,7 +419,16 @@ fun HomeScreen(
                         "Thói quen · $habitDoneCount/${state.habits.size}"
                     },
                     showThreadLine = false,
-                    onMoreClick = { onSelectTab(MainTab.PLANS) }
+                    menuContent = { dismiss ->
+                        DropdownMenuItem(
+                            text = { Text(if (isEn) "Edit & manage habits" else "Sửa & quản lý thói quen") },
+                            leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                            onClick = {
+                                dismiss()
+                                onSelectTab(MainTab.PLANS)
+                            }
+                        )
+                    }
                 ) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -440,7 +493,16 @@ fun HomeScreen(
                     avatarPath = avatarPath,
                     metaLabel = if (isEn) "Schedule · Upcoming" else "Lịch trình · Sắp tới",
                     showThreadLine = upcomingEvents.size > 1,
-                    onMoreClick = { onSelectTab(MainTab.PLANS) }
+                    menuContent = { dismiss ->
+                        DropdownMenuItem(
+                            text = { Text(if (isEn) "View & edit schedule" else "Xem & sửa lịch trình") },
+                            leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                            onClick = {
+                                dismiss()
+                                onSelectTab(MainTab.PLANS)
+                            }
+                        )
+                    }
                 ) {
                     upcomingEvents.forEachIndexed { idx, event ->
                         EventFeedRow(
@@ -465,12 +527,14 @@ fun HomeScreen(
                     avatarPath = avatarPath,
                     goal = goal,
                     isEnglish = isEn,
-                    onClick = { onSelectTab(MainTab.PLANS) }
+                    onClick = { onSelectTab(MainTab.PLANS) },
+                    onEdit = { editingGoal = goal },
+                    onDelete = { onDeleteGoal(goal) }
                 )
             }
         }
 
-        // 7. Recent Notes Feed Posts (Threads text post style)
+        // 7. Recent Notes Feed Posts
         if ((("RECENT" in enabledWidgets && selectedFilter == HomeFeedFilter.ALL) || selectedFilter == HomeFeedFilter.NOTES) && recentNotes.isNotEmpty()) {
             items(recentNotes, key = { "feed_note_${it.id}" }) { note ->
                 NoteFeedPost(
@@ -479,7 +543,9 @@ fun HomeScreen(
                     avatarPath = avatarPath,
                     note = note,
                     isEnglish = isEn,
-                    onClick = { onOpenFolder(UtilityFolderType.NOTES) }
+                    onClick = { onOpenFolder(UtilityFolderType.NOTES) },
+                    onEdit = { editingNote = note },
+                    onDelete = { onDeleteNote(note) }
                 )
             }
         }
@@ -498,7 +564,7 @@ fun HomeScreen(
             }
         }
 
-        // 9. Photos Feed Post (Adaptive 1 / 2 / 3+ gallery matching screenshot)
+        // 9. Photos Feed Post
         if ("PHOTOS" in enabledWidgets && state.collectionImages.isNotEmpty() && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.PHOTOS)) {
             item(key = "feed_photos") {
                 PhotosFeedPost(
@@ -511,6 +577,43 @@ fun HomeScreen(
                 )
             }
         }
+    }
+
+    // Inline Edit Dialogs for Home Feed Items
+    editingTask?.let { task ->
+        EditFeedTaskDialog(
+            task = task,
+            isEnglish = isEn,
+            onDismiss = { editingTask = null },
+            onSave = { updated ->
+                onSaveTask(updated)
+                editingTask = null
+            }
+        )
+    }
+
+    editingGoal?.let { goal ->
+        EditFeedGoalDialog(
+            goal = goal,
+            isEnglish = isEn,
+            onDismiss = { editingGoal = null },
+            onSave = { updated ->
+                onSaveGoal(updated)
+                editingGoal = null
+            }
+        )
+    }
+
+    editingNote?.let { note ->
+        EditFeedNoteDialog(
+            note = note,
+            isEnglish = isEn,
+            onDismiss = { editingNote = null },
+            onSave = { updated ->
+                onSaveNote(updated)
+                editingNote = null
+            }
+        )
     }
 }
 
@@ -639,9 +742,11 @@ private fun FeedPostContainer(
     avatarPath: String,
     metaLabel: String,
     showThreadLine: Boolean,
-    onMoreClick: () -> Unit,
+    menuContent: @Composable (dismiss: () -> Unit) -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -701,16 +806,24 @@ private fun FeedPostContainer(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(modifier = Modifier.weight(1f))
-                    IconButton(
-                        onClick = onMoreClick,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.MoreHoriz,
-                            contentDescription = "More",
-                            tint = DaySpaceTheme.colors.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    Box {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreHoriz,
+                                contentDescription = "More options",
+                                tint = DaySpaceTheme.colors.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false }
+                        ) {
+                            menuContent { menuExpanded = false }
+                        }
                     }
                 }
 
@@ -812,14 +925,17 @@ private fun FeedTaskRow(
     isDone: Boolean,
     isEnglish: Boolean,
     onToggle: () -> Unit,
-    onMore: () -> Unit
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
 ) {
+    var rowMenuExpanded by remember { mutableStateOf(false) }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onToggle)
-            .padding(vertical = 6.dp, horizontal = 4.dp),
+            .padding(start = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -863,9 +979,43 @@ private fun FeedTaskRow(
                 contentDescription = null,
                 tint = DaySpaceTheme.colors.folderAmber,
                 modifier = Modifier
-                    .padding(horizontal = 4.dp)
+                    .padding(horizontal = 2.dp)
                     .size(16.dp)
             )
+        }
+        Box {
+            IconButton(
+                onClick = { rowMenuExpanded = true },
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.MoreVert,
+                    contentDescription = "Task options",
+                    tint = DaySpaceTheme.colors.textSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            DropdownMenu(
+                expanded = rowMenuExpanded,
+                onDismissRequest = { rowMenuExpanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text(if (isEnglish) "Edit" else "Sửa") },
+                    leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                    onClick = {
+                        rowMenuExpanded = false
+                        onEdit()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(if (isEnglish) "Delete" else "Xóa") },
+                    leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                    onClick = {
+                        rowMenuExpanded = false
+                        onDelete()
+                    }
+                )
+            }
         }
     }
 }
@@ -879,7 +1029,8 @@ private fun JournalFeedPost(
     dateLabel: String,
     isToday: Boolean,
     isEnglish: Boolean,
-    onOpenJournal: () -> Unit
+    onEditJournal: () -> Unit,
+    onDeleteJournal: (DailyJournalEntity) -> Unit
 ) {
     val images = remember(journal?.attachedImagePaths) {
         journal?.attachedImagePaths
@@ -888,20 +1039,13 @@ private fun JournalFeedPost(
             ?.filter { it.isNotBlank() && File(it).exists() }
             ?: emptyList()
     }
-    val tomorrowGoals = remember(journal) {
-        listOfNotNull(
-            journal?.tomorrowGoal1?.takeIf { it.isNotBlank() },
-            journal?.tomorrowGoal2?.takeIf { it.isNotBlank() },
-            journal?.tomorrowGoal3?.takeIf { it.isNotBlank() }
-        )
-    }
     val hasContent = journal != null && (
         journal.completedSummary.isNotBlank() ||
             journal.achievements.isNotBlank() ||
             journal.lessonsLearned.isNotBlank() ||
             journal.freeNotes.isNotBlank() ||
-            tomorrowGoals.isNotEmpty() ||
-            images.isNotEmpty()
+            images.isNotEmpty() ||
+            journal.rating > 0
         )
 
     FeedPostContainer(
@@ -909,26 +1053,45 @@ private fun JournalFeedPost(
         initials = initials,
         avatarPath = avatarPath,
         metaLabel = dateLabel,
-        showThreadLine = hasContent && (images.isNotEmpty() || tomorrowGoals.isNotEmpty()),
-        onMoreClick = onOpenJournal
+        showThreadLine = hasContent && images.isNotEmpty(),
+        menuContent = { dismiss ->
+            DropdownMenuItem(
+                text = { Text(if (journal != null) (if (isEnglish) "Edit journal" else "Sửa nhật ký") else (if (isEnglish) "Write journal" else "Viết nhật ký")) },
+                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onEditJournal()
+                }
+            )
+            if (journal != null) {
+                DropdownMenuItem(
+                    text = { Text(if (isEnglish) "Delete journal" else "Xóa nhật ký") },
+                    leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                    onClick = {
+                        dismiss()
+                        onDeleteJournal(journal)
+                    }
+                )
+            }
+        }
     ) {
         if (!hasContent) {
             Text(
                 text = if (isEnglish) {
-                    "What did you accomplish today, and what are your 3 goals for tomorrow?"
+                    "What memories, feelings, or lessons would you like to record today?"
                 } else {
-                    "Hôm nay bạn đã làm được gì, học được điều gì và 3 mục tiêu cho ngày mai là gì?"
+                    "Hôm nay bạn muốn ghi lại kỷ niệm, cảm nghĩ hay bài học gì?"
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = DaySpaceTheme.colors.textSecondary
             )
             Spacer(modifier = Modifier.height(10.dp))
             FeedActionPill(
-                label = if (isEnglish) "Write today's journal" else "Ghi tổng kết hôm nay",
-                onClick = onOpenJournal
+                label = if (isEnglish) "Write today's journal" else "Viết nhật ký hôm nay",
+                onClick = onEditJournal
             )
         } else {
-            val mainText = journal.completedSummary.ifBlank {
+            val mainText = journal!!.completedSummary.ifBlank {
                 journal.achievements.ifBlank { journal.freeNotes }
             }
             if (mainText.isNotBlank()) {
@@ -938,7 +1101,7 @@ private fun JournalFeedPost(
                     color = DaySpaceTheme.colors.textPrimary,
                     maxLines = 5,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(onClick = onOpenJournal)
+                    modifier = Modifier.clickable(onClick = onEditJournal)
                 )
             }
 
@@ -949,7 +1112,7 @@ private fun JournalFeedPost(
                     color = DaySpaceTheme.colors.surfaceSubtle,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onOpenJournal)
+                        .clickable(onClick = onEditJournal)
                 ) {
                     Text(
                         text = "“${journal.lessonsLearned}”",
@@ -962,32 +1125,11 @@ private fun JournalFeedPost(
                 }
             }
 
-            if (tomorrowGoals.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        text = if (isEnglish) "Tomorrow's goals" else "Mục tiêu ngày mai",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    tomorrowGoals.forEachIndexed { idx, g ->
-                        Text(
-                            text = "${idx + 1}. $g",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DaySpaceTheme.colors.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
             if (images.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 AdaptiveMediaGallery(
                     paths = images,
-                    onImageClick = onOpenJournal
+                    onImageClick = onEditJournal
                 )
             }
 
@@ -1011,7 +1153,7 @@ private fun JournalFeedPost(
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onOpenJournal)
+                            .clickable(onClick = onEditJournal)
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                 }
@@ -1085,7 +1227,9 @@ private fun GoalFeedPost(
     avatarPath: String,
     goal: GoalEntity,
     isEnglish: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val scopeLabel = remember(goal.scope, isEnglish) {
         val scope = GoalScope.entries.find { it.name == goal.scope }
@@ -1099,7 +1243,24 @@ private fun GoalFeedPost(
         avatarPath = avatarPath,
         metaLabel = if (isEnglish) "Goal · $scopeLabel" else "Mục tiêu · $scopeLabel",
         showThreadLine = hasImage,
-        onMoreClick = onClick
+        menuContent = { dismiss ->
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Edit goal" else "Sửa mục tiêu") },
+                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onEdit()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Delete goal" else "Xóa mục tiêu") },
+                leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onDelete()
+                }
+            )
+        }
     ) {
         Column(modifier = Modifier.clickable(onClick = onClick)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1171,7 +1332,9 @@ private fun NoteFeedPost(
     avatarPath: String,
     note: NoteEntity,
     isEnglish: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
 ) {
     FeedPostContainer(
         displayName = displayName,
@@ -1179,7 +1342,24 @@ private fun NoteFeedPost(
         avatarPath = avatarPath,
         metaLabel = "${note.folderName} · ${formatRelativeTime(note.updatedAt, isEnglish)}",
         showThreadLine = false,
-        onMoreClick = onClick
+        menuContent = { dismiss ->
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Edit note" else "Sửa ghi chú") },
+                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onEdit()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Delete note" else "Xóa ghi chú") },
+                leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onDelete()
+                }
+            )
+        }
     ) {
         Column(
             modifier = Modifier
@@ -1244,7 +1424,16 @@ private fun ExpenseFeedPost(
         avatarPath = avatarPath,
         metaLabel = if (isEnglish) "Expenses" else "Chi tiêu cá nhân",
         showThreadLine = false,
-        onMoreClick = onClick
+        menuContent = { dismiss ->
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "View & edit expenses" else "Xem & sửa chi tiêu") },
+                leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onClick()
+                }
+            )
+        }
     ) {
         Surface(
             shape = RoundedCornerShape(12.dp),
@@ -1312,7 +1501,16 @@ private fun PhotosFeedPost(
             "Bộ sưu tập · ${formatRelativeTime(latest.createdAt, false)}"
         },
         showThreadLine = false,
-        onMoreClick = onPhotoClick
+        menuContent = { dismiss ->
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Open gallery" else "Mở bộ sưu tập") },
+                leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onPhotoClick()
+                }
+            )
+        }
     ) {
         if (caption.isNotBlank()) {
             Text(
@@ -1388,6 +1586,240 @@ private fun AdaptiveMediaGallery(
             }
         }
     }
+}
+
+@Composable
+private fun EditFeedTaskDialog(
+    task: TaskEntity,
+    isEnglish: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (TaskEntity) -> Unit
+) {
+    var title by remember(task.id) { mutableStateOf(task.title) }
+    var desc by remember(task.id) { mutableStateOf(task.description) }
+    var category by remember(task.id) { mutableStateOf(task.category) }
+    var priority by remember(task.id) { mutableStateOf(task.priority) }
+    var isImportant by remember(task.id) { mutableStateOf(task.isImportant) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isEnglish) "Edit task" else "Sửa việc cần làm") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(if (isEnglish) "Title" else "Tên công việc") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = desc,
+                    onValueChange = { desc = it },
+                    label = { Text(if (isEnglish) "Description" else "Mô tả") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = category,
+                    onValueChange = { category = it },
+                    label = { Text(if (isEnglish) "Category" else "Danh mục") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TaskPriority.entries.forEach { p ->
+                        FilterChip(
+                            selected = priority == p.name,
+                            onClick = { priority = p.name },
+                            label = { Text(if (isEnglish) p.labelEn else p.labelVi) }
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(if (isEnglish) "Important" else "Quan trọng")
+                    Switch(checked = isImportant, onCheckedChange = { isImportant = it })
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = title.isNotBlank(),
+                onClick = {
+                    onSave(
+                        task.copy(
+                            title = title.trim(),
+                            description = desc.trim(),
+                            category = category.ifBlank { "Cá nhân" },
+                            priority = priority,
+                            isImportant = isImportant
+                        )
+                    )
+                }
+            ) {
+                Text(if (isEnglish) "Save" else "Lưu")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isEnglish) "Cancel" else "Hủy")
+            }
+        }
+    )
+}
+
+@Composable
+private fun EditFeedGoalDialog(
+    goal: GoalEntity,
+    isEnglish: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (GoalEntity) -> Unit
+) {
+    var title by remember(goal.id) { mutableStateOf(goal.title) }
+    var desc by remember(goal.id) { mutableStateOf(goal.description) }
+    var progress by remember(goal.id) { mutableFloatStateOf(goal.progressPercent.toFloat()) }
+    var isStarred by remember(goal.id) { mutableStateOf(goal.isStarred) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isEnglish) "Edit goal" else "Sửa mục tiêu") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(if (isEnglish) "Goal title" else "Tên mục tiêu") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = desc,
+                    onValueChange = { desc = it },
+                    label = { Text(if (isEnglish) "Description" else "Mô tả") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = if (isEnglish) "Progress: ${progress.toInt()}%" else "Tiến độ: ${progress.toInt()}%",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Slider(
+                    value = progress,
+                    onValueChange = { progress = it },
+                    valueRange = 0f..100f
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(if (isEnglish) "Starred" else "Đánh dấu sao")
+                    Switch(checked = isStarred, onCheckedChange = { isStarred = it })
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = title.isNotBlank(),
+                onClick = {
+                    val pct = progress.toInt().coerceIn(0, 100)
+                    onSave(
+                        goal.copy(
+                            title = title.trim(),
+                            description = desc.trim(),
+                            progressPercent = pct,
+                            status = if (pct >= 100) TaskStatus.DONE.name else TaskStatus.IN_PROGRESS.name,
+                            isStarred = isStarred
+                        )
+                    )
+                }
+            ) {
+                Text(if (isEnglish) "Save" else "Lưu")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isEnglish) "Cancel" else "Hủy")
+            }
+        }
+    )
+}
+
+@Composable
+private fun EditFeedNoteDialog(
+    note: NoteEntity,
+    isEnglish: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (NoteEntity) -> Unit
+) {
+    var title by remember(note.id) { mutableStateOf(note.title) }
+    var content by remember(note.id) { mutableStateOf(note.content) }
+    var tags by remember(note.id) { mutableStateOf(note.tags) }
+    var isStarred by remember(note.id) { mutableStateOf(note.isStarred) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isEnglish) "Edit note" else "Sửa ghi chú") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(if (isEnglish) "Title" else "Tiêu đề") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = content,
+                    onValueChange = { content = it },
+                    label = { Text(if (isEnglish) "Content" else "Nội dung") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = tags,
+                    onValueChange = { tags = it },
+                    label = { Text("Tags") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(if (isEnglish) "Starred" else "Đánh dấu sao")
+                    Switch(checked = isStarred, onCheckedChange = { isStarred = it })
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = title.isNotBlank(),
+                onClick = {
+                    onSave(
+                        note.copy(
+                            title = title.trim(),
+                            content = content.trim(),
+                            tags = tags.trim(),
+                            isStarred = isStarred
+                        )
+                    )
+                }
+            ) {
+                Text(if (isEnglish) "Save" else "Lưu")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isEnglish) "Cancel" else "Hủy")
+            }
+        }
+    )
 }
 
 private fun priorityWeight(priority: String): Int = when (priority) {

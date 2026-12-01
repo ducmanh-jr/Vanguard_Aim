@@ -43,6 +43,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -91,9 +93,6 @@ fun DailyJournalScreen(
     var unfinishedSummary by remember(selectedDateKey, existing.id) { mutableStateOf(existing.unfinishedSummary) }
     var difficulties by remember(selectedDateKey, existing.id) { mutableStateOf(existing.difficulties) }
     var lessonsLearned by remember(selectedDateKey, existing.id) { mutableStateOf(existing.lessonsLearned) }
-    var goal1 by remember(selectedDateKey, existing.id) { mutableStateOf(existing.tomorrowGoal1) }
-    var goal2 by remember(selectedDateKey, existing.id) { mutableStateOf(existing.tomorrowGoal2) }
-    var goal3 by remember(selectedDateKey, existing.id) { mutableStateOf(existing.tomorrowGoal3) }
     var freeNotes by remember(selectedDateKey, existing.id) { mutableStateOf(existing.freeNotes) }
     var attachedPaths by remember(selectedDateKey, existing.id) {
         mutableStateOf(existing.attachedImagePaths.split("|").filter { it.isNotBlank() })
@@ -101,6 +100,7 @@ fun DailyJournalScreen(
     var rating by remember(selectedDateKey, existing.id) { mutableIntStateOf(existing.rating) }
 
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -117,12 +117,12 @@ fun DailyJournalScreen(
     // Auto-save debounce
     LaunchedEffect(
         selectedDateKey, completedSummary, achievements, unfinishedSummary,
-        difficulties, lessonsLearned, goal1, goal2, goal3, freeNotes, attachedPaths, rating
+        difficulties, lessonsLearned, freeNotes, attachedPaths, rating
     ) {
         val hasContent = completedSummary.isNotBlank() || achievements.isNotBlank() ||
             unfinishedSummary.isNotBlank() || difficulties.isNotBlank() ||
-            lessonsLearned.isNotBlank() || goal1.isNotBlank() || goal2.isNotBlank() ||
-            goal3.isNotBlank() || freeNotes.isNotBlank() || attachedPaths.isNotEmpty() || rating > 0
+            lessonsLearned.isNotBlank() || freeNotes.isNotBlank() ||
+            attachedPaths.isNotEmpty() || rating > 0
         if (hasContent) {
             delay(500)
             onSaveJournal(
@@ -133,9 +133,6 @@ fun DailyJournalScreen(
                     unfinishedSummary = unfinishedSummary,
                     difficulties = difficulties,
                     lessonsLearned = lessonsLearned,
-                    tomorrowGoal1 = goal1,
-                    tomorrowGoal2 = goal2,
-                    tomorrowGoal3 = goal3,
                     freeNotes = freeNotes,
                     attachedImagePaths = attachedPaths.joinToString("|"),
                     rating = rating
@@ -147,6 +144,7 @@ fun DailyJournalScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Surface(color = MaterialTheme.colorScheme.surface) {
                 Column(modifier = Modifier.statusBarsPadding()) {
@@ -181,6 +179,16 @@ fun DailyJournalScreen(
                         }
                         IconButton(
                             onClick = {
+                                val hasAnyContent = completedSummary.isNotBlank() || achievements.isNotBlank() ||
+                                    unfinishedSummary.isNotBlank() || difficulties.isNotBlank() ||
+                                    lessonsLearned.isNotBlank() || freeNotes.isNotBlank() ||
+                                    attachedPaths.isNotEmpty() || rating > 0
+                                if (!hasAnyContent) {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Hãy nhập nội dung nhật ký hoặc chọn ảnh trước khi lưu")
+                                    }
+                                    return@IconButton
+                                }
                                 onSaveJournal(
                                     existing.copy(
                                         dateKey = selectedDateKey,
@@ -189,15 +197,13 @@ fun DailyJournalScreen(
                                         unfinishedSummary = unfinishedSummary,
                                         difficulties = difficulties,
                                         lessonsLearned = lessonsLearned,
-                                        tomorrowGoal1 = goal1,
-                                        tomorrowGoal2 = goal2,
-                                        tomorrowGoal3 = goal3,
                                         freeNotes = freeNotes,
                                         attachedImagePaths = attachedPaths.joinToString("|"),
                                         rating = rating
                                     ),
                                     true
                                 )
+                                onBack()
                             }
                         ) {
                             Icon(Icons.Filled.Check, contentDescription = "Save", tint = MaterialTheme.colorScheme.primary)
@@ -324,18 +330,7 @@ fun DailyJournalScreen(
                 JournalField("Điều gì chưa hoàn thành và tại sao?", unfinishedSummary) { unfinishedSummary = it }
                 JournalField("Những khó khăn gặp phải", difficulties) { difficulties = it }
                 JournalField("Điều tôi học được hôm nay", lessonsLearned) { lessonsLearned = it }
-
-                Text(
-                    text = "3 mục tiêu muốn hoàn thành ngày mai",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
-                )
-                JournalField("Mục tiêu ngày mai #1", goal1, minLines = 1) { goal1 = it }
-                JournalField("Mục tiêu ngày mai #2", goal2, minLines = 1) { goal2 = it }
-                JournalField("Mục tiêu ngày mai #3", goal3, minLines = 1) { goal3 = it }
-
-                JournalField("Ghi chú tự do", freeNotes, minLines = 3) { freeNotes = it }
+                JournalField("Ghi chú & cảm nghĩ tự do", freeNotes, minLines = 3) { freeNotes = it }
 
                 // Attachments
                 Row(
