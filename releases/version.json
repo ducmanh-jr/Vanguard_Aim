@@ -1,6 +1,6 @@
 {
-  "versionCode": 26,
-  "versionName": "1.0.25",
+  "versionCode": 27,
+  "versionName": "1.0.26",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Phong cách Monochrome Trắng–Đen tinh giản: đổi logo ứng dụng, bộ 5 icon chính và nút + sang tông đen sắc nét kèm thanh gạch trượt 1:1 và hiệu ứng riêng cho từng tab khi mở app hoặc chuyển trang\n• Thông báo Nhiệm vụ Hôm nay thông minh: gom 3 mục tiêu đầu Trang chủ lên biểu tượng chuông trên cùng với bộ đếm 3 → 0 và hiệu ứng hào quang – ánh kim khi hoàn tất 3/3\n• Trang chủ & Bộ sưu tập gọn hơn: xóa tin khỏi Trang chủ là mất vĩnh viễn không còn nút hiện lại; bỏ đường mảnh phân vùng ở Khám phá\n• Lướt 5 tab chính bằng HorizontalPager bám tay, nâng cấp Tìm kiếm toàn cục mở/sửa trực tiếp kết quả và đồng bộ song ngữ Anh–Việt"
+  "changelog": "• Tối ưu độ mượt chuyển trang & hiệu ứng icon 60fps: tách state bất biến giúp đổi tab không recompose 5 màn hình con, giữ sẵn toàn bộ tab trong bộ nhớ, đồng bộ thanh gạch đen trượt 1:1 theo lò xo mượt và đưa toàn bộ vẽ hiệu ứng icon lên GPU"
 }

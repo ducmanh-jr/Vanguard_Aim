@@ -15,7 +15,9 @@ import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -51,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -300,13 +303,21 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
         initialPage = state.selectedTab.ordinal,
         pageCount = { mainTabs.size }
     )
+    var warmAllPages by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(260L)
+        warmAllPages = true
+    }
     LaunchedEffect(state.selectedTab) {
         val targetPage = state.selectedTab.ordinal
         if (mainPagerState.currentPage != targetPage) {
             val spec = if (portalController.isWorldGliding) {
-                tween<Float>(durationMillis = 480, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+                tween<Float>(durationMillis = 460, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
             } else {
-                tween<Float>(durationMillis = 260, easing = FastOutSlowInEasing)
+                spring<Float>(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
             }
             mainPagerState.animateScrollToPage(page = targetPage, animationSpec = spec)
         }
@@ -317,6 +328,10 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
             viewModel.selectTab(settledTab)
         }
     }
+    val displayTab by remember {
+        derivedStateOf { mainTabs[mainPagerState.targetPage] }
+    }
+    val pageUiState = remember(state) { state.copy(selectedTab = MainTab.HOME) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -334,7 +349,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                     OneDriveTopBar(
                         userInitials = initials,
                         avatarPath = state.settings.avatarPath,
-                        selectedTab = state.selectedTab,
+                        selectedTab = displayTab,
                         isEnglish = state.isEnglish,
                         onAvatarClick = {
                             if (!portalController.isWorldGliding) viewModel.selectTab(MainTab.ME)
@@ -347,7 +362,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         allMissionsCompleted = allMissionsCompleted
                     )
                     OneDriveBottomNav(
-                        selectedTab = state.selectedTab,
+                        selectedTab = displayTab,
                         isEnglish = state.isEnglish,
                         selectedTabFractionProvider = {
                             mainPagerState.currentPage + mainPagerState.currentPageOffsetFraction
@@ -376,14 +391,14 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
             ) {
                 HorizontalPager(
                     state = mainPagerState,
-                    beyondViewportPageCount = 1,
+                    beyondViewportPageCount = if (warmAllPages) 4 else 1,
                     userScrollEnabled = !portalController.isLiftedOrFlying && !blockMainTabSwipe,
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
                     val currentTab = mainTabs[page]
                     when (currentTab) {
                         MainTab.HOME -> HomeScreen(
-                            state = state,
+                            state = pageUiState,
                             onOpenJournalToday = { viewModel.openNewJournal(LocalDate.now().toString()) },
                             onOpenJournal = { viewModel.openExistingJournal(it) },
                             onDeleteJournal = { viewModel.deleteJournal(it) },
@@ -415,7 +430,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         )
 
                         MainTab.FILES -> FilesScreen(
-                            state = state,
+                            state = pageUiState,
                             onOpenFolder = { viewModel.openFolder(it) },
                             onOpenJournalToday = { viewModel.openNewJournal(LocalDate.now().toString()) },
                             onOpenJournal = { viewModel.openExistingJournal(it) },
@@ -432,7 +447,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         )
 
                         MainTab.PLANS -> PlansScreen(
-                            state = state,
+                            state = pageUiState,
                             onSaveGoal = { viewModel.saveGoal(it) },
                             onDeleteGoal = { viewModel.deleteGoal(it) },
                             onSaveHabit = { viewModel.saveHabit(it) },
@@ -456,7 +471,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         )
 
                         MainTab.PHOTOS -> PhotosScreen(
-                            state = state,
+                            state = pageUiState,
                             onAddPhotoClick = { viewModel.setCreateSheetOpen(true) },
                             onImportMultipleImages = { uris, colId -> viewModel.importMultipleImages(uris, colId) },
                             onImportFolderAsBoard = { treeUri -> viewModel.importFolderAsBoard(treeUri) },
@@ -469,7 +484,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         )
 
                         MainTab.ME -> MeScreen(
-                            state = state,
+                            state = pageUiState,
                             onUpdateSettings = { viewModel.updateSettings(it) },
                             onUpdateAvatar = { uri -> viewModel.updateAvatarFromUri(uri) },
                             onClearAvatar = { viewModel.clearAvatar() },
@@ -487,14 +502,14 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                 }
 
                 AnimatedVisibility(
-                    visible = state.selectedTab != MainTab.ME && !portalController.isLiftedOrFlying,
+                    visible = displayTab != MainTab.ME && !portalController.isLiftedOrFlying,
                     enter = slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
                     exit = slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
                     modifier = Modifier.align(Alignment.BottomEnd)
                 ) {
                     OneDriveFloatingSearchAndFab(
                         searchPlaceholder = when {
-                            state.selectedTab == MainTab.PHOTOS && !state.isEnglish -> "Tìm kiếm ảnh của bạn"
+                            displayTab == MainTab.PHOTOS && !state.isEnglish -> "Tìm kiếm ảnh của bạn"
                             state.isEnglish -> "Search DaySpace"
                             else -> "Tìm kiếm trong DaySpace"
                         },

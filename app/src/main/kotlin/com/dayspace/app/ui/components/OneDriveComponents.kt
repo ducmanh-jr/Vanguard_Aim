@@ -74,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -240,22 +241,25 @@ private fun NotificationBellButton(
         label = "bellTint"
     )
 
-    val ambientTransition = rememberInfiniteTransition(label = "bellAmbient")
-    val ambientPulse by ambientTransition.animateFloat(
-        initialValue = 0.90f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "ambientPulse"
-    )
+    val ambientPulseState = if (allCompleted) {
+        val ambientTransition = rememberInfiniteTransition(label = "bellAmbient")
+        ambientTransition.animateFloat(
+            initialValue = 0.90f,
+            targetValue = 1.12f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "ambientPulse"
+        )
+    } else null
 
     Box(contentAlignment = Alignment.Center) {
         if (allCompleted) {
             Canvas(
                 modifier = Modifier.size(44.dp)
             ) {
+                val pulse = ambientPulseState?.value ?: 1f
                 val radiusBase = size.minDimension * 0.36f
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -265,7 +269,7 @@ private fun NotificationBellButton(
                             Color.Transparent
                         )
                     ),
-                    radius = radiusBase * 1.35f * ambientPulse
+                    radius = radiusBase * 1.35f * pulse
                 )
                 val p = burstProgress.value
                 if (p < 0.99f) {
@@ -334,8 +338,9 @@ private fun NotificationBellButton(
                     .padding(top = 6.dp, end = 6.dp)
                     .size(16.dp)
                     .graphicsLayer {
-                        scaleX = ambientPulse
-                        scaleY = ambientPulse
+                        val pulse = ambientPulseState?.value ?: 1f
+                        scaleX = pulse
+                        scaleY = pulse
                     }
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.background)
@@ -700,48 +705,49 @@ private fun AnimatedMainTabIcon(
         }
     }
 
+    val glintPath = remember { Path() }
     Box(
-        modifier = Modifier.size(26.dp),
+        modifier = Modifier
+            .size(26.dp)
+            .drawBehind {
+                val effectP = accentProgress.value
+                if (effectP < 0.99f) {
+                    when (tab) {
+                        MainTab.HOME -> {
+                            val radius = size.minDimension * (0.34f + effectP * 0.36f)
+                            val alpha = (1f - effectP).coerceIn(0f, 1f) * 0.34f
+                            drawCircle(
+                                color = tint.copy(alpha = alpha),
+                                radius = radius,
+                                style = Stroke(width = 1.25.dp.toPx())
+                            )
+                        }
+
+                        MainTab.PHOTOS -> {
+                            val glintAlpha = if (effectP < 0.5f) effectP * 2f else (1f - effectP) * 2f
+                            val r = 4.2.dp.toPx() * (0.6f + 0.4f * glintAlpha)
+                            val cx = size.width * 0.84f
+                            val cy = size.height * 0.16f
+                            val inner = r * 0.28f
+                            glintPath.reset()
+                            glintPath.moveTo(cx, cy - r)
+                            glintPath.quadraticTo(cx + inner * 0.45f, cy - inner * 0.45f, cx + r, cy)
+                            glintPath.quadraticTo(cx + inner * 0.45f, cy + inner * 0.45f, cx, cy + r)
+                            glintPath.quadraticTo(cx - inner * 0.45f, cy + inner * 0.45f, cx - r, cy)
+                            glintPath.quadraticTo(cx - inner * 0.45f, cy - inner * 0.45f, cx, cy - r)
+                            glintPath.close()
+                            drawPath(
+                                path = glintPath,
+                                color = tint.copy(alpha = glintAlpha.coerceIn(0f, 1f) * 0.85f)
+                            )
+                        }
+
+                        else -> Unit
+                    }
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
-        val effectP = accentProgress.value
-        if (effectP < 0.99f) {
-            Canvas(modifier = Modifier.size(26.dp)) {
-                when (tab) {
-                    MainTab.HOME -> {
-                        val radius = size.minDimension * (0.34f + effectP * 0.36f)
-                        val alpha = (1f - effectP).coerceIn(0f, 1f) * 0.34f
-                        drawCircle(
-                            color = tint.copy(alpha = alpha),
-                            radius = radius,
-                            style = Stroke(width = 1.25.dp.toPx())
-                        )
-                    }
-
-                    MainTab.PHOTOS -> {
-                        val glintAlpha = if (effectP < 0.5f) effectP * 2f else (1f - effectP) * 2f
-                        val r = 4.2.dp.toPx() * (0.6f + 0.4f * glintAlpha)
-                        val cx = size.width * 0.84f
-                        val cy = size.height * 0.16f
-                        val inner = r * 0.28f
-                        val path = Path().apply {
-                            moveTo(cx, cy - r)
-                            quadraticTo(cx + inner * 0.45f, cy - inner * 0.45f, cx + r, cy)
-                            quadraticTo(cx + inner * 0.45f, cy + inner * 0.45f, cx, cy + r)
-                            quadraticTo(cx - inner * 0.45f, cy + inner * 0.45f, cx - r, cy)
-                            quadraticTo(cx - inner * 0.45f, cy - inner * 0.45f, cx, cy - r)
-                            close()
-                        }
-                        drawPath(
-                            path = path,
-                            color = tint.copy(alpha = glintAlpha.coerceIn(0f, 1f) * 0.85f)
-                        )
-                    }
-
-                    else -> Unit
-                }
-            }
-        }
 
         Icon(
             imageVector = icon,

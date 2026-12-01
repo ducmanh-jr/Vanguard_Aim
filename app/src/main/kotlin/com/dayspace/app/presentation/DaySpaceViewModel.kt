@@ -3,6 +3,7 @@ package com.dayspace.app.presentation
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dayspace.app.data.database.AppSettingsEntity
@@ -42,6 +43,7 @@ sealed interface JournalEditorTarget {
     data class Existing(val journalId: Long, override val dateKey: String) : JournalEditorTarget
 }
 
+@Immutable
 data class DaySpaceUiState(
     val selectedTab: MainTab = MainTab.HOME,
     val openFolder: UtilityFolderType? = null,
