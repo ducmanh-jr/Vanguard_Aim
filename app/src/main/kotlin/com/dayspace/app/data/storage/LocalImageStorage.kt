@@ -28,9 +28,10 @@ class LocalImageStorage(private val context: Context) {
             val destFile = File(imagesDir, fileName)
 
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { input ->
+            val boundsStream = context.contentResolver.openInputStream(uri) ?: return@withContext null
+            boundsStream.use { input ->
                 BitmapFactory.decodeStream(input, null, bounds)
-            } ?: return@withContext null
+            }
 
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
                 context.contentResolver.openInputStream(uri)?.use { input ->
@@ -64,6 +65,8 @@ class LocalImageStorage(private val context: Context) {
             finalBitmap.recycle()
 
             SavedImageResult(destFile.absolutePath, ratio)
+        }.onFailure {
+            android.util.Log.e("LocalImageStorage", "importFromUri failed for $uri", it)
         }.getOrNull()
     }
 
@@ -89,7 +92,26 @@ class LocalImageStorage(private val context: Context) {
     suspend fun clearAllImages() = withContext(Dispatchers.IO) {
         runCatching {
             imagesDir.listFiles()?.forEach { it.delete() }
+            File(context.cacheDir, "camera_cache").deleteRecursively()
         }
+    }
+
+    suspend fun clearCameraCache() = withContext(Dispatchers.IO) {
+        runCatching {
+            File(context.cacheDir, "camera_cache").listFiles()?.forEach { it.delete() }
+        }
+    }
+
+    suspend fun cleanupOrphanFiles(referencedPaths: Set<String>): Int = withContext(Dispatchers.IO) {
+        var deleted = 0
+        runCatching {
+            imagesDir.listFiles()?.forEach { file ->
+                if (file.isFile && file.absolutePath !in referencedPaths) {
+                    if (file.delete()) deleted++
+                }
+            }
+        }
+        deleted
     }
 
     fun calculateStorageBytes(): Long {

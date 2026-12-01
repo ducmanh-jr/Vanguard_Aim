@@ -73,7 +73,10 @@ class DaySpaceRepository(private val context: Context) {
         return db.dailyJournalDao().upsert(target.copy(updatedAt = System.currentTimeMillis()))
     }
 
-    suspend fun deleteJournal(journal: DailyJournalEntity) = db.dailyJournalDao().delete(journal)
+    suspend fun deleteJournal(journal: DailyJournalEntity) {
+        db.dailyJournalDao().delete(journal)
+        cleanupOrphanedStorage()
+    }
 
     suspend fun getJournalByDateOnce(dateKey: String): DailyJournalEntity? =
         db.dailyJournalDao().getByDateOnce(dateKey)
@@ -122,6 +125,42 @@ class DaySpaceRepository(private val context: Context) {
     }
 
     suspend fun importRawImagePath(uri: Uri): String? = imageStorage.importFromUri(uri)?.absolutePath
+
+    suspend fun updateAvatarFromUri(uri: Uri): String? {
+        val newResult = imageStorage.importFromUri(uri) ?: return null
+        val current = getSettingsOnce()
+        val oldPath = current.avatarPath
+        updateSettings(current.copy(avatarPath = newResult.absolutePath))
+        if (oldPath.isNotBlank() && oldPath != newResult.absolutePath) {
+            imageStorage.deleteFile(oldPath)
+        }
+        return newResult.absolutePath
+    }
+
+    suspend fun clearAvatar() {
+        val current = getSettingsOnce()
+        val oldPath = current.avatarPath
+        updateSettings(current.copy(avatarPath = ""))
+        if (oldPath.isNotBlank()) {
+            imageStorage.deleteFile(oldPath)
+        }
+    }
+
+    suspend fun cleanupOrphanedStorage(): Int {
+        imageStorage.clearCameraCache()
+        val referenced = buildSet {
+            db.collectionDao().getImagesOnce().forEach { add(it.localFilePath) }
+            db.dailyJournalDao().getAllOnce().forEach { j ->
+                j.attachedImagePaths.split("|").filter { it.isNotBlank() }.forEach { add(it) }
+            }
+            db.goalDao().getAllOnce().forEach { g ->
+                if (!g.imagePath.isNullOrBlank()) add(g.imagePath)
+            }
+            val avatar = getSettingsOnce().avatarPath
+            if (avatar.isNotBlank()) add(avatar)
+        }
+        return imageStorage.cleanupOrphanFiles(referenced)
+    }
 
     suspend fun updateCollectionImage(image: CollectionImageEntity) {
         db.collectionDao().upsertImage(image)

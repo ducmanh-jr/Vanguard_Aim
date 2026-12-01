@@ -1,9 +1,14 @@
 package com.dayspace.app
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.dayspace.app.data.repository.DaySpaceRepository
+import com.dayspace.app.data.storage.LocalImageStorage
+import java.io.File
 import com.dayspace.app.data.database.CalendarEventEntity
 import com.dayspace.app.data.database.CollectionEntity
 import com.dayspace.app.data.database.CollectionImageEntity
@@ -118,5 +123,44 @@ class DaySpaceDatabaseCrudTest {
         assertEquals(40000.0, db.expenseDao().getAllOnce().first { it.id == expId }.amount, 0.01)
         db.expenseDao().delete(exp)
         assertTrue(db.expenseDao().getAllOnce().isEmpty())
+    }
+
+    @Test
+    fun avatarUpdateAndClear_deletesOldAvatarAndOrphanFiles() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = DaySpaceRepository(context)
+        repo.clearAllPersonalData()
+
+        // Create two test bitmap files in cache
+        val tmp1 = File(context.cacheDir, "test_avatar_1.jpg")
+        val tmp2 = File(context.cacheDir, "test_avatar_2.jpg")
+        val bmp = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+        tmp1.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        tmp2.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        bmp.recycle()
+
+        val path1 = repo.updateAvatarFromUri(Uri.fromFile(tmp1))!!
+        assertTrue("First avatar file must exist", File(path1).exists())
+
+        val path2 = repo.updateAvatarFromUri(Uri.fromFile(tmp2))!!
+        assertTrue("Second avatar file must exist", File(path2).exists())
+        assertTrue("Old avatar file must be deleted when replaced", !File(path1).exists())
+
+        // Create an orphan file in dayspace_images and verify cleanupOrphanedStorage deletes it
+        val storage = LocalImageStorage(context)
+        val orphan = File(storage.imagesDir, "orphan_junk.jpg").apply { writeText("junk") }
+        val deletedCount = repo.cleanupOrphanedStorage()
+        assertTrue("At least 1 orphan file should be deleted", deletedCount >= 1)
+        assertTrue("Orphan file must be deleted", !orphan.exists())
+        assertTrue("Active avatar must remain", File(path2).exists())
+
+        // Clear avatar and verify file is deleted
+        repo.clearAvatar()
+        assertTrue("Cleared avatar file must be deleted", !File(path2).exists())
+        assertEquals("", repo.getSettingsOnce().avatarPath)
+
+        tmp1.delete()
+        tmp2.delete()
+        repo.clearAllPersonalData()
     }
 }

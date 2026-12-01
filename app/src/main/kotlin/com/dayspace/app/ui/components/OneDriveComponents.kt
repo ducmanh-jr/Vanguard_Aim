@@ -227,6 +227,7 @@ fun OneDriveFloatingSearchAndFab(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -347,12 +348,10 @@ fun OneDriveBottomNav(
         tonalElevation = 0.dp
     ) {
         Column {
-            HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .height(62.dp)
+                    .height(58.dp)
                     .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
@@ -380,9 +379,9 @@ fun OneDriveBottomNav(
                             imageVector = icon,
                             contentDescription = if (isEnglish) tab.labelEn else tab.labelVi,
                             tint = tint,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(21.dp)
                         )
-                        Spacer(modifier = Modifier.height(3.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = if (isEnglish) tab.labelEn else tab.labelVi,
                             style = MaterialTheme.typography.labelSmall,
@@ -394,6 +393,7 @@ fun OneDriveBottomNav(
                     }
                 }
             }
+            HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
         }
     }
 }

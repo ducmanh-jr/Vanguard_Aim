@@ -78,6 +78,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             val currentSettings = repo.getSettingsOnce()
             _isSettingsLoaded.value = true
             DailyNotificationManager.scheduleAll(getApplication(), currentSettings)
+            repo.cleanupOrphanedStorage()
             _storageBytes.value = repo.getImageStorageBytes()
         }
     }
@@ -324,6 +325,22 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val path = repo.importRawImagePath(uri)
         _storageBytes.value = repo.getImageStorageBytes()
         return path
+    }
+
+    fun updateAvatarFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val path = repo.updateAvatarFromUri(uri)
+            _storageBytes.value = repo.getImageStorageBytes()
+            postFeedback(if (path != null) "Đã cập nhật ảnh đại diện" else "Không thể đọc ảnh đại diện")
+        }
+    }
+
+    fun clearAvatar() {
+        viewModelScope.launch {
+            repo.clearAvatar()
+            _storageBytes.value = repo.getImageStorageBytes()
+            postFeedback("Đã gỡ ảnh đại diện")
+        }
     }
 
     fun updateImage(image: CollectionImageEntity) {

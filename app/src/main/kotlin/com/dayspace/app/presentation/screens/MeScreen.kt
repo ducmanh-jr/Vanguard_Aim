@@ -85,7 +85,8 @@ import kotlinx.coroutines.launch
 fun MeScreen(
     state: DaySpaceUiState,
     onUpdateSettings: ((AppSettingsEntity) -> AppSettingsEntity) -> Unit,
-    onImportAvatar: suspend (Uri) -> String?,
+    onUpdateAvatar: (Uri) -> Unit,
+    onClearAvatar: () -> Unit,
     onSeedStarterData: () -> Unit,
     onExportBackup: suspend () -> String,
     onImportBackup: (String) -> Unit,
@@ -111,12 +112,7 @@ fun MeScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            scope.launch {
-                val path = onImportAvatar(uri)
-                if (path != null) {
-                    onUpdateSettings { it.copy(avatarPath = path) }
-                }
-            }
+            onUpdateAvatar(uri)
         }
     }
 
@@ -329,6 +325,14 @@ fun MeScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Chọn ảnh đại diện từ thư viện")
+                    }
+                    if (settings.avatarPath.isNotBlank()) {
+                        TextButton(
+                            onClick = onClearAvatar,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Gỡ ảnh đại diện hiện tại", color = MaterialTheme.colorScheme.error)
+                        }
                     }
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Tên hiển thị") }, singleLine = true)
                     OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email / Ghi chú hồ sơ") }, singleLine = true)

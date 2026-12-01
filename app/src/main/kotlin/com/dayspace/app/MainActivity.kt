@@ -22,6 +22,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -184,23 +185,23 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            OneDriveTopBar(
-                userInitials = initials,
-                avatarPath = state.settings.avatarPath,
-                selectedTab = state.selectedTab,
-                isEnglish = state.isEnglish,
-                onAvatarClick = { viewModel.selectTab(MainTab.ME) },
-                onQuickSwitchTab = { viewModel.selectTab(it) },
-                onNotificationClick = { viewModel.openJournalForDate(LocalDate.now().toString()) },
-                hasUnreadNotification = state.journals.none { it.dateKey == LocalDate.now().toString() }
-            )
-        },
-        bottomBar = {
-            OneDriveBottomNav(
-                selectedTab = state.selectedTab,
-                isEnglish = state.isEnglish,
-                onSelectTab = { viewModel.selectTab(it) }
-            )
+            Column {
+                OneDriveTopBar(
+                    userInitials = initials,
+                    avatarPath = state.settings.avatarPath,
+                    selectedTab = state.selectedTab,
+                    isEnglish = state.isEnglish,
+                    onAvatarClick = { viewModel.selectTab(MainTab.ME) },
+                    onQuickSwitchTab = { viewModel.selectTab(it) },
+                    onNotificationClick = { viewModel.openJournalForDate(LocalDate.now().toString()) },
+                    hasUnreadNotification = state.journals.none { it.dateKey == LocalDate.now().toString() }
+                )
+                OneDriveBottomNav(
+                    selectedTab = state.selectedTab,
+                    isEnglish = state.isEnglish,
+                    onSelectTab = { viewModel.selectTab(it) }
+                )
+            }
         }
     ) { innerPadding ->
         Box(
@@ -267,7 +268,8 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                     MainTab.ME -> MeScreen(
                         state = state,
                         onUpdateSettings = { viewModel.updateSettings(it) },
-                        onImportAvatar = { uri -> viewModel.importRawImagePath(uri) },
+                        onUpdateAvatar = { uri -> viewModel.updateAvatarFromUri(uri) },
+                        onClearAvatar = { viewModel.clearAvatar() },
                         onSeedStarterData = { viewModel.seedStarterData() },
                         onExportBackup = { viewModel.exportBackupJson() },
                         onImportBackup = { viewModel.importBackupJson(it) },
