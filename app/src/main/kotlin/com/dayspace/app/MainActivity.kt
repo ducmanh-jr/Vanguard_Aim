@@ -235,42 +235,28 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
             portalController.clearHighlight()
         }
     }
-    val scrubProgress = portalController.effectiveScrubProgress
-    val worldRecedeScale by animateFloatAsState(
-        targetValue = if (portalController.isLiftedOrFlying) {
-            (0.97f - scrubProgress * 0.012f).coerceAtLeast(0.955f)
-        } else 1f,
-        animationSpec = tween(240, easing = FastOutSlowInEasing),
+    val worldRecedeScaleState = animateFloatAsState(
+        targetValue = if (portalController.isLiftedOrFlying) 0.962f else 1f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "worldRecedeScale"
     )
-    val worldScrubOffsetPx by animateFloatAsState(
-        targetValue = if (portalController.phase == SpatialPortalPhase.LIFTED && !portalController.isCancelZone) {
-            -with(density) { 42.dp.toPx() } * portalController.manualScrubProgress
-        } else 0f,
-        animationSpec = tween(
-            durationMillis = if (portalController.isWorldGliding) 520 else 90,
-            easing = if (portalController.isWorldGliding) CubicBezierEasing(0.22f, 1f, 0.36f, 1f) else FastOutSlowInEasing
-        ),
+    val worldScrubSettleState = animateFloatAsState(
+        targetValue = 0f,
+        animationSpec = tween(500, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
         label = "worldScrubOffset"
     )
-    val chromeParallaxOffsetPx by animateFloatAsState(
-        targetValue = when {
-            portalController.phase == SpatialPortalPhase.GLIDING -> -with(density) { 18.dp.toPx() }
-            portalController.phase == SpatialPortalPhase.LIFTED && !portalController.isCancelZone ->
-                -with(density) { 12.dp.toPx() } * portalController.manualScrubProgress
-            else -> 0f
-        },
-        animationSpec = tween(
-            durationMillis = if (portalController.phase == SpatialPortalPhase.GLIDING) 420 else 160,
-            easing = FastOutSlowInEasing
-        ),
+    val chromeParallaxState = animateFloatAsState(
+        targetValue = if (portalController.phase == SpatialPortalPhase.GLIDING) -with(density) { 18.dp.toPx() } else 0f,
+        animationSpec = tween(420, easing = FastOutSlowInEasing),
         label = "chromeParallaxOffset"
     )
-    val chromeAlpha by animateFloatAsState(
-        targetValue = if (portalController.isWorldGliding) 0.88f else 1f,
+    val chromeAlphaState = animateFloatAsState(
+        targetValue = if (portalController.isWorldGliding) 0.90f else 1f,
         animationSpec = tween(220),
         label = "chromeAlpha"
     )
+    val maxWorldScrubPx = with(density) { 42.dp.toPx() }
+    val maxChromeScrubPx = with(density) { 12.dp.toPx() }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -278,8 +264,11 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
             topBar = {
                 Column(
                     modifier = Modifier.graphicsLayer {
-                        translationX = chromeParallaxOffsetPx
-                        alpha = chromeAlpha
+                        val manualShift = if (portalController.phase == SpatialPortalPhase.LIFTED && !portalController.isCancelZone) {
+                            -maxChromeScrubPx * portalController.manualScrubProgress
+                        } else 0f
+                        translationX = chromeParallaxState.value + manualShift
+                        alpha = chromeAlphaState.value
                     }
                 ) {
                     OneDriveTopBar(
@@ -311,9 +300,14 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                     .fillMaxSize()
                     .padding(innerPadding)
                     .graphicsLayer {
-                        scaleX = worldRecedeScale
-                        scaleY = worldRecedeScale
-                        translationX = worldScrubOffsetPx
+                        val s = worldRecedeScaleState.value
+                        scaleX = s
+                        scaleY = s
+                        translationX = if (portalController.phase == SpatialPortalPhase.LIFTED && !portalController.isCancelZone) {
+                            -maxWorldScrubPx * portalController.manualScrubProgress
+                        } else {
+                            worldScrubSettleState.value
+                        }
                     }
             ) {
                 AnimatedContent(

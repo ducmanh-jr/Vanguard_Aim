@@ -28,11 +28,13 @@ import com.dayspace.app.presentation.components.PortalPreviewItem
 import com.dayspace.app.presentation.components.SpatialPortalController
 import com.dayspace.app.presentation.components.SpatialPortalPayload
 import com.dayspace.app.presentation.components.SpatialPortalPhase
+import com.dayspace.app.presentation.screens.buildMonthCalendarCells
 import com.dayspace.app.presentation.screens.photos.LaneAnchor
 import com.dayspace.app.presentation.screens.photos.VisibleGridSlot
 import com.dayspace.app.presentation.screens.photos.buildExploreGridLayoutPlan
 import com.dayspace.app.presentation.screens.photos.resolveBoundaryLaneAnchors
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -275,5 +277,16 @@ class DaySpaceUnitTest {
         assertEquals(SpatialPortalPhase.IDLE, controller.phase)
         assertEquals(dest, controller.highlightedDestination)
         assertEquals(null, controller.liftedCardKey)
+    }
+
+    @Test
+    fun monthCalendarCells_alignToMondayAndCoverEntireMonth() {
+        // Dec 2026 starts on Tuesday (2026-12-01 = DayOfWeek.TUESDAY) -> 1 leading null, 31 days
+        val dec2026 = buildMonthCalendarCells(YearMonth.of(2026, 12))
+        assertEquals(0, dec2026.size % 7)
+        assertEquals(null, dec2026.first())
+        assertEquals(LocalDate.of(2026, 12, 1), dec2026[1])
+        assertEquals(31, dec2026.filterNotNull().size)
+        assertEquals(LocalDate.of(2026, 12, 31), dec2026.filterNotNull().last())
     }
 }
