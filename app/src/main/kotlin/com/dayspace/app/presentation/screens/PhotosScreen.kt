@@ -7,6 +7,10 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,30 +18,40 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,17 +62,29 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 import com.dayspace.app.data.database.CollectionEntity
 import com.dayspace.app.data.database.CollectionImageEntity
 import com.dayspace.app.presentation.DaySpaceUiState
@@ -72,6 +98,13 @@ import com.dayspace.app.presentation.screens.photos.parsedTags
 import com.dayspace.app.presentation.screens.photos.shareImageFile
 import com.dayspace.app.presentation.screens.photos.withToggledBoard
 import com.dayspace.app.ui.theme.DaySpaceTheme
+
+private enum class PhotoTimeFilter(val labelVi: String, val labelEn: String) {
+    ALL("Mọi lúc", "All time"),
+    TODAY("Hôm nay", "Today"),
+    WEEK("7 ngày qua", "Last 7 days"),
+    MONTH("Tháng này", "This month")
+}
 
 @Composable
 fun PhotosScreen(
@@ -91,7 +124,13 @@ fun PhotosScreen(
     var selectedSubTab by remember { mutableIntStateOf(0) } // 0: Khám phá, 1: Bảng, 2: Yêu thích
     var openBoardId by remember { mutableStateOf<Long?>(null) }
     var selectedTag by remember { mutableStateOf<String?>(null) }
+    var timeFilter by remember { mutableStateOf(PhotoTimeFilter.ALL) }
+    var sortOldestFirst by remember { mutableStateOf(false) }
+    var showTimeMenu by remember { mutableStateOf(false) }
+    var gridColumns by remember { mutableIntStateOf(2) } // 2, 3, or 4 columns
     var activePinId by remember { mutableStateOf<Long?>(null) }
+    val staggeredGridState = rememberLazyStaggeredGridState()
+    val scope = rememberCoroutineScope()
     var saveToBoardTargets by remember { mutableStateOf<List<CollectionImageEntity>>(emptyList()) }
     var deleteConfirmImages by remember { mutableStateOf<List<CollectionImageEntity>>(emptyList()) }
     var deleteConfirmBoards by remember { mutableStateOf<List<CollectionEntity>>(emptyList()) }
@@ -143,12 +182,22 @@ fun PhotosScreen(
             .take(15)
     }
 
-    val filteredImages = remember(state.collectionImages, selectedSubTab, selectedTag) {
-        state.collectionImages.filter { img ->
+    val filteredImages = remember(state.collectionImages, selectedSubTab, selectedTag, timeFilter, sortOldestFirst) {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now()
+        val cutoffMillis = when (timeFilter) {
+            PhotoTimeFilter.ALL -> 0L
+            PhotoTimeFilter.TODAY -> today.atStartOfDay(zone).toInstant().toEpochMilli()
+            PhotoTimeFilter.WEEK -> today.minusDays(6).atStartOfDay(zone).toInstant().toEpochMilli()
+            PhotoTimeFilter.MONTH -> today.withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        }
+        val base = state.collectionImages.filter { img ->
             val matchesTab = if (selectedSubTab == 2) img.isFavorite else true
             val matchesTag = selectedTag == null || img.parsedTags().any { it.equals(selectedTag, ignoreCase = true) }
-            matchesTab && matchesTag
+            val matchesTime = timeFilter == PhotoTimeFilter.ALL || img.createdAt >= cutoffMillis
+            matchesTab && matchesTag && matchesTime
         }
+        if (sortOldestFirst) base.sortedBy { it.createdAt } else base.sortedByDescending { it.createdAt }
     }
 
     val subTabs = listOf(
@@ -280,6 +329,114 @@ fun PhotosScreen(
                             selected = selectedTag == null,
                             onClick = { selectedTag = null }
                         )
+                        Box {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (timeFilter != PhotoTimeFilter.ALL || sortOldestFirst) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    DaySpaceTheme.colors.surfaceSubtle
+                                },
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable { showTimeMenu = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CalendarMonth,
+                                        contentDescription = null,
+                                        tint = if (timeFilter != PhotoTimeFilter.ALL || sortOldestFirst) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            DaySpaceTheme.colors.textSecondary
+                                        },
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = if (isEn) timeFilter.labelEn else timeFilter.labelVi,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (timeFilter != PhotoTimeFilter.ALL || sortOldestFirst) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            DaySpaceTheme.colors.textSecondary
+                                        }
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = showTimeMenu,
+                                onDismissRequest = { showTimeMenu = false }
+                            ) {
+                                PhotoTimeFilter.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (isEn) option.labelEn else option.labelVi,
+                                                fontWeight = if (option == timeFilter) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (option == timeFilter) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.textPrimary
+                                            )
+                                        },
+                                        onClick = {
+                                            timeFilter = option
+                                            showTimeMenu = false
+                                        }
+                                    )
+                                }
+                                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = if (sortOldestFirst) {
+                                                if (isEn) "Sort: Oldest first ✓" else "Sắp xếp: Cũ nhất trước ✓"
+                                            } else {
+                                                if (isEn) "Sort: Newest first ✓" else "Sắp xếp: Mới nhất trước ✓"
+                                            }
+                                        )
+                                    },
+                                    onClick = {
+                                        sortOldestFirst = !sortOldestFirst
+                                        showTimeMenu = false
+                                    }
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = DaySpaceTheme.colors.surfaceSubtle,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable {
+                                    gridColumns = when (gridColumns) {
+                                        2 -> 3
+                                        3 -> 4
+                                        else -> 2
+                                    }
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.GridView,
+                                    contentDescription = null,
+                                    tint = DaySpaceTheme.colors.textPrimary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (isEn) "${gridColumns} col" else "$gridColumns cột",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = DaySpaceTheme.colors.textPrimary
+                                )
+                            }
+                        }
                         allTags.forEach { tag ->
                             TagChip(
                                 label = "#$tag",
@@ -402,37 +559,208 @@ fun PhotosScreen(
                             }
                         }
                     } else {
-                        LazyVerticalStaggeredGrid(
-                            columns = StaggeredGridCells.Fixed(2),
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 110.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalItemSpacing = 8.dp
-                        ) {
-                            items(filteredImages, key = { it.id }) { image ->
-                                PinterestPinCard(
-                                    image = image,
-                                    isSelectionMode = isSelectionMode,
-                                    isSelected = image.id in selectedIds,
-                                    isEnglish = isEn,
-                                    onClick = {
-                                        if (isSelectionMode) {
-                                            selectedIds = if (image.id in selectedIds) {
-                                                selectedIds - image.id
-                                            } else {
-                                                selectedIds + image.id
+                        val gridGap = if (gridColumns >= 3) 4.dp else 6.dp
+                        val cardCorner = when (gridColumns) {
+                            4 -> 8
+                            3 -> 10
+                            else -> 12
+                        }
+                        val firstVisibleIndex by remember {
+                            derivedStateOf { staggeredGridState.firstVisibleItemIndex }
+                        }
+                        var isScrubbing by remember { mutableStateOf(false) }
+                        var scrubFraction by remember { mutableFloatStateOf(0f) }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(requireUnconsumed = false)
+                                        var cumulativeZoom = 1f
+                                        var changedInGesture = false
+                                        do {
+                                            val event = awaitPointerEvent()
+                                            val pressedCount = event.changes.count { it.pressed }
+                                            if (pressedCount >= 2 && !changedInGesture) {
+                                                val zoomChange = event.calculateZoom()
+                                                cumulativeZoom *= zoomChange
+                                                if (cumulativeZoom < 0.80f) {
+                                                    gridColumns = (gridColumns + 1).coerceAtMost(4)
+                                                    changedInGesture = true
+                                                    event.changes.forEach { it.consume() }
+                                                } else if (cumulativeZoom > 1.22f) {
+                                                    gridColumns = (gridColumns - 1).coerceAtLeast(2)
+                                                    changedInGesture = true
+                                                    event.changes.forEach { it.consume() }
+                                                }
                                             }
-                                        } else {
-                                            activePinId = image.id
+                                        } while (event.changes.any { it.pressed })
+                                    }
+                                }
+                        ) {
+                            LazyVerticalStaggeredGrid(
+                                state = staggeredGridState,
+                                columns = StaggeredGridCells.Fixed(gridColumns),
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = gridGap, end = gridGap, top = 4.dp, bottom = 110.dp),
+                                horizontalArrangement = Arrangement.spacedBy(gridGap),
+                                verticalItemSpacing = gridGap
+                            ) {
+                                items(filteredImages, key = { it.id }) { image ->
+                                    PinterestPinCard(
+                                        image = image,
+                                        isSelectionMode = isSelectionMode,
+                                        isSelected = image.id in selectedIds,
+                                        isEnglish = isEn,
+                                        compactMode = gridColumns >= 3,
+                                        cornerRadiusDp = cardCorner,
+                                        onClick = {
+                                            if (isSelectionMode) {
+                                                selectedIds = if (image.id in selectedIds) {
+                                                    selectedIds - image.id
+                                                } else {
+                                                    selectedIds + image.id
+                                                }
+                                            } else {
+                                                activePinId = image.id
+                                            }
+                                        },
+                                        onLongClick = { selectedIds = selectedIds + image.id },
+                                        onSaveToBoard = { saveToBoardTargets = listOf(image) },
+                                        onToggleFavorite = { onUpdateImage(image.copy(isFavorite = !image.isFavorite)) },
+                                        onShare = { shareImageFile(context, image.localFilePath, image.title) },
+                                        onEdit = { activePinId = image.id },
+                                        onDelete = { deleteConfirmImages = listOf(image) }
+                                    )
+                                }
+                            }
+
+                            // Side Quick-Scroll & Fast-Jump Rail
+                            if (filteredImages.size > 4) {
+                                val currentFraction = if (isScrubbing) {
+                                    scrubFraction
+                                } else {
+                                    (firstVisibleIndex.toFloat() / (filteredImages.size - 1).coerceAtLeast(1)).coerceIn(0f, 1f)
+                                }
+                                val previewIndex = (currentFraction * (filteredImages.size - 1)).roundToInt()
+                                    .coerceIn(0, filteredImages.lastIndex)
+                                val previewDateText = remember(previewIndex, filteredImages) {
+                                    val ts = filteredImages[previewIndex].createdAt
+                                    Instant.ofEpochMilli(ts)
+                                        .atZone(ZoneId.systemDefault())
+                                        .toLocalDate()
+                                        .format(DateTimeFormatter.ofPattern("MM/yyyy"))
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .padding(end = 4.dp, bottom = 64.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (isScrubbing) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = DaySpaceTheme.colors.textPrimary,
+                                            shadowElevation = 4.dp,
+                                            modifier = Modifier.padding(end = 6.dp)
+                                        ) {
+                                            Text(
+                                                text = previewDateText,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.background,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            )
                                         }
-                                    },
-                                    onLongClick = { selectedIds = selectedIds + image.id },
-                                    onSaveToBoard = { saveToBoardTargets = listOf(image) },
-                                    onToggleFavorite = { onUpdateImage(image.copy(isFavorite = !image.isFavorite)) },
-                                    onShare = { shareImageFile(context, image.localFilePath, image.title) },
-                                    onEdit = { activePinId = image.id },
-                                    onDelete = { deleteConfirmImages = listOf(image) }
-                                )
+                                    }
+
+                                    Surface(
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                                        shadowElevation = 3.dp,
+                                        tonalElevation = 2.dp
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            IconButton(
+                                                onClick = {
+                                                    scope.launch { staggeredGridState.animateScrollToItem(0) }
+                                                },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.KeyboardArrowUp,
+                                                    contentDescription = "Top",
+                                                    tint = DaySpaceTheme.colors.textPrimary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+
+                                            var trackHeightPx by remember { mutableIntStateOf(1) }
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(24.dp)
+                                                    .height(110.dp)
+                                                    .onSizeChanged { trackHeightPx = it.height.coerceAtLeast(1) }
+                                                    .pointerInput(filteredImages.size) {
+                                                        detectVerticalDragGestures(
+                                                            onDragStart = { offset ->
+                                                                isScrubbing = true
+                                                                scrubFraction = (offset.y / trackHeightPx).coerceIn(0f, 1f)
+                                                            },
+                                                            onDragEnd = { isScrubbing = false },
+                                                            onDragCancel = { isScrubbing = false },
+                                                            onVerticalDrag = { change, _ ->
+                                                                change.consume()
+                                                                val f = (change.position.y / trackHeightPx).coerceIn(0f, 1f)
+                                                                scrubFraction = f
+                                                                val targetIdx = (f * (filteredImages.size - 1)).roundToInt()
+                                                                    .coerceIn(0, filteredImages.lastIndex)
+                                                                scope.launch { staggeredGridState.scrollToItem(targetIdx) }
+                                                            }
+                                                        )
+                                                    },
+                                                contentAlignment = Alignment.TopCenter
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(3.dp)
+                                                        .fillMaxHeight()
+                                                        .clip(RoundedCornerShape(2.dp))
+                                                        .background(DaySpaceTheme.colors.divider)
+                                                )
+                                                val thumbTravelPx = (trackHeightPx - 48).coerceAtLeast(1)
+                                                Box(
+                                                    modifier = Modifier
+                                                        .offset { IntOffset(0, (currentFraction * thumbTravelPx).roundToInt()) }
+                                                        .size(width = 12.dp, height = 22.dp)
+                                                        .clip(CircleShape)
+                                                        .background(MaterialTheme.colorScheme.primary)
+                                                )
+                                            }
+
+                                            IconButton(
+                                                onClick = {
+                                                    scope.launch {
+                                                        staggeredGridState.animateScrollToItem(filteredImages.lastIndex)
+                                                    }
+                                                },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.KeyboardArrowDown,
+                                                    contentDescription = "Bottom",
+                                                    tint = DaySpaceTheme.colors.textPrimary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

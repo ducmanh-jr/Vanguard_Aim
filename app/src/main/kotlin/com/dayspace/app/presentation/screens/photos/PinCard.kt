@@ -55,6 +55,8 @@ fun PinterestPinCard(
     isSelectionMode: Boolean,
     isSelected: Boolean,
     isEnglish: Boolean,
+    compactMode: Boolean = false,
+    cornerRadiusDp: Int = 12,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onSaveToBoard: () -> Unit,
@@ -66,6 +68,7 @@ fun PinterestPinCard(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val displayRatio = image.masonryDisplayRatio()
+    val shape = RoundedCornerShape(cornerRadiusDp.dp)
 
     Column(
         modifier = modifier
@@ -78,7 +81,7 @@ fun PinterestPinCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(shape)
                 .border(
                     width = if (isSelected) 2.dp else 0.5.dp,
                     color = if (isSelected) {
@@ -86,7 +89,7 @@ fun PinterestPinCard(
                     } else {
                         DaySpaceTheme.colors.divider.copy(alpha = 0.25f)
                     },
-                    shape = RoundedCornerShape(12.dp)
+                    shape = shape
                 )
         ) {
             DaySpaceSafeImage(
@@ -96,7 +99,7 @@ fun PinterestPinCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(displayRatio)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(shape)
             )
 
             if (isSelectionMode) {
@@ -138,7 +141,7 @@ fun PinterestPinCard(
                 }
             }
 
-            if (!isSelectionMode && image.title.isBlank()) {
+            if (!compactMode && !isSelectionMode && image.title.isBlank()) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -173,7 +176,7 @@ fun PinterestPinCard(
             }
         }
 
-        if (image.title.isNotBlank()) {
+        if (!compactMode && image.title.isNotBlank()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
