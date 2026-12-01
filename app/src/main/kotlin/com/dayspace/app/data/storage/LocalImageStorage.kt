@@ -24,13 +24,56 @@ data class SavedImageResult(
     val capturedAtMillis: Long = System.currentTimeMillis()
 )
 
+data class ImageCropSpec(
+    val aspectRatio: Float? = null, // null = keep original ratio; otherwise width/height (1f, 0.8f, 16f/9f)
+    val panXFraction: Float = 0f,   // -1f..1f
+    val panYFraction: Float = 0f,   // -1f..1f
+    val zoom: Float = 1f            // 1f..4f
+) {
+    val isIdentity: Boolean
+        get() = aspectRatio == null && zoom <= 1.001f &&
+            kotlin.math.abs(panXFraction) < 0.001f && kotlin.math.abs(panYFraction) < 0.001f
+}
+
+data class CropPixelRect(
+    val left: Int,
+    val top: Int,
+    val width: Int,
+    val height: Int
+)
+
+fun computeCropPixelRect(
+    srcWidth: Int,
+    srcHeight: Int,
+    spec: ImageCropSpec
+): CropPixelRect {
+    if (srcWidth <= 0 || srcHeight <= 0) return CropPixelRect(0, 0, srcWidth.coerceAtLeast(1), srcHeight.coerceAtLeast(1))
+    val srcRatio = srcWidth.toFloat() / srcHeight.toFloat()
+    val targetRatio = (spec.aspectRatio ?: srcRatio).coerceIn(0.25f, 4f)
+    val (fitW, fitH) = if (srcRatio > targetRatio) {
+        (srcHeight * targetRatio) to srcHeight.toFloat()
+    } else {
+        srcWidth.toFloat() to (srcWidth / targetRatio)
+    }
+    val zoom = spec.zoom.coerceIn(1f, 4f)
+    val cropW = (fitW / zoom).roundToInt().coerceIn(1, srcWidth)
+    val cropH = (fitH / zoom).roundToInt().coerceIn(1, srcHeight)
+    val slackX = (srcWidth - cropW) / 2f
+    val slackY = (srcHeight - cropH) / 2f
+    val centerX = srcWidth / 2f - spec.panXFraction.coerceIn(-1f, 1f) * slackX
+    val centerY = srcHeight / 2f - spec.panYFraction.coerceIn(-1f, 1f) * slackY
+    val left = (centerX - cropW / 2f).roundToInt().coerceIn(0, (srcWidth - cropW).coerceAtLeast(0))
+    val top = (centerY - cropH / 2f).roundToInt().coerceIn(0, (srcHeight - cropH).coerceAtLeast(0))
+    return CropPixelRect(left = left, top = top, width = cropW, height = cropH)
+}
+
 class LocalImageStorage(private val context: Context) {
     val imagesDir: File
         get() = File(context.filesDir, "dayspace_images").apply {
             if (!exists()) mkdirs()
         }
 
-    suspend fun importFromUri(uri: Uri): SavedImageResult? = withContext(Dispatchers.IO) {
+    suspend fun importFromUri(uri: Uri, cropSpec: ImageCropSpec? = null): SavedImageResult? = withContext(Dispatchers.IO) {
         runCatching {
             val fileName = "img_${UUID.randomUUID()}.jpg"
             val destFile = File(imagesDir, fileName)
@@ -58,17 +101,25 @@ class LocalImageStorage(private val context: Context) {
             } ?: return@withContext null
 
             val uprightBitmap = rotateBitmapIfNeeded(decoded, exifRotation)
-
-            val maxSide = max(uprightBitmap.width, uprightBitmap.height)
-            val finalBitmap = if (maxSide > MAX_DIMENSION) {
-                val scale = MAX_DIMENSION.toFloat() / maxSide.toFloat()
-                val targetW = (uprightBitmap.width * scale).roundToInt().coerceAtLeast(1)
-                val targetH = (uprightBitmap.height * scale).roundToInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(uprightBitmap, targetW, targetH, true).also {
+            val croppedBitmap = if (cropSpec != null && !cropSpec.isIdentity) {
+                val rect = computeCropPixelRect(uprightBitmap.width, uprightBitmap.height, cropSpec)
+                Bitmap.createBitmap(uprightBitmap, rect.left, rect.top, rect.width, rect.height).also {
                     if (it !== uprightBitmap) uprightBitmap.recycle()
                 }
             } else {
                 uprightBitmap
+            }
+
+            val maxSide = max(croppedBitmap.width, croppedBitmap.height)
+            val finalBitmap = if (maxSide > MAX_DIMENSION) {
+                val scale = MAX_DIMENSION.toFloat() / maxSide.toFloat()
+                val targetW = (croppedBitmap.width * scale).roundToInt().coerceAtLeast(1)
+                val targetH = (croppedBitmap.height * scale).roundToInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(croppedBitmap, targetW, targetH, true).also {
+                    if (it !== croppedBitmap) croppedBitmap.recycle()
+                }
+            } else {
+                croppedBitmap
             }
 
             // Store true un-clamped aspect ratio (width / height) for accurate Pin Detail & Masonry clamping
@@ -81,6 +132,28 @@ class LocalImageStorage(private val context: Context) {
             SavedImageResult(destFile.absolutePath, rawRatio, capturedAtMillis)
         }.onFailure {
             android.util.Log.e("LocalImageStorage", "importFromUri failed for $uri", it)
+        }.getOrNull()
+    }
+
+    suspend fun cropSavedFile(sourcePath: String, cropSpec: ImageCropSpec): SavedImageResult? = withContext(Dispatchers.IO) {
+        if (cropSpec.isIdentity) return@withContext null
+        runCatching {
+            val srcFile = File(sourcePath)
+            if (!srcFile.exists()) return@withContext null
+            val decoded = BitmapFactory.decodeFile(srcFile.absolutePath) ?: return@withContext null
+            val rect = computeCropPixelRect(decoded.width, decoded.height, cropSpec)
+            val cropped = Bitmap.createBitmap(decoded, rect.left, rect.top, rect.width, rect.height).also {
+                if (it !== decoded) decoded.recycle()
+            }
+            val destFile = File(imagesDir, "img_${UUID.randomUUID()}.jpg")
+            val rawRatio = (cropped.width.toFloat() / cropped.height.toFloat()).coerceAtLeast(0.1f)
+            destFile.outputStream().use { out ->
+                cropped.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+            }
+            cropped.recycle()
+            SavedImageResult(destFile.absolutePath, rawRatio)
+        }.onFailure {
+            android.util.Log.e("LocalImageStorage", "cropSavedFile failed for $sourcePath", it)
         }.getOrNull()
     }
 

@@ -64,22 +64,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.dayspace.app.data.database.CalendarEventEntity
 import com.dayspace.app.data.database.GoalEntity
@@ -102,7 +96,6 @@ import com.dayspace.app.ui.components.OneDrivePillStrip
 import com.dayspace.app.ui.components.OneDriveProgressBar
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -307,52 +300,12 @@ fun PlansScreen(
         )
         HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider.copy(alpha = 0.65f))
 
-        val density = LocalDensity.current
-        val edgeThresholdPx = with(density) { 48.dp.toPx() }
-        val edgeSwipeConnection = remember(pagerState, onSwitchAdjacentTab, edgeThresholdPx) {
-            object : NestedScrollConnection {
-                var accumX = 0f
-                var triggered = false
-
-                override fun onPostScroll(
-                    consumed: Offset,
-                    available: Offset,
-                    source: NestedScrollSource
-                ): Offset {
-                    if (source != NestedScrollSource.UserInput || triggered) return Offset.Zero
-                    if (abs(available.x) > 0.5f) {
-                        val atLeftEdgeRightSwipe = pagerState.currentPage == 0 && available.x > 0f
-                        val atRightEdgeLeftSwipe = pagerState.currentPage == 3 && available.x < 0f
-                        if (atLeftEdgeRightSwipe || atRightEdgeLeftSwipe) {
-                            accumX += available.x
-                            if (accumX >= edgeThresholdPx) {
-                                triggered = true
-                                onSwitchAdjacentTab(-1)
-                            } else if (accumX <= -edgeThresholdPx) {
-                                triggered = true
-                                onSwitchAdjacentTab(+1)
-                            }
-                        } else {
-                            accumX = 0f
-                        }
-                    }
-                    return Offset.Zero
-                }
-
-                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                    accumX = 0f
-                    triggered = false
-                    return Velocity.Zero
-                }
-            }
-        }
-
         HorizontalPager(
             state = pagerState,
+            overscrollEffect = null,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .nestedScroll(edgeSwipeConnection)
         ) { section ->
             when (section) {
                 0 -> {

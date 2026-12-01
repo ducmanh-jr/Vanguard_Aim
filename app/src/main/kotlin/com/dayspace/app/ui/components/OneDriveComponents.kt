@@ -151,38 +151,43 @@ fun OneDriveTopBar(
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        // Segmented Pill Switcher matching Screenshot 2 ("Ảnh | Tệp")
-        if (selectedTab == MainTab.PHOTOS || selectedTab == MainTab.FILES) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.height(36.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(3.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        // Fixed-height slot prevents Scaffold topBar height jumps while swiping across tabs
+        Box(
+            modifier = Modifier.height(36.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (selectedTab == MainTab.PHOTOS || selectedTab == MainTab.FILES) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.height(36.dp)
                 ) {
-                    val photosActive = selectedTab == MainTab.PHOTOS
-                    SegmentedPillItem(
-                        label = if (isEnglish) "Photos" else "Ảnh",
-                        selected = photosActive,
-                        onClick = { onQuickSwitchTab(MainTab.PHOTOS) }
-                    )
-                    SegmentedPillItem(
-                        label = if (isEnglish) "Files" else "Tệp",
-                        selected = !photosActive,
-                        onClick = { onQuickSwitchTab(MainTab.FILES) }
-                    )
+                    Row(
+                        modifier = Modifier.padding(3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val photosActive = selectedTab == MainTab.PHOTOS
+                        SegmentedPillItem(
+                            label = if (isEnglish) "Photos" else "Ảnh",
+                            selected = photosActive,
+                            onClick = { onQuickSwitchTab(MainTab.PHOTOS) }
+                        )
+                        SegmentedPillItem(
+                            label = if (isEnglish) "Files" else "Tệp",
+                            selected = !photosActive,
+                            onClick = { onQuickSwitchTab(MainTab.FILES) }
+                        )
+                    }
                 }
+            } else {
+                Text(
+                    text = if (isEnglish) selectedTab.labelEn else selectedTab.labelVi,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = DaySpaceTheme.colors.textPrimary
+                )
             }
-        } else {
-            Text(
-                text = if (isEnglish) selectedTab.labelEn else selectedTab.labelVi,
-                style = MaterialTheme.typography.titleLarge,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = DaySpaceTheme.colors.textPrimary
-            )
         }
 
         Spacer(modifier = Modifier.weight(1f))

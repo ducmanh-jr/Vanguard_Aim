@@ -92,6 +92,7 @@ import com.dayspace.app.data.database.FeedPostEntity
 import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
+import com.dayspace.app.data.storage.ImageCropSpec
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.domain.model.TaskPriority
@@ -110,7 +111,9 @@ import com.dayspace.app.presentation.components.SpatialPortalPayload
 import com.dayspace.app.presentation.components.longPressSheetGesture
 import com.dayspace.app.presentation.components.portalHoldGesture
 import com.dayspace.app.ui.components.DaySpaceSafeImage
+import com.dayspace.app.ui.components.FeedMediaRenderer
 import com.dayspace.app.ui.components.OneDriveProgressBar
+import com.dayspace.app.ui.components.decodeFeedMediaPaths
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import java.io.File
 import java.text.NumberFormat
@@ -148,6 +151,8 @@ fun HomeScreen(
     onSaveFeedPost: (FeedPostEntity) -> Unit = {},
     onDeleteFeedPost: (FeedPostEntity) -> Unit = {},
     onImportRawImage: suspend (Uri) -> String? = { null },
+    onImportCroppedRawImage: suspend (Uri, ImageCropSpec?) -> String? = { uri, _ -> onImportRawImage(uri) },
+    onCropSavedRawImage: suspend (String, ImageCropSpec) -> String? = { _, _ -> null },
     onToggleTaskDone: (TaskEntity) -> Unit,
     onSaveTask: (TaskEntity) -> Unit = {},
     onDeleteTask: (TaskEntity) -> Unit = {},
@@ -815,7 +820,11 @@ fun HomeScreen(
         FeedPostComposerDialog(
             initialPost = post,
             isEnglish = isEn,
+            displayName = displayName,
+            avatarPath = avatarPath,
             onImportImage = onImportRawImage,
+            onImportCroppedImage = onImportCroppedRawImage,
+            onCropSavedFile = onCropSavedRawImage,
             onDismiss = { editingPost = null },
             onSave = { updated ->
                 onSaveFeedPost(updated)
@@ -1124,11 +1133,11 @@ private fun UserFeedPostCard(
     onLongClick: () -> Unit = {},
     onPhotoClick: (List<String>) -> Unit
 ) {
-    val images = remember(post.imagePaths) {
-        post.imagePaths
-            .split("|")
-            .map { it.trim() }
-            .filter { it.isNotBlank() && File(it).exists() }
+    val decodedMedia = remember(post.imagePaths) {
+        decodeFeedMediaPaths(post.imagePaths)
+    }
+    val images = remember(decodedMedia) {
+        decodedMedia.paths.filter { File(it).exists() }
     }
     FeedPostContainer(
         displayName = displayName,
@@ -1168,8 +1177,9 @@ private fun UserFeedPostCard(
             if (post.content.isNotBlank()) {
                 Spacer(modifier = Modifier.height(10.dp))
             }
-            AdaptiveMediaGallery(
+            FeedMediaRenderer(
                 paths = images,
+                layout = decodedMedia.layout,
                 onImageClick = { onPhotoClick(images) }
             )
         }

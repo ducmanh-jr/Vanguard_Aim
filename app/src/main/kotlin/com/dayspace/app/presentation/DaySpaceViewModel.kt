@@ -20,6 +20,7 @@ import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.notification.DailyNotificationManager
 import com.dayspace.app.data.repository.DaySpaceRepository
+import com.dayspace.app.data.storage.ImageCropSpec
 import com.dayspace.app.data.update.AppUpdateInfo
 import com.dayspace.app.data.update.AppUpdateManager
 import com.dayspace.app.data.update.UpdateCheckResult
@@ -488,9 +489,16 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun importImage(uri: Uri, title: String, description: String, tags: String, collectionId: Long?) {
+    fun importImage(
+        uri: Uri,
+        title: String,
+        description: String,
+        tags: String,
+        collectionId: Long?,
+        cropSpec: ImageCropSpec? = null
+    ) {
         viewModelScope.launch {
-            val id = repo.importCollectionImage(uri, title, description, tags, collectionId)
+            val id = repo.importCollectionImage(uri, title, description, tags, collectionId, cropSpec = cropSpec)
             _storageBytes.value = repo.getImageStorageBytes()
             if (id != null) {
                 postFeedback("Đã thêm ảnh vào Bộ sưu tập")
@@ -587,10 +595,16 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    suspend fun importRawImagePath(uri: Uri): String? {
-        val path = repo.importRawImagePath(uri)
+    suspend fun importRawImagePath(uri: Uri, cropSpec: ImageCropSpec? = null): String? {
+        val path = repo.importRawImagePath(uri, cropSpec)
         _storageBytes.value = repo.getImageStorageBytes()
         return path
+    }
+
+    suspend fun cropExistingRawImage(path: String, cropSpec: ImageCropSpec): String? {
+        val cropped = repo.cropExistingRawImage(path, cropSpec)
+        _storageBytes.value = repo.getImageStorageBytes()
+        return cropped
     }
 
     fun updateAvatarFromUri(uri: Uri) {

@@ -10,6 +10,8 @@ import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.HabitRecordEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.notification.DailyNotificationManager
+import com.dayspace.app.data.storage.ImageCropSpec
+import com.dayspace.app.data.storage.computeCropPixelRect
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.GoalStepItem
 import com.dayspace.app.domain.model.MainTab
@@ -30,7 +32,10 @@ import com.dayspace.app.presentation.components.SpatialPortalPhase
 import com.dayspace.app.presentation.screens.buildCalendarDaySummaries
 import com.dayspace.app.presentation.screens.buildMonthCalendarCells
 import com.dayspace.app.ui.components.DailyMissionType
+import com.dayspace.app.ui.components.FeedMediaLayoutStyle
 import com.dayspace.app.ui.components.buildDailyNotificationMissions
+import com.dayspace.app.ui.components.decodeFeedMediaPaths
+import com.dayspace.app.ui.components.encodeFeedMediaPaths
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -337,5 +342,47 @@ class DaySpaceUnitTest {
         )
         assertEquals(0, step3.count { !it.isCompleted })
         assertTrue(step3.all { it.isCompleted })
+    }
+
+    @Test
+    fun cropPixelRect_computesCenteredAndPannedRegionsAccurately() {
+        // Landscape 1600x1200 -> 1:1 center crop should yield 1200x1200 starting at x=200, y=0
+        val squareCenter = computeCropPixelRect(1600, 1200, ImageCropSpec(aspectRatio = 1f))
+        assertEquals(1200, squareCenter.width)
+        assertEquals(1200, squareCenter.height)
+        assertEquals(200, squareCenter.left)
+        assertEquals(0, squareCenter.top)
+
+        // Panning image right (+1f) shifts crop window to left edge (x=0)
+        val pannedRight = computeCropPixelRect(1600, 1200, ImageCropSpec(aspectRatio = 1f, panXFraction = 1f))
+        assertEquals(0, pannedRight.left)
+        assertEquals(1200, pannedRight.width)
+
+        // Zoomed 2x portrait 4:5 (0.8f) stays inside bounds
+        val zoomed = computeCropPixelRect(1000, 1000, ImageCropSpec(aspectRatio = 0.8f, panXFraction = -1f, panYFraction = -1f, zoom = 2f))
+        assertEquals(400, zoomed.width)
+        assertEquals(500, zoomed.height)
+        assertEquals(600, zoomed.left)
+        assertEquals(500, zoomed.top)
+    }
+
+    @Test
+    fun feedMediaEncoding_preservesStaggeredStackCarouselAndGridLayouts() {
+        val rawTwo = encodeFeedMediaPaths(listOf("/a.jpg", "/b.jpg"), FeedMediaLayoutStyle.STAGGERED)
+        val decodedTwo = decodeFeedMediaPaths(rawTwo)
+        assertEquals(FeedMediaLayoutStyle.STAGGERED, decodedTwo.layout)
+        assertEquals(listOf("/a.jpg", "/b.jpg"), decodedTwo.paths)
+
+        val rawStack = encodeFeedMediaPaths(listOf("/1.jpg", "/2.jpg", "/3.jpg"), FeedMediaLayoutStyle.STACK)
+        val decodedStack = decodeFeedMediaPaths(rawStack)
+        assertEquals(FeedMediaLayoutStyle.STACK, decodedStack.layout)
+        assertEquals(listOf("/1.jpg", "/2.jpg", "/3.jpg"), decodedStack.paths)
+
+        val single = encodeFeedMediaPaths(listOf("/solo.jpg"), FeedMediaLayoutStyle.GRID)
+        assertEquals("/solo.jpg", single)
+
+        val legacy = decodeFeedMediaPaths("/x.jpg|/y.jpg")
+        assertEquals(FeedMediaLayoutStyle.GRID, legacy.layout)
+        assertEquals(listOf("/x.jpg", "/y.jpg"), legacy.paths)
     }
 }

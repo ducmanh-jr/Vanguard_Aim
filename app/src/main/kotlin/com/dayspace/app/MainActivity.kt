@@ -15,9 +15,7 @@ import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -57,7 +55,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -303,29 +304,52 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
         initialPage = state.selectedTab.ordinal,
         pageCount = { mainTabs.size }
     )
-    var warmAllPages by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(260L)
-        warmAllPages = true
+    val coroutineScope = rememberCoroutineScope()
+
+    fun navigateToTab(tab: MainTab) {
+        if (portalController.isWorldGliding) return
+        val targetPage = tab.ordinal
+        if (mainPagerState.currentPage != targetPage || abs(mainPagerState.currentPageOffsetFraction) > 0.01f) {
+            coroutineScope.launch {
+                mainPagerState.animateScrollToPage(
+                    page = targetPage,
+                    animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+                )
+            }
+        }
+        if (state.selectedTab != tab) {
+            viewModel.selectTab(tab)
+        }
     }
+
+    // Programmatic external tab switches (portal, search, folder open, Back button)
     LaunchedEffect(state.selectedTab) {
         val targetPage = state.selectedTab.ordinal
-        if (mainPagerState.currentPage != targetPage) {
+        if (!mainPagerState.isScrollInProgress &&
+            (mainPagerState.currentPage != targetPage || abs(mainPagerState.currentPageOffsetFraction) > 0.01f)
+        ) {
             val spec = if (portalController.isWorldGliding) {
-                tween<Float>(durationMillis = 460, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+                tween<Float>(durationMillis = 440, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
             } else {
-                spring<Float>(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
+                tween<Float>(durationMillis = 240, easing = FastOutSlowInEasing)
             }
             mainPagerState.animateScrollToPage(page = targetPage, animationSpec = spec)
         }
     }
-    LaunchedEffect(mainPagerState.settledPage) {
-        val settledTab = mainTabs[mainPagerState.settledPage]
-        if (settledTab != state.selectedTab) {
-            viewModel.selectTab(settledTab)
+
+    // Watchdog: when scroll finishes or is interrupted mid-page, always snap cleanly to integer page and sync VM
+    LaunchedEffect(mainPagerState.isScrollInProgress) {
+        if (!mainPagerState.isScrollInProgress) {
+            if (abs(mainPagerState.currentPageOffsetFraction) > 0.01f) {
+                mainPagerState.animateScrollToPage(
+                    page = mainPagerState.currentPage,
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                )
+            }
+            val settledTab = mainTabs[mainPagerState.currentPage]
+            if (settledTab != state.selectedTab) {
+                viewModel.selectTab(settledTab)
+            }
         }
     }
     val displayTab by remember {
@@ -351,12 +375,8 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         avatarPath = state.settings.avatarPath,
                         selectedTab = displayTab,
                         isEnglish = state.isEnglish,
-                        onAvatarClick = {
-                            if (!portalController.isWorldGliding) viewModel.selectTab(MainTab.ME)
-                        },
-                        onQuickSwitchTab = {
-                            if (!portalController.isWorldGliding) viewModel.selectTab(it)
-                        },
+                        onAvatarClick = { navigateToTab(MainTab.ME) },
+                        onQuickSwitchTab = { navigateToTab(it) },
                         onNotificationClick = { showNotificationSheet = true },
                         pendingNotificationCount = pendingNotificationCount,
                         allMissionsCompleted = allMissionsCompleted
@@ -367,9 +387,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         selectedTabFractionProvider = {
                             mainPagerState.currentPage + mainPagerState.currentPageOffsetFraction
                         },
-                        onSelectTab = {
-                            if (!portalController.isWorldGliding) viewModel.selectTab(it)
-                        }
+                        onSelectTab = { navigateToTab(it) }
                     )
                 }
             }
@@ -391,7 +409,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
             ) {
                 HorizontalPager(
                     state = mainPagerState,
-                    beyondViewportPageCount = if (warmAllPages) 4 else 1,
+                    beyondViewportPageCount = 4,
                     userScrollEnabled = !portalController.isLiftedOrFlying && !blockMainTabSwipe,
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
@@ -405,6 +423,8 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                             onSaveFeedPost = { viewModel.saveFeedPost(it) },
                             onDeleteFeedPost = { viewModel.deleteFeedPost(it) },
                             onImportRawImage = { uri -> viewModel.importRawImagePath(uri) },
+                            onImportCroppedRawImage = { uri, spec -> viewModel.importRawImagePath(uri, spec) },
+                            onCropSavedRawImage = { path, spec -> viewModel.cropExistingRawImage(path, spec) },
                             onToggleTaskDone = { viewModel.toggleTaskDone(it) },
                             onSaveTask = { viewModel.saveTask(it) },
                             onDeleteTask = { viewModel.deleteTask(it) },
@@ -539,15 +559,17 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
             onSaveEvent = { viewModel.saveEvent(it) },
             onSaveNote = { viewModel.saveNote(it) },
             onSaveExpense = { viewModel.saveExpense(it) },
-            onImportImage = { uri, title, desc, tags, colId ->
-                viewModel.importImage(uri, title, desc, tags, colId)
+            onImportImage = { uri, title, desc, tags, colId, cropSpec ->
+                viewModel.importImage(uri, title, desc, tags, colId, cropSpec)
             },
             onImportMultipleImages = { uris, colId ->
                 viewModel.importMultipleImages(uris, colId)
             },
             onImportFolderAsBoard = { treeUri ->
                 viewModel.importFolderAsBoard(treeUri)
-            }
+            },
+            onImportCroppedRawImage = { uri, cropSpec -> viewModel.importRawImagePath(uri, cropSpec) },
+            onCropSavedRawImage = { path, cropSpec -> viewModel.cropExistingRawImage(path, cropSpec) }
         )
     }
 

@@ -16,6 +16,7 @@ import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.HabitRecordEntity
 import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
+import com.dayspace.app.data.storage.ImageCropSpec
 import com.dayspace.app.data.storage.LocalImageStorage
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.TaskPriority
@@ -162,9 +163,10 @@ class DaySpaceRepository(private val context: Context) {
         description: String,
         tags: String,
         collectionId: Long?,
-        overrideCreatedAt: Long? = null
+        overrideCreatedAt: Long? = null,
+        cropSpec: ImageCropSpec? = null
     ): Long? {
-        val saved = imageStorage.importFromUri(uri) ?: return null
+        val saved = imageStorage.importFromUri(uri, cropSpec) ?: return null
         return db.collectionDao().upsertImage(
             CollectionImageEntity(
                 collectionId = collectionId,
@@ -178,7 +180,11 @@ class DaySpaceRepository(private val context: Context) {
         )
     }
 
-    suspend fun importRawImagePath(uri: Uri): String? = imageStorage.importFromUri(uri)?.absolutePath
+    suspend fun importRawImagePath(uri: Uri, cropSpec: ImageCropSpec? = null): String? =
+        imageStorage.importFromUri(uri, cropSpec)?.absolutePath
+
+    suspend fun cropExistingRawImage(path: String, cropSpec: ImageCropSpec): String? =
+        imageStorage.cropSavedFile(path, cropSpec)?.absolutePath
 
     data class SubfolderEntry(val docId: String, val name: String)
     data class FolderInspectionResult(
