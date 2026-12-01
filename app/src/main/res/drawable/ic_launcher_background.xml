@@ -13,15 +13,9 @@
                 android:endX="96"
                 android:endY="96"
                 android:type="linear">
-                <item android:offset="0" android:color="#FF0F6CBD" />
-                <item android:offset="1" android:color="#FF1E88E5" />
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="1" android:color="#FFF1F5FA" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Subtle geometric aim ring -->
-    <path
-        android:pathData="M54,20 A34,34 0 1,1 53.99,20 Z"
-        android:strokeWidth="1.5"
-        android:strokeColor="#28FFFFFF"
-        android:fillColor="#00000000" />
 </vector>

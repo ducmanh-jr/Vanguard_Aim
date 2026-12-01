@@ -1,11 +1,19 @@
 package com.dayspace.app.presentation.screens.photos
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -21,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,27 +55,40 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dayspace.app.data.database.CollectionEntity
 import com.dayspace.app.data.database.CollectionImageEntity
 import com.dayspace.app.ui.components.DaySpaceSafeImage
 import com.dayspace.app.ui.theme.DaySpaceTheme
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+private val SharedZoomEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -81,15 +103,69 @@ fun PinDetailOverlay(
     onOpenSaveToBoard: (CollectionImageEntity) -> Unit,
     onSelectRelatedPin: (CollectionImageEntity) -> Unit,
     onTagClick: (String) -> Unit,
+    sourceRectInContainer: Rect? = null,
+    onVisualPresenceChange: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
     var menuExpanded by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
+    var isDismissing by remember { mutableStateOf(false) }
 
     // Zoom state
     var scale by remember(pin.id) { mutableFloatStateOf(1f) }
     var offset by remember(pin.id) { mutableStateOf(Offset.Zero) }
+
+    // Shared-element open/close + swipe-down-to-return state
+    val openProgress = remember { Animatable(0f) }
+    var isDraggingDismiss by remember { mutableStateOf(false) }
+    var liveDragOffset by remember { mutableStateOf(Offset.Zero) }
+    val snapDragX = remember { Animatable(0f) }
+    val snapDragY = remember { Animatable(0f) }
+    val latestOnBack by rememberUpdatedState(onBack)
+    val latestSourceRect by rememberUpdatedState(sourceRectInContainer)
+    val latestOnVisualPresence by rememberUpdatedState(onVisualPresenceChange)
+
+    val triggerAnimatedClose: () -> Unit = {
+        if (!isDismissing) {
+            isDismissing = true
+            val startDrag = if (isDraggingDismiss) liveDragOffset else Offset(snapDragX.value, snapDragY.value)
+            scope.launch {
+                snapDragX.snapTo(startDrag.x)
+                snapDragY.snapTo(startDrag.y)
+                isDraggingDismiss = false
+                openProgress.animateTo(0f, tween(240, easing = FastOutSlowInEasing))
+                latestOnVisualPresence(0f)
+                latestOnBack()
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        openProgress.animateTo(1f, tween(300, easing = SharedZoomEasing))
+    }
+
+    LaunchedEffect(pin.id) {
+        isDraggingDismiss = false
+        liveDragOffset = Offset.Zero
+        snapDragX.snapTo(0f)
+        snapDragY.snapTo(0f)
+        listState.scrollToItem(0)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            latestOnVisualPresence(0f)
+        }
+    }
+
+    BackHandler(enabled = !isDismissing) {
+        triggerAnimatedClose()
+    }
 
     val pinBoards = remember(collections, pin.collectionId, pin.extraCollectionIds) {
         val ids = pin.allCollectionIds()
@@ -112,80 +188,214 @@ fun PinDetailOverlay(
 
     val detailRatio = pin.aspectRatio.coerceIn(0.40f, 2.50f)
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize()
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 96.dp)
-        ) {
-            // 1. Full-width Pin Image with Pinch-to-Zoom & Double-tap
-            item(key = "detail_image_${pin.id}") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clipToBounds()
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    DaySpaceSafeImage(
-                        path = pin.localFilePath,
-                        contentDescription = pin.title,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(detailRatio)
-                            .pointerInput(pin.id) {
-                                detectTapGestures(
-                                    onDoubleTap = {
-                                        if (scale > 1.05f) {
-                                            scale = 1f
-                                            offset = Offset.Zero
-                                        } else {
-                                            scale = 2.2f
-                                        }
-                                    }
-                                )
-                            }
-                            .pointerInput(pin.id) {
-                                detectTransformGestures { _, pan, zoom, _ ->
-                                    val nextScale = (scale * zoom).coerceIn(1f, 3.5f)
-                                    scale = nextScale
-                                    offset = if (nextScale > 1.01f) {
-                                        offset + pan
-                                    } else {
-                                        Offset.Zero
+        val containerWidth = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val swipeCommitPx = with(density) { 105.dp.toPx() }
+        val slopPx = with(density) { 8.dp.toPx() }
+
+        val p = openProgress.value
+        val dragX = if (isDraggingDismiss) liveDragOffset.x else snapDragX.value
+        val dragY = if (isDraggingDismiss) liveDragOffset.y else snapDragY.value
+        val swipeFrac = (dragY / with(density) { 340.dp.toPx() }).coerceIn(0f, 1f)
+        val presence = (p * (1f - swipeFrac * 0.75f)).coerceIn(0f, 1f)
+
+        SideEffect {
+            latestOnVisualPresence(presence)
+        }
+
+        // Scrim behind the zooming detail sheet
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.42f * presence))
+        )
+
+        val heroStillVisible = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 120
+        val validSrcRect = if (heroStillVisible) {
+            latestSourceRect?.takeIf { it.width > 10f && it.height > 10f }
+        } else null
+        val hasSourceRect = validSrcRect != null
+        val startScale = if (validSrcRect != null) (validSrcRect.width / containerWidth).coerceIn(0.16f, 1f) else 0.92f
+        val swipeScale = 1f - swipeFrac * 0.30f
+        val currentScale = startScale + (swipeScale - startScale) * p
+        val currentTx = if (validSrcRect != null) {
+            validSrcRect.left + (dragX - validSrcRect.left) * p
+        } else {
+            dragX * p
+        }
+        val currentTy = if (validSrcRect != null) {
+            validSrcRect.top + (dragY - validSrcRect.top) * p
+        } else {
+            with(density) { 40.dp.toPx() } * (1f - p) + dragY * p
+        }
+        val currentCornerDp = (12f * (1f - p) + 18f * swipeFrac * p).dp
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    transformOrigin = if (hasSourceRect) TransformOrigin(0f, 0f) else TransformOrigin(0.5f, 0.5f)
+                    scaleX = currentScale
+                    scaleY = currentScale
+                    translationX = currentTx
+                    translationY = currentTy
+                    alpha = (p / 0.25f).coerceIn(0f, 1f)
+                }
+                .clip(RoundedCornerShape(currentCornerDp))
+                .background(MaterialTheme.colorScheme.background)
+                .pointerInput(pin.id, isDismissing) {
+                    if (isDismissing) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (scale > 1.02f ||
+                            listState.firstVisibleItemIndex > 0 ||
+                            listState.firstVisibleItemScrollOffset > 0
+                        ) {
+                            return@awaitEachGesture
+                        }
+
+                        var lockedDismiss = false
+                        var totalX = 0f
+                        var totalY = 0f
+                        var prevPos = down.position
+
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.changes.count { it.pressed } > 1) {
+                                // Yield immediately to pinch-to-zoom
+                                if (lockedDismiss) {
+                                    val fromOffset = liveDragOffset
+                                    isDraggingDismiss = false
+                                    liveDragOffset = Offset.Zero
+                                    scope.launch {
+                                        snapDragX.snapTo(fromOffset.x)
+                                        snapDragY.snapTo(fromOffset.y)
+                                        launch { snapDragX.animateTo(0f, tween(180)) }
+                                        launch { snapDragY.animateTo(0f, tween(180)) }
                                     }
                                 }
+                                return@awaitEachGesture
                             }
-                            .graphicsLayer(
-                                scaleX = scale,
-                                scaleY = scale,
-                                translationX = offset.x,
-                                translationY = offset.y
-                            )
-                    )
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
 
-                    // Floating Back & More buttons
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(10.dp)
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.50f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color.White
-                        )
+                            val stepDelta = change.position - prevPos
+                            prevPos = change.position
+
+                            if (!lockedDismiss) {
+                                totalX += stepDelta.x
+                                totalY += stepDelta.y
+                                val dist = abs(totalX) + abs(totalY)
+                                if (dist > slopPx) {
+                                    if (totalY > slopPx && totalY > abs(totalX) * 1.15f) {
+                                        lockedDismiss = true
+                                        change.consume()
+                                        isDraggingDismiss = true
+                                        liveDragOffset = Offset(totalX * 0.55f, totalY.coerceAtLeast(0f))
+                                    } else {
+                                        // Upward scroll or horizontal gesture -> yield completely to LazyColumn
+                                        return@awaitEachGesture
+                                    }
+                                }
+                            } else {
+                                change.consume()
+                                liveDragOffset = Offset(
+                                    x = liveDragOffset.x + stepDelta.x * 0.65f,
+                                    y = (liveDragOffset.y + stepDelta.y).coerceAtLeast(0f)
+                                )
+                            }
+                        }
+
+                        if (lockedDismiss) {
+                            if (liveDragOffset.y >= swipeCommitPx) {
+                                triggerAnimatedClose()
+                            } else {
+                                val fromOffset = liveDragOffset
+                                isDraggingDismiss = false
+                                liveDragOffset = Offset.Zero
+                                scope.launch {
+                                    snapDragX.snapTo(fromOffset.x)
+                                    snapDragY.snapTo(fromOffset.y)
+                                    launch { snapDragX.animateTo(0f, tween(200, easing = FastOutSlowInEasing)) }
+                                    launch { snapDragY.animateTo(0f, tween(200, easing = FastOutSlowInEasing)) }
+                                }
+                            }
+                        }
                     }
+                }
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 96.dp)
+            ) {
+                // 1. Full-width Pin Image with Pinch-to-Zoom & Double-tap
+                item(key = "detail_image_${pin.id}") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clipToBounds()
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        DaySpaceSafeImage(
+                            path = pin.localFilePath,
+                            contentDescription = pin.title,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(detailRatio)
+                                .pointerInput(pin.id) {
+                                    detectTapGestures(
+                                        onDoubleTap = {
+                                            if (scale > 1.05f) {
+                                                scale = 1f
+                                                offset = Offset.Zero
+                                            } else {
+                                                scale = 2.2f
+                                            }
+                                        }
+                                    )
+                                }
+                                .pointerInput(pin.id) {
+                                    detectTransformGestures { _, pan, zoom, _ ->
+                                        val nextScale = (scale * zoom).coerceIn(1f, 3.5f)
+                                        scale = nextScale
+                                        offset = if (nextScale > 1.01f) {
+                                            offset + pan
+                                        } else {
+                                            Offset.Zero
+                                        }
+                                    }
+                                }
+                                .graphicsLayer(
+                                    scaleX = scale,
+                                    scaleY = scale,
+                                    translationX = offset.x,
+                                    translationY = offset.y
+                                )
+                        )
+
+                        // Floating Back & More buttons
+                        IconButton(
+                            onClick = triggerAnimatedClose,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(10.dp)
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.50f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                tint = Color.White
+                            )
+                        }
 
                     Box(
                         modifier = Modifier
@@ -422,6 +632,7 @@ fun PinDetailOverlay(
                     }
                 }
             }
+        }
         }
     }
 

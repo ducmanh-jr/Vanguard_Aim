@@ -1,5 +1,6 @@
 package com.dayspace.app.presentation.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -10,6 +11,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,7 +36,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -59,19 +69,23 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.domain.model.UtilityFolderType
+import com.dayspace.app.ui.components.DaySpaceSafeImage
 import com.dayspace.app.ui.components.OneDriveProgressBar
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -111,6 +125,11 @@ sealed interface PortalDestination {
     }
 }
 
+data class PortalPreviewItem(
+    val label: String,
+    val isDone: Boolean = false
+)
+
 data class SpatialPortalPayload(
     val cardKey: String,
     val title: String,
@@ -118,6 +137,8 @@ data class SpatialPortalPayload(
     val progressPercent: Int? = null,
     val sourceRectInRoot: Rect,
     val destination: PortalDestination,
+    val previewItems: List<PortalPreviewItem> = emptyList(),
+    val previewImagePaths: List<String> = emptyList(),
     val onShortHoldRelease: () -> Unit
 )
 
@@ -140,12 +161,27 @@ class SpatialPortalController {
         private set
     var highlightedDestination by mutableStateOf<PortalDestination?>(null)
         private set
+    var dragOffsetPx by mutableStateOf(Offset.Zero)
+        private set
+    var manualScrubProgress by mutableFloatStateOf(0f)
+        private set
+    var autoChargeProgress by mutableFloatStateOf(0f)
+        private set
+    var isCancelZone by mutableStateOf(false)
+        private set
 
     val isLiftedOrFlying: Boolean
         get() = phase != SpatialPortalPhase.IDLE
 
     val isWorldGliding: Boolean
         get() = phase == SpatialPortalPhase.GLIDING || phase == SpatialPortalPhase.LANDING
+
+    val effectiveScrubProgress: Float
+        get() = when (phase) {
+            SpatialPortalPhase.IDLE -> 0f
+            SpatialPortalPhase.LIFTED -> maxOf(manualScrubProgress, autoChargeProgress).coerceIn(0f, 1f)
+            SpatialPortalPhase.GLIDING, SpatialPortalPhase.LANDING -> 1f
+        }
 
     val liftedCardKey: String?
         get() = if (phase != SpatialPortalPhase.IDLE) payload?.cardKey else null
@@ -154,13 +190,33 @@ class SpatialPortalController {
         if (phase != SpatialPortalPhase.IDLE) return
         payload = newPayload
         destinationRectInRoot = null
+        dragOffsetPx = Offset.Zero
+        manualScrubProgress = 0f
+        autoChargeProgress = 0f
+        isCancelZone = false
         phase = SpatialPortalPhase.LIFTED
+    }
+
+    fun updateLiftGesture(dragOffset: Offset, manualScrub: Float, cancelZone: Boolean) {
+        if (phase != SpatialPortalPhase.LIFTED) return
+        dragOffsetPx = dragOffset
+        manualScrubProgress = if (cancelZone) 0f else manualScrub.coerceIn(0f, 1f)
+        isCancelZone = cancelZone
+    }
+
+    fun updateAutoCharge(progress: Float) {
+        if (phase == SpatialPortalPhase.LIFTED && !isCancelZone) {
+            autoChargeProgress = progress.coerceIn(0f, 1f)
+        }
     }
 
     fun releaseBeforeFlight() {
         val current = payload
+        val cancelled = isCancelZone
         reset()
-        current?.onShortHoldRelease?.invoke()
+        if (!cancelled) {
+            current?.onShortHoldRelease?.invoke()
+        }
     }
 
     fun cancelLift() {
@@ -172,12 +228,16 @@ class SpatialPortalController {
     fun startWorldGlide(onSwitchTab: (PortalDestination) -> Unit) {
         val current = payload ?: return
         activeFocusDestination = current.destination
+        dragOffsetPx = Offset.Zero
+        manualScrubProgress = 1f
+        autoChargeProgress = 1f
+        isCancelZone = false
         phase = SpatialPortalPhase.GLIDING
         onSwitchTab(current.destination)
     }
 
     fun reportDestinationRect(destination: PortalDestination, rect: Rect) {
-        if (phase == SpatialPortalPhase.GLIDING &&
+        if ((phase == SpatialPortalPhase.GLIDING || phase == SpatialPortalPhase.LANDING) &&
             activeFocusDestination == destination &&
             rect.width > 10f &&
             rect.height > 10f
@@ -197,6 +257,10 @@ class SpatialPortalController {
         phase = SpatialPortalPhase.IDLE
         payload = null
         destinationRectInRoot = null
+        dragOffsetPx = Offset.Zero
+        manualScrubProgress = 0f
+        autoChargeProgress = 0f
+        isCancelZone = false
         highlightedDestination = landedDest
     }
 
@@ -209,6 +273,10 @@ class SpatialPortalController {
         phase = SpatialPortalPhase.IDLE
         payload = null
         destinationRectInRoot = null
+        dragOffsetPx = Offset.Zero
+        manualScrubProgress = 0f
+        autoChargeProgress = 0f
+        isCancelZone = false
     }
 }
 
@@ -251,12 +319,14 @@ fun Modifier.longPressSheetGesture(
 }
 
 /**
- * 2-tier long-press gesture that preserves scrolling, taps, and child buttons:
- * - Before 320ms: reads in Main pass without consuming, so child IconButtons/scroll work normally.
- * - At 320ms: lifts card with sparkle effect and consumes in Initial pass (parent-to-child) so
- *   no child clickable/combinedClickable can fire a stray tap or competing long-press on release.
- * - Release between 320ms..900ms: opens quick-action sheet.
- * - Hold >= 900ms: triggers spatial world-glide to the destination tab while card floats in place.
+ * Spatial Hold & Finger-Scrub Portal Gesture:
+ * - Before 320ms: reads in Main pass without consuming so clicks/scrolls behave normally.
+ * - At 320ms: lifts card with live peek tray & sparkle shimmer; consumes in Initial pass.
+ * - While held:
+ *   - Drag horizontally > 16dp scrubs the world preview smoothly; >= 96dp launches immediately.
+ *   - Drag straight downward >= 88dp enters safe Cancel Zone ("Thả tay để hủy").
+ *   - Hold steady ~720ms (total ~1040ms) auto-completes glide unless in Cancel Zone.
+ * - Release early (outside Cancel Zone): opens contextual quick-action sheet.
  */
 fun Modifier.portalHoldGesture(
     enabled: Boolean = true,
@@ -269,6 +339,10 @@ fun Modifier.portalHoldGesture(
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val slop = viewConfiguration.touchSlop
+            val scrubStartPx = with(density) { 16.dp.toPx() }
+            val scrubFullPx = with(density) { 96.dp.toPx() }
+            val cancelDownPx = with(density) { 88.dp.toPx() }
+
             var lifted = false
             var flightStarted = false
             try {
@@ -295,21 +369,71 @@ fun Modifier.portalHoldGesture(
                 lifted = true
                 controller.startLift(built)
 
-                // Consume in Initial pass (Parent -> Child) so child clickable/longClick never fires
-                val releasedEarly = withTimeoutOrNull(580L) {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull true
-                        change.consume()
-                        if (!change.pressed) {
-                            return@withTimeoutOrNull true
+                var activeHoldMs = 0L
+                var lastEventTime = System.currentTimeMillis()
+                val autoGlideHoldMs = 720L
+                var releasedEarly = false
+
+                while (true) {
+                    val event = withTimeoutOrNull(32L) {
+                        awaitPointerEvent(PointerEventPass.Initial)
+                    }
+                    val now = System.currentTimeMillis()
+                    val dt = (now - lastEventTime).coerceIn(0L, 64L)
+                    lastEventTime = now
+
+                    if (event == null) {
+                        if (!controller.isCancelZone) {
+                            activeHoldMs += dt
+                            val autoFrac = (activeHoldMs.toFloat() / autoGlideHoldMs).coerceIn(0f, 1f)
+                            controller.updateAutoCharge(autoFrac)
+                            if (autoFrac >= 1f) {
+                                break
+                            }
+                        }
+                        continue
+                    }
+
+                    val change = event.changes.firstOrNull { it.id == down.id }
+                    if (change == null) {
+                        releasedEarly = true
+                        break
+                    }
+                    change.consume()
+                    if (!change.pressed) {
+                        releasedEarly = true
+                        break
+                    }
+
+                    val delta = change.position - down.position
+                    val absDx = abs(delta.x)
+                    val cancelZone = delta.y >= cancelDownPx && absDx < cancelDownPx * 0.72f
+                    val manualScrub = if (!cancelZone && absDx > scrubStartPx) {
+                        ((absDx - scrubStartPx) / scrubFullPx).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    controller.updateLiftGesture(
+                        dragOffset = delta,
+                        manualScrub = manualScrub,
+                        cancelZone = cancelZone
+                    )
+
+                    if (cancelZone) {
+                        // Gentle decay while inside cancel zone
+                        activeHoldMs = (activeHoldMs - dt).coerceAtLeast(0L)
+                        controller.updateAutoCharge(0f)
+                    } else {
+                        activeHoldMs += dt
+                        val autoFrac = (activeHoldMs.toFloat() / autoGlideHoldMs).coerceIn(0f, 1f)
+                        controller.updateAutoCharge(autoFrac)
+                        if (manualScrub >= 1f || autoFrac >= 1f) {
+                            break
                         }
                     }
-                    @Suppress("UNREACHABLE_CODE")
-                    true
                 }
 
-                if (releasedEarly == true) {
+                if (releasedEarly) {
                     controller.releaseBeforeFlight()
                     return@awaitEachGesture
                 }
@@ -348,7 +472,6 @@ fun SpatialPortalOverlay(
     val density = LocalDensity.current
     val latestController by rememberUpdatedState(controller)
 
-    val chargeProgress = remember(currentPayload.cardKey) { Animatable(0f) }
     val liftScale = remember(currentPayload.cardKey) { Animatable(1f) }
     val landAnim = remember(currentPayload.cardKey) { Animatable(0f) }
     val fadeOut = remember(currentPayload.cardKey) { Animatable(1f) }
@@ -357,17 +480,18 @@ fun SpatialPortalOverlay(
         when (phase) {
             SpatialPortalPhase.LIFTED -> {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                liftScale.animateTo(1.04f, tween(220, easing = FastOutSlowInEasing))
+                liftScale.animateTo(1.035f, tween(220, easing = FastOutSlowInEasing))
             }
             SpatialPortalPhase.GLIDING -> {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                // Wait for the 540ms horizontal world glide + 60ms layout settle so destinationRect is final
-                delay(600L)
+                // Wait for 520ms parallax world glide + layout settle so destinationRect is measured
+                delay(560L)
                 latestController.beginLanding()
             }
             SpatialPortalPhase.LANDING -> {
-                landAnim.animateTo(1f, tween(300, easing = PortalGlideEasing))
-                liftScale.animateTo(1f, tween(150, easing = FastOutSlowInEasing))
+                landAnim.animateTo(1f, tween(320, easing = PortalGlideEasing))
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                liftScale.animateTo(1f, tween(140, easing = FastOutSlowInEasing))
                 fadeOut.animateTo(0f, tween(140))
                 latestController.finishLanding()
             }
@@ -375,12 +499,9 @@ fun SpatialPortalOverlay(
         }
     }
 
-    LaunchedEffect(phase, currentPayload.cardKey) {
-        if (phase == SpatialPortalPhase.LIFTED) {
-            chargeProgress.snapTo(0f)
-            chargeProgress.animateTo(1f, tween(560, easing = LinearEasing))
-        } else if (phase == SpatialPortalPhase.GLIDING) {
-            chargeProgress.snapTo(1f)
+    LaunchedEffect(controller.isCancelZone, phase) {
+        if (phase == SpatialPortalPhase.LIFTED && controller.isCancelZone) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
     }
 
@@ -400,13 +521,14 @@ fun SpatialPortalOverlay(
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val amberColor = DaySpaceTheme.colors.folderAmber
+    val errorColor = MaterialTheme.colorScheme.error
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val screenWidthPx = with(density) { maxWidth.toPx() }
         val screenHeightPx = with(density) { maxHeight.toPx() }
         val sideInsetPx = with(density) { 14.dp.toPx() }
         val topSafePx = with(density) { 112.dp.toPx() }
-        val bottomSafePx = with(density) { 210.dp.toPx() }
+        val bottomSafePx = with(density) { 235.dp.toPx() }
 
         val rawSource = currentPayload.sourceRectInRoot
         val liftedLeft = sideInsetPx.coerceAtLeast(rawSource.left)
@@ -427,14 +549,48 @@ fun SpatialPortalOverlay(
         val curLeft = liftedLeft + (target.left - liftedLeft) * t
         val curTop = liftedTop + (target.top - liftedTop) * t
         val curWidth = liftedWidth + (target.width - liftedWidth) * t
-        val bobPx = if (phase == SpatialPortalPhase.LANDING) 0f else sin(bobPhase) * with(density) { 2.5.dp.toPx() }
+
+        // Finger-following spring offset when lifted (returns cleanly to 0 when gliding/landing)
+        val fingerFollowX by animateFloatAsState(
+            targetValue = if (phase == SpatialPortalPhase.LIFTED) {
+                (controller.dragOffsetPx.x * 0.22f).coerceIn(
+                    -with(density) { 36.dp.toPx() },
+                    with(density) { 36.dp.toPx() }
+                )
+            } else 0f,
+            animationSpec = tween(if (phase == SpatialPortalPhase.LIFTED) 60 else 240, easing = FastOutSlowInEasing),
+            label = "fingerFollowX"
+        )
+        val fingerFollowY by animateFloatAsState(
+            targetValue = if (phase == SpatialPortalPhase.LIFTED) {
+                (controller.dragOffsetPx.y * 0.16f).coerceIn(
+                    -with(density) { 24.dp.toPx() },
+                    with(density) { 48.dp.toPx() }
+                )
+            } else 0f,
+            animationSpec = tween(if (phase == SpatialPortalPhase.LIFTED) 60 else 240, easing = FastOutSlowInEasing),
+            label = "fingerFollowY"
+        )
+        val fingerTiltDeg by animateFloatAsState(
+            targetValue = if (phase == SpatialPortalPhase.LIFTED) {
+                (controller.dragOffsetPx.x / screenWidthPx * 6f).coerceIn(-2.5f, 2.5f)
+            } else 0f,
+            animationSpec = tween(120, easing = FastOutSlowInEasing),
+            label = "fingerTilt"
+        )
+
+        val bobPx = if (phase == SpatialPortalPhase.LANDING || controller.isCancelZone) {
+            0f
+        } else {
+            sin(bobPhase) * with(density) { 2.2.dp.toPx() }
+        }
 
         val backdropAlpha by animateFloatAsState(
-            targetValue = when (phase) {
-                SpatialPortalPhase.LIFTED -> 0.22f
-                SpatialPortalPhase.GLIDING -> 0.14f
-                SpatialPortalPhase.LANDING -> 0f
-                SpatialPortalPhase.IDLE -> 0f
+            targetValue = when {
+                phase == SpatialPortalPhase.LIFTED && controller.isCancelZone -> 0.14f
+                phase == SpatialPortalPhase.LIFTED -> 0.24f
+                phase == SpatialPortalPhase.GLIDING -> 0.14f
+                else -> 0f
             },
             animationSpec = tween(220),
             label = "backdropAlpha"
@@ -447,14 +603,25 @@ fun SpatialPortalOverlay(
         )
 
         val cardWidthDp = with(density) { curWidth.toDp() }.coerceAtLeast(180.dp)
+        // Morphing corner radius 16.dp -> 12.dp & border width 1.6.dp -> 1.dp upon landing
+        val morphCornerDp = (16f - 4f * t).dp
+        val morphBorderDp = (1.6f - 0.6f * t).dp
+        val isCancel = phase == SpatialPortalPhase.LIFTED && controller.isCancelZone
 
         Column(
             modifier = Modifier
-                .offset { IntOffset(curLeft.roundToInt(), (curTop + bobPx).roundToInt()) }
+                .offset {
+                    IntOffset(
+                        (curLeft + fingerFollowX).roundToInt(),
+                        (curTop + bobPx + fingerFollowY).roundToInt()
+                    )
+                }
                 .width(cardWidthDp)
                 .graphicsLayer {
-                    scaleX = liftScale.value
-                    scaleY = liftScale.value
+                    val activeScale = if (isCancel) 0.96f else liftScale.value
+                    scaleX = activeScale
+                    scaleY = activeScale
+                    rotationZ = fingerTiltDeg
                     alpha = fadeOut.value
                 },
             horizontalAlignment = Alignment.CenterHorizontally
@@ -464,25 +631,29 @@ fun SpatialPortalOverlay(
                     .fillMaxWidth()
                     .shadow(
                         elevation = (20f * (1f - t * 0.85f)).dp,
-                        shape = RoundedCornerShape(16.dp),
-                        ambientColor = primaryColor.copy(alpha = 0.48f),
-                        spotColor = primaryColor.copy(alpha = 0.58f)
+                        shape = RoundedCornerShape(morphCornerDp),
+                        ambientColor = if (isCancel) errorColor.copy(alpha = 0.30f) else primaryColor.copy(alpha = 0.48f),
+                        spotColor = if (isCancel) errorColor.copy(alpha = 0.35f) else primaryColor.copy(alpha = 0.58f)
                     )
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(morphCornerDp))
                     .background(MaterialTheme.colorScheme.surface)
                     .border(
-                        width = 1.6.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                primaryColor.copy(alpha = 0.85f),
-                                amberColor.copy(alpha = 0.95f),
-                                Color(0xFF4CC2FF).copy(alpha = 0.85f),
-                                primaryColor.copy(alpha = 0.85f)
-                            ),
-                            start = Offset(shimmerPhase * curWidth - 180f, 0f),
-                            end = Offset(shimmerPhase * curWidth + 240f, 180f)
-                        ),
-                        shape = RoundedCornerShape(16.dp)
+                        width = morphBorderDp,
+                        brush = if (isCancel) {
+                            Brush.linearGradient(listOf(errorColor.copy(alpha = 0.65f), errorColor.copy(alpha = 0.40f)))
+                        } else {
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    primaryColor.copy(alpha = 0.85f),
+                                    amberColor.copy(alpha = 0.95f),
+                                    Color(0xFF4CC2FF).copy(alpha = 0.85f),
+                                    primaryColor.copy(alpha = 0.85f)
+                                ),
+                                start = Offset(shimmerPhase * curWidth - 180f, 0f),
+                                end = Offset(shimmerPhase * curWidth + 240f, 180f)
+                            )
+                        },
+                        shape = RoundedCornerShape(morphCornerDp)
                     )
             ) {
                 Column(
@@ -492,9 +663,9 @@ fun SpatialPortalOverlay(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
+                            imageVector = if (isCancel) Icons.Filled.Close else Icons.Filled.AutoAwesome,
                             contentDescription = null,
-                            tint = amberColor,
+                            tint = if (isCancel) errorColor else amberColor,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -518,6 +689,7 @@ fun SpatialPortalOverlay(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+
                     currentPayload.progressPercent?.let { pct ->
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
@@ -539,42 +711,120 @@ fun SpatialPortalOverlay(
                         Spacer(modifier = Modifier.height(4.dp))
                         OneDriveProgressBar(progress = pct / 100f)
                     }
+
+                    // Peek-and-Act live preview items (steps, tasks, habits) while lifted/gliding
+                    AnimatedVisibility(
+                        visible = currentPayload.previewItems.isNotEmpty() && !isCancel && phase != SpatialPortalPhase.LANDING,
+                        enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                        exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+                    ) {
+                        Column(modifier = Modifier.padding(top = 8.dp)) {
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = DaySpaceTheme.colors.divider.copy(alpha = 0.6f)
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            currentPayload.previewItems.take(3).forEach { item ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (item.isDone) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                        contentDescription = null,
+                                        tint = if (item.isDone) DaySpaceTheme.colors.success else DaySpaceTheme.colors.textSecondary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = item.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (item.isDone) DaySpaceTheme.colors.textSecondary else DaySpaceTheme.colors.textPrimary,
+                                        textDecoration = if (item.isDone) TextDecoration.LineThrough else TextDecoration.None,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Cascade photo thumbnails for Gallery portal
+                    AnimatedVisibility(
+                        visible = currentPayload.previewImagePaths.isNotEmpty() && !isCancel && phase != SpatialPortalPhase.LANDING,
+                        enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                        exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            currentPayload.previewImagePaths.take(3).forEachIndexed { idx, path ->
+                                val fanDeg = when (idx) {
+                                    0 -> -3f
+                                    2 -> 3f
+                                    else -> 0f
+                                } * (1f - t)
+                                DaySpaceSafeImage(
+                                    path = path,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .graphicsLayer { rotationZ = fanDeg }
+                                        .clip(RoundedCornerShape(8.dp))
+                                )
+                            }
+                        }
+                    }
                 }
 
-                // Matches exact card height with no vertical stretching
-                Canvas(modifier = Modifier.matchParentSize()) {
-                    val sweepX = (size.width + 220f) * shimmerPhase - 110f
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.26f),
-                                Color.Transparent
+                // Shimmer & sparkle overlay (muted when in Cancel Zone or fading at Landing)
+                if (!isCancel) {
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val sparkleAlphaScale = (1f - t * 0.85f).coerceIn(0f, 1f)
+                        val sweepX = (size.width + 220f) * shimmerPhase - 110f
+                        drawRoundRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.26f * sparkleAlphaScale),
+                                    Color.Transparent
+                                ),
+                                start = Offset(sweepX - 95f, 0f),
+                                end = Offset(sweepX + 95f, size.height)
                             ),
-                            start = Offset(sweepX - 95f, 0f),
-                            end = Offset(sweepX + 95f, size.height)
-                        ),
-                        cornerRadius = CornerRadius(16.dp.toPx())
-                    )
+                            cornerRadius = CornerRadius(morphCornerDp.toPx())
+                        )
 
-                    val sparkleAnchors = listOf(
-                        Offset(size.width * 0.12f, size.height * 0.22f),
-                        Offset(size.width * 0.89f, size.height * 0.20f),
-                        Offset(size.width * 0.78f, size.height * 0.80f),
-                        Offset(size.width * 0.22f, size.height * 0.82f),
-                        Offset(size.width * 0.52f, size.height * 0.14f),
-                        Offset(size.width * 0.92f, size.height * 0.56f)
-                    )
-                    sparkleAnchors.forEachIndexed { idx, pt ->
-                        val angle = shimmerPhase * 2f * PI.toFloat() + idx * 1.05f
-                        val pulse = ((sin(angle) + 1f) * 0.5f).coerceIn(0.12f, 1f)
-                        val r = (3.5.dp.toPx() + (idx % 2) * 2.dp.toPx()) * pulse
-                        val starColor = when (idx % 3) {
-                            0 -> amberColor
-                            1 -> Color.White
-                            else -> Color(0xFF66D1FF)
+                        val sparkleAnchors = listOf(
+                            Offset(size.width * 0.12f, size.height * 0.22f),
+                            Offset(size.width * 0.89f, size.height * 0.20f),
+                            Offset(size.width * 0.78f, size.height * 0.80f),
+                            Offset(size.width * 0.22f, size.height * 0.82f),
+                            Offset(size.width * 0.52f, size.height * 0.14f),
+                            Offset(size.width * 0.92f, size.height * 0.56f)
+                        )
+                        sparkleAnchors.forEachIndexed { idx, pt ->
+                            val angle = shimmerPhase * 2f * PI.toFloat() + idx * 1.05f
+                            val pulse = ((sin(angle) + 1f) * 0.5f).coerceIn(0.12f, 1f)
+                            val r = (3.5.dp.toPx() + (idx % 2) * 2.dp.toPx()) * pulse
+                            val starColor = when (idx % 3) {
+                                0 -> amberColor
+                                1 -> Color.White
+                                else -> Color(0xFF66D1FF)
+                            }
+                            drawSparkleStar(
+                                center = pt,
+                                radius = r,
+                                color = starColor.copy(alpha = pulse * 0.90f * sparkleAlphaScale)
+                            )
                         }
-                        drawSparkleStar(center = pt, radius = r, color = starColor.copy(alpha = pulse * 0.90f))
                     }
                 }
             }
@@ -588,11 +838,11 @@ fun SpatialPortalOverlay(
                 }
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
                     shadowElevation = 6.dp,
                     modifier = Modifier.border(
-                        width = 0.75.dp,
-                        color = primaryColor.copy(alpha = 0.35f),
+                        width = 0.8.dp,
+                        color = if (isCancel) errorColor.copy(alpha = 0.50f) else primaryColor.copy(alpha = 0.35f),
                         shape = RoundedCornerShape(20.dp)
                     )
                 ) {
@@ -602,30 +852,32 @@ fun SpatialPortalOverlay(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Filled.Flag,
+                                imageVector = if (isCancel) Icons.Filled.Close else Icons.Filled.Flag,
                                 contentDescription = null,
-                                tint = primaryColor,
+                                tint = if (isCancel) errorColor else primaryColor,
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = when {
+                                    isCancel && isEnglish -> "Release to cancel"
+                                    isCancel -> "Thả tay để hủy"
                                     phase == SpatialPortalPhase.GLIDING && isEnglish -> "Gliding to $destName..."
-                                    phase == SpatialPortalPhase.GLIDING -> "Đang bay sang $destName..."
-                                    isEnglish -> "Release: Menu · Hold: Fly to $destName →"
-                                    else -> "Thả: Tùy chọn · Giữ thêm: Bay sang $destName →"
+                                    phase == SpatialPortalPhase.GLIDING -> "Đang lướt sang $destName..."
+                                    isEnglish -> "Slide or hold → Fly to $destName · ↓ Cancel"
+                                    else -> "Giữ hoặc kéo ngang → $destName · ↓ Hủy"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = DaySpaceTheme.colors.textPrimary,
+                                color = if (isCancel) errorColor else DaySpaceTheme.colors.textPrimary,
                                 fontWeight = FontWeight.Medium
                             )
                         }
-                        if (phase == SpatialPortalPhase.LIFTED) {
+                        if (phase == SpatialPortalPhase.LIFTED && !isCancel) {
                             Spacer(modifier = Modifier.height(4.dp))
                             LinearProgressIndicator(
-                                progress = { chargeProgress.value },
+                                progress = { controller.effectiveScrubProgress },
                                 modifier = Modifier
-                                    .width(176.dp)
+                                    .width(196.dp)
                                     .height(2.5.dp)
                                     .clip(RoundedCornerShape(2.dp)),
                                 color = primaryColor,

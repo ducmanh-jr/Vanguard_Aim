@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -26,8 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,14 +57,26 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -79,54 +90,14 @@ import com.dayspace.app.presentation.screens.photos.BoardsGridView
 import com.dayspace.app.presentation.screens.photos.PinDetailOverlay
 import com.dayspace.app.presentation.screens.photos.PinterestPinCard
 import com.dayspace.app.presentation.screens.photos.SaveToBoardSheet
+import com.dayspace.app.presentation.screens.photos.VisibleGridSlot
 import com.dayspace.app.presentation.screens.photos.belongsToBoard
-import com.dayspace.app.presentation.screens.photos.masonryDisplayRatio
+import com.dayspace.app.presentation.screens.photos.buildExploreGridLayoutPlan
+import com.dayspace.app.presentation.screens.photos.buildExploreSeamsPath
 import com.dayspace.app.presentation.screens.photos.parsedTags
 import com.dayspace.app.presentation.screens.photos.shareImageFile
 import com.dayspace.app.presentation.screens.photos.withToggledBoard
 import com.dayspace.app.ui.theme.DaySpaceTheme
-
-private sealed interface ExploreFeedSegment {
-    data class SinglePin(val image: CollectionImageEntity) : ExploreFeedSegment
-    data class FolderGroup(val boardId: Long, val images: List<CollectionImageEntity>) : ExploreFeedSegment
-}
-
-private fun segmentExploreImages(
-    images: List<CollectionImageEntity>
-): List<ExploreFeedSegment> {
-    if (images.isEmpty()) return emptyList()
-    val result = mutableListOf<ExploreFeedSegment>()
-    var i = 0
-    while (i < images.size) {
-        val current = images[i]
-        val colId = current.collectionId
-        if (colId != null) {
-            var j = i + 1
-            while (j < images.size && images[j].collectionId == colId) {
-                j++
-            }
-            val groupSize = j - i
-            if (groupSize >= 4) {
-                result.add(ExploreFeedSegment.FolderGroup(colId, images.subList(i, j)))
-            } else {
-                for (k in i until j) {
-                    result.add(ExploreFeedSegment.SinglePin(images[k]))
-                }
-            }
-            i = j
-        } else {
-            var j = i + 1
-            while (j < images.size && images[j].collectionId == null) {
-                j++
-            }
-            for (k in i until j) {
-                result.add(ExploreFeedSegment.SinglePin(images[k]))
-            }
-            i = j
-        }
-    }
-    return result
-}
 
 private enum class PhotoTimeFilter(val labelVi: String, val labelEn: String) {
     ALL("Mọi lúc", "All time"),
@@ -158,6 +129,10 @@ fun PhotosScreen(
     var sortOldestFirst by remember { mutableStateOf(false) }
     var showTimeMenu by remember { mutableStateOf(false) }
     val gridColumns = state.photoGridColumns
+    val exploreGridState = rememberLazyStaggeredGridState()
+    val pinRectMap = remember { mutableStateMapOf<Long, Rect>() }
+    var photosContainerBounds by remember { mutableStateOf(Rect.Zero) }
+    var detailVisualPresence by remember { mutableFloatStateOf(0f) }
     var activePinId by remember { mutableStateOf<Long?>(null) }
     var saveToBoardTargets by remember { mutableStateOf<List<CollectionImageEntity>>(emptyList()) }
     var deleteConfirmImages by remember { mutableStateOf<List<CollectionImageEntity>>(emptyList()) }
@@ -190,9 +165,8 @@ fun PhotosScreen(
         }
     }
 
-    BackHandler(enabled = activePin != null || openBoard != null || isSelectionMode || isBoardSelectionMode) {
+    BackHandler(enabled = activePin == null && (openBoard != null || isSelectionMode || isBoardSelectionMode)) {
         when {
-            activePin != null -> activePinId = null
             isSelectionMode -> selectedIds = emptySet()
             isBoardSelectionMode -> selectedBoardIds = emptySet()
             openBoard != null -> openBoardId = null
@@ -237,8 +211,20 @@ fun PhotosScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .onGloballyPositioned { coords -> photosContainerBounds = coords.boundsInRoot() }
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val bgPresence = if (activePin != null) detailVisualPresence else 0f
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val s = 1f - bgPresence * 0.045f
+                    scaleX = s
+                    scaleY = s
+                    alpha = 1f - bgPresence * 0.25f
+                }
+        ) {
         if (openBoard != null) {
             val boardImages = remember(state.collectionImages, openBoard.id) {
                 state.collectionImages.filter { it.belongsToBoard(openBoard.id) }
@@ -269,7 +255,8 @@ fun PhotosScreen(
                 onToggleFavorite = { img -> onUpdateImage(img.copy(isFavorite = !img.isFavorite)) },
                 onSharePin = { img -> shareImageFile(context, img.localFilePath, img.title) },
                 onEditPin = { img -> activePinId = img.id },
-                onDeletePin = { img -> deleteConfirmImages = listOf(img) }
+                onDeletePin = { img -> deleteConfirmImages = listOf(img) },
+                onReportPinRect = { id, rect -> pinRectMap[id] = rect }
             )
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -624,128 +611,103 @@ fun PhotosScreen(
                                     }
                                 }
                         ) {
-                            val feedSegments = remember(filteredImages, selectedSubTab) {
-                                if (selectedSubTab == 0) segmentExploreImages(filteredImages)
-                                else filteredImages.map { ExploreFeedSegment.SinglePin(it) }
+                            val layoutPlan = remember(filteredImages, selectedSubTab) {
+                                buildExploreGridLayoutPlan(
+                                    images = filteredImages,
+                                    enableFolderGrouping = selectedSubTab == 0
+                                )
                             }
-                            val folderBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                            val folderBgColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.12f)
+                            val seamColor = lerp(
+                                MaterialTheme.colorScheme.background,
+                                MaterialTheme.colorScheme.primary,
+                                0.38f
+                            )
+                            val seamCornerRadius = if (gridColumns >= 3) 4.dp else 6.dp
 
                             LazyVerticalStaggeredGrid(
+                                state = exploreGridState,
                                 columns = StaggeredGridCells.Fixed(gridColumns),
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .drawWithContent {
+                                        drawContent()
+                                        if (layoutPlan.regionCount > 1) {
+                                            val gapPx = gridGap.toPx()
+                                            val visibleSlots = exploreGridState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
+                                                val item = layoutPlan.items.getOrNull(info.index) ?: return@mapNotNull null
+                                                VisibleGridSlot(
+                                                    itemIndex = info.index,
+                                                    lane = info.lane,
+                                                    regionIndex = item.regionIndex,
+                                                    left = info.offset.x.toFloat(),
+                                                    right = (info.offset.x + info.size.width).toFloat(),
+                                                    top = info.offset.y.toFloat(),
+                                                    bottom = (info.offset.y + info.size.height).toFloat()
+                                                )
+                                            }
+                                            val seamPath = buildExploreSeamsPath(
+                                                slots = visibleSlots,
+                                                regionCount = layoutPlan.regionCount,
+                                                gridColumns = gridColumns,
+                                                viewportWidth = size.width,
+                                                gapPx = gapPx,
+                                                cornerRadiusPx = seamCornerRadius.toPx()
+                                            )
+                                            clipRect(0f, 0f, size.width, size.height) {
+                                                drawPath(
+                                                    path = seamPath,
+                                                    color = seamColor,
+                                                    style = Stroke(
+                                                        width = 1.35.dp.toPx(),
+                                                        cap = StrokeCap.Round,
+                                                        join = StrokeJoin.Round
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    },
                                 contentPadding = PaddingValues(start = gridGap, end = gridGap, top = 4.dp, bottom = 110.dp),
                                 horizontalArrangement = Arrangement.spacedBy(gridGap),
                                 verticalItemSpacing = gridGap
                             ) {
-                                feedSegments.forEachIndexed { segIdx, segment ->
-                                    when (segment) {
-                                        is ExploreFeedSegment.SinglePin -> {
-                                            val image = segment.image
-                                            item(key = "pin_${image.id}") {
-                                                PinterestPinCard(
-                                                    image = image,
-                                                    isSelectionMode = isSelectionMode,
-                                                    isSelected = image.id in selectedIds,
-                                                    isEnglish = isEn,
-                                                    compactMode = gridColumns >= 3,
-                                                    cornerRadiusDp = cardCorner,
-                                                    onClick = {
-                                                        if (isSelectionMode) {
-                                                            selectedIds = if (image.id in selectedIds) {
-                                                                selectedIds - image.id
-                                                            } else {
-                                                                selectedIds + image.id
-                                                            }
-                                                        } else {
-                                                            activePinId = image.id
-                                                        }
-                                                    },
-                                                    onLongClick = { selectedIds = selectedIds + image.id },
-                                                    onSaveToBoard = { saveToBoardTargets = listOf(image) },
-                                                    onToggleFavorite = { onUpdateImage(image.copy(isFavorite = !image.isFavorite)) },
-                                                    onShare = { shareImageFile(context, image.localFilePath, image.title) },
-                                                    onEdit = { activePinId = image.id },
-                                                    onDelete = { deleteConfirmImages = listOf(image) }
-                                                )
-                                            }
-                                        }
-                                        is ExploreFeedSegment.FolderGroup -> {
-                                            item(
-                                                key = "folder_group_${segment.boardId}_$segIdx",
-                                                span = StaggeredGridItemSpan.FullLine
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clip(RoundedCornerShape((cardCorner + 4).dp))
-                                                        .background(folderBgColor)
-                                                        .border(
-                                                            width = 1.dp,
-                                                            color = folderBorderColor,
-                                                            shape = RoundedCornerShape((cardCorner + 4).dp)
-                                                        )
-                                                        .padding(gridGap)
-                                                ) {
-                                                    val buckets = remember(segment.images, gridColumns) {
-                                                        val b = List(gridColumns) { mutableListOf<CollectionImageEntity>() }
-                                                        val h = FloatArray(gridColumns)
-                                                        segment.images.forEach { img ->
-                                                            var minCol = 0
-                                                            for (c in 1 until gridColumns) {
-                                                                if (h[c] < h[minCol]) minCol = c
-                                                            }
-                                                            b[minCol].add(img)
-                                                            h[minCol] += 1f / img.masonryDisplayRatio()
-                                                        }
-                                                        b
-                                                    }
-                                                    Row(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.spacedBy(gridGap),
-                                                        verticalAlignment = Alignment.Top
-                                                    ) {
-                                                        buckets.forEach { colImages ->
-                                                            Column(
-                                                                modifier = Modifier.weight(1f),
-                                                                verticalArrangement = Arrangement.spacedBy(gridGap)
-                                                            ) {
-                                                                colImages.forEach { image ->
-                                                                    PinterestPinCard(
-                                                                        image = image,
-                                                                        isSelectionMode = isSelectionMode,
-                                                                        isSelected = image.id in selectedIds,
-                                                                        isEnglish = isEn,
-                                                                        compactMode = gridColumns >= 3,
-                                                                        cornerRadiusDp = cardCorner,
-                                                                        onClick = {
-                                                                            if (isSelectionMode) {
-                                                                                selectedIds = if (image.id in selectedIds) selectedIds - image.id else selectedIds + image.id
-                                                                            } else {
-                                                                                activePinId = image.id
-                                                                            }
-                                                                        },
-                                                                        onLongClick = { selectedIds = selectedIds + image.id },
-                                                                        onSaveToBoard = { saveToBoardTargets = listOf(image) },
-                                                                        onToggleFavorite = { onUpdateImage(image.copy(isFavorite = !image.isFavorite)) },
-                                                                        onShare = { shareImageFile(context, image.localFilePath, image.title) },
-                                                                        onEdit = { activePinId = image.id },
-                                                                        onDelete = { deleteConfirmImages = listOf(image) }
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
-                                                    }
+                                items(
+                                    items = layoutPlan.items,
+                                    key = { "pin_${it.image.id}" }
+                                ) { entry ->
+                                    val image = entry.image
+                                    PinterestPinCard(
+                                        image = image,
+                                        isSelectionMode = isSelectionMode,
+                                        isSelected = image.id in selectedIds,
+                                        isEnglish = isEn,
+                                        compactMode = gridColumns >= 3,
+                                        cornerRadiusDp = cardCorner,
+                                        onClick = {
+                                            if (isSelectionMode) {
+                                                selectedIds = if (image.id in selectedIds) {
+                                                    selectedIds - image.id
+                                                } else {
+                                                    selectedIds + image.id
                                                 }
+                                            } else {
+                                                activePinId = image.id
                                             }
-                                        }
-                                    }
+                                        },
+                                        onLongClick = { selectedIds = selectedIds + image.id },
+                                        onSaveToBoard = { saveToBoardTargets = listOf(image) },
+                                        onToggleFavorite = { onUpdateImage(image.copy(isFavorite = !image.isFavorite)) },
+                                        onShare = { shareImageFile(context, image.localFilePath, image.title) },
+                                        onEdit = { activePinId = image.id },
+                                        onDelete = { deleteConfirmImages = listOf(image) },
+                                        onReportRect = { rect -> pinRectMap[image.id] = rect }
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
+        }
         }
 
         // Multi-select Batch Action Bar
@@ -865,24 +827,46 @@ fun PhotosScreen(
             }
         }
 
-        // Full-Screen Pin Detail Overlay
+        // Full-Screen Pin Detail Overlay (Shared-Element Zoom & Swipe-Down-to-Return)
         if (activePin != null) {
+            val rawSourceRect = pinRectMap[activePin.id]
+            val localSourceRect = if (rawSourceRect != null && photosContainerBounds.width > 1f) {
+                val candidate = Rect(
+                    left = rawSourceRect.left - photosContainerBounds.left,
+                    top = rawSourceRect.top - photosContainerBounds.top,
+                    right = rawSourceRect.right - photosContainerBounds.left,
+                    bottom = rawSourceRect.bottom - photosContainerBounds.top
+                )
+                if (candidate.width > 10f &&
+                    candidate.height > 10f &&
+                    candidate.bottom > 0f &&
+                    candidate.top < photosContainerBounds.height &&
+                    (openBoard != null || selectedSubTab != 1)
+                ) candidate else null
+            } else null
+
             PinDetailOverlay(
                 pin = activePin,
                 allImages = state.collectionImages,
                 collections = state.collections,
                 isEnglish = isEn,
-                onBack = { activePinId = null },
+                onBack = {
+                    detailVisualPresence = 0f
+                    activePinId = null
+                },
                 onUpdateImage = onUpdateImage,
                 onDeleteImage = { img -> deleteConfirmImages = listOf(img) },
                 onOpenSaveToBoard = { img -> saveToBoardTargets = listOf(img) },
                 onSelectRelatedPin = { related -> activePinId = related.id },
                 onTagClick = { tag ->
+                    detailVisualPresence = 0f
                     selectedTag = tag
                     selectedSubTab = 0
                     openBoardId = null
                     activePinId = null
-                }
+                },
+                sourceRectInContainer = localSourceRect,
+                onVisualPresenceChange = { detailVisualPresence = it }
             )
         }
     }

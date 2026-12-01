@@ -1,6 +1,6 @@
 {
-  "versionCode": 22,
-  "versionName": "1.0.21",
+  "versionCode": 23,
+  "versionName": "1.0.22",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Trang chủ: bổ sung tùy chọn \"Ẩn tin khỏi Trang chủ\" trong menu 3 chấm cho mọi thẻ tổng hợp (Việc cần làm, Thói quen, Lịch, Chi tiêu, Ảnh) kèm nút khôi phục tin đã ẩn\n• Hiệu ứng Không gian (Hold-to-Lift & World-Glide): nhấn giữ thẻ trên Trang chủ để nhấc nổi kèm ánh sáng lấp lánh (sparkle); giữ tiếp để cả thế giới bên dưới trượt mượt sang tab Kế hoạch/Ảnh/Thư mục đích và hạ thẻ đúng vị trí mục tiêu; thả sớm trước ngưỡng bay để mở sheet xem nhanh"
+  "changelog": "• Bộ sưu tập (Khám phá): bỏ khung cắt ngang, các ảnh trên-dưới nối khít liên tục và thay đường ngăn cách folder thành đường viền mảnh nhấp nhô bo mượt theo biên ảnh\n• Logo mới: thiết kế lại icon ứng dụng với 4 màu chuẩn Microsoft (#F25022, #7FBA00, #00A4EF, #FFB900), biến tấu bo góc Fluent, khe ngôi sao 4 cánh ở tâm và ô xanh lá nhấc nghiêng nhẹ\n• 5 nâng cấp Chuyển cảnh Không gian: kéo ngang chủ động đẩy thanh bay (Finger-Scrub) hoặc kéo xuống để hủy an toàn; khay Peek hiển thị trước 3 bước/ảnh xòe quạt; Container Morphing mượt lúc hạ cánh; Parallax 3 lớp toàn app; Shared-Element Zoom & vuốt xuống trả ảnh về đúng vị trí trong Bộ sưu tập"
 }

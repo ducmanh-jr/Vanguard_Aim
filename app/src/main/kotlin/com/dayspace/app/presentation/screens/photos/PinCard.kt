@@ -39,8 +39,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,6 +68,7 @@ fun PinterestPinCard(
     onShare: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onReportRect: ((Rect) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -82,6 +86,13 @@ fun PinterestPinCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (onReportRect != null) {
+                        Modifier.onGloballyPositioned { coords ->
+                            onReportRect(coords.boundsInRoot())
+                        }
+                    } else Modifier
+                )
                 .clip(shape)
                 .border(
                     width = if (isSelected) 2.dp else 0.5.dp,

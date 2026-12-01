@@ -5,42 +5,24 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Bowstring (taut angled string) -->
+    <!-- Top-Left: Microsoft Red-Orange (#F25022), soft Fluent corner & concave center notch -->
     <path
-        android:pathData="M34,37 L44,58 L69,74"
-        android:strokeWidth="2.4"
-        android:strokeColor="#99FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000" />
+        android:pathData="M36.05,31.85 L49.65,31.85 Q51.65,31.85 51.65,33.85 L51.65,49.25 Q49.78,50.78 48.25,52.65 L32.85,52.65 Q30.85,52.65 30.85,50.65 L30.85,37.05 Q30.85,31.85 36.05,31.85 Z"
+        android:fillColor="#FFF25022" />
 
-    <!-- Bow limbs (curved arc facing upper-right) -->
+    <!-- Top-Right: Microsoft Green (#7FBA00), subtly lifted & tilted -7.5 deg -->
     <path
-        android:pathData="M34,37 C46,29 63,31 71,41 C77,49 77,63 69,74"
-        android:strokeWidth="5.0"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
+        android:pathData="M58.50,31.12 L70.79,29.50 Q75.95,28.82 76.62,33.97 L78.24,46.27 Q78.58,48.85 76.00,49.18 L62.32,50.99 Q58.55,51.48 58.06,47.71 L56.26,34.03 Q55.92,31.45 58.50,31.12 Z"
+        android:fillColor="#FF7FBA00" />
 
-    <!-- Arrow shaft pointing upper-right -->
+    <!-- Bottom-Left: Microsoft Blue (#00A4EF), soft Fluent corner & concave center notch -->
     <path
-        android:pathData="M33,73 L74,32"
-        android:strokeWidth="4.4"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
+        android:pathData="M32.85,56.35 L48.25,56.35 Q49.78,58.22 51.65,59.75 L51.65,75.15 Q51.65,77.15 49.65,77.15 L36.05,77.15 Q30.85,77.15 30.85,71.95 L30.85,58.35 Q30.85,56.35 32.85,56.35 Z"
+        android:fillColor="#FF00A4EF" />
 
-    <!-- Arrowhead -->
+    <!-- Bottom-Right: Microsoft Yellow (#FFB900), soft Fluent corner & concave center notch -->
     <path
-        android:pathData="M76,30 L61,32 L74,45 Z"
-        android:fillColor="#FFFFFFFF" />
-
-    <!-- Arrow fletching (tail feathers) -->
-    <path
-        android:pathData="M36,70 L28,70 L32,64 Z"
-        android:fillColor="#FFD0E4FF" />
-    <path
-        android:pathData="M38,72 L38,80 L44,76 Z"
-        android:fillColor="#FFD0E4FF" />
+        android:pathData="M58.75,56.35 L74.15,56.35 Q76.15,56.35 76.15,58.35 L76.15,71.95 Q76.15,77.15 70.95,77.15 L57.35,77.15 Q55.35,77.15 55.35,75.15 L55.35,59.75 Q57.22,58.22 58.75,56.35 Z"
+        android:fillColor="#FFFFB900" />
 
 </vector>

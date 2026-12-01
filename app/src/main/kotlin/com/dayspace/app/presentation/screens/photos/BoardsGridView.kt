@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -347,6 +348,7 @@ fun BoardDetailView(
     onSharePin: (CollectionImageEntity) -> Unit,
     onEditPin: (CollectionImageEntity) -> Unit,
     onDeletePin: (CollectionImageEntity) -> Unit,
+    onReportPinRect: ((Long, Rect) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -452,7 +454,8 @@ fun BoardDetailView(
                         onToggleFavorite = { onToggleFavorite(img) },
                         onShare = { onSharePin(img) },
                         onEdit = { onEditPin(img) },
-                        onDelete = { onDeletePin(img) }
+                        onDelete = { onDeletePin(img) },
+                        onReportRect = onReportPinRect?.let { cb -> { rect -> cb(img.id, rect) } }
                     )
                 }
             }

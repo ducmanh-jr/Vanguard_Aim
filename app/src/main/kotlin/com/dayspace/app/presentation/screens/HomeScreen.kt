@@ -106,6 +106,7 @@ import com.dayspace.app.domain.model.withProgressPercent
 import com.dayspace.app.domain.model.withToggledStep
 import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.presentation.components.PortalDestination
+import com.dayspace.app.presentation.components.PortalPreviewItem
 import com.dayspace.app.presentation.components.SpatialPortalController
 import com.dayspace.app.presentation.components.SpatialPortalPayload
 import com.dayspace.app.presentation.components.longPressSheetGesture
@@ -443,6 +444,9 @@ fun HomeScreen(
                             progressPercent = (taskProgress * 100).toInt(),
                             sourceRectInRoot = rect,
                             destination = PortalDestination.FilesFolder(UtilityFolderType.TASKS),
+                            previewItems = visibleTasks.take(3).map { task ->
+                                PortalPreviewItem(label = task.title, isDone = task.status == TaskStatus.DONE.name)
+                            },
                             onShortHoldRelease = {
                                 shortHoldSummary = ShortHoldSummarySheetData(
                                     title = tasksTitle,
@@ -636,6 +640,9 @@ fun HomeScreen(
                             progressPercent = if (state.habits.isEmpty()) 0 else (habitDoneCount * 100 / state.habits.size),
                             sourceRectInRoot = rect,
                             destination = PortalDestination.PlanHabit(state.habits.first().id),
+                            previewItems = state.habits.take(3).map { habit ->
+                                PortalPreviewItem(label = habit.title, isDone = habit.id in todayHabitDoneIds)
+                            },
                             onShortHoldRelease = {
                                 shortHoldSummary = ShortHoldSummarySheetData(
                                     title = habitMeta,
@@ -1995,6 +2002,10 @@ private fun GoalFeedPost(
                 progressPercent = goal.progressPercent,
                 sourceRectInRoot = rect,
                 destination = PortalDestination.PlanGoal(goal.id),
+                previewItems = steps
+                    .sortedBy { it.done }
+                    .take(3)
+                    .map { PortalPreviewItem(label = it.title, isDone = it.done) },
                 onShortHoldRelease = onLongClick
             )
         },
@@ -2341,6 +2352,7 @@ private fun PhotosFeedPost(
                 subtitle = "${images.size} ảnh · $relTime",
                 sourceRectInRoot = rect,
                 destination = PortalDestination.GalleryTab(boardId),
+                previewImagePaths = paths.take(3),
                 onShortHoldRelease = onShortHold
             )
         },

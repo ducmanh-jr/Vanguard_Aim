@@ -13,12 +13,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -60,6 +62,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,6 +75,7 @@ import com.dayspace.app.presentation.DaySpaceViewModel
 import com.dayspace.app.presentation.components.PortalDestination
 import com.dayspace.app.presentation.components.SpatialPortalController
 import com.dayspace.app.presentation.components.SpatialPortalOverlay
+import com.dayspace.app.presentation.components.SpatialPortalPhase
 import com.dayspace.app.presentation.screens.DailyJournalScreen
 import com.dayspace.app.presentation.screens.FilesScreen
 import com.dayspace.app.presentation.screens.GlobalSearchOverlay
@@ -203,8 +208,12 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
         return
     }
 
-    // Handle Back button within sub-folders or tabs
-    BackHandler(enabled = state.openFolder != null || state.selectedTab != MainTab.HOME) {
+    val portalController = remember { SpatialPortalController() }
+    val density = LocalDensity.current
+
+    // Handle Back button within sub-folders or tabs; absorb during active world glide
+    BackHandler(enabled = portalController.isWorldGliding || state.openFolder != null || state.selectedTab != MainTab.HOME) {
+        if (portalController.isWorldGliding) return@BackHandler
         if (state.openFolder != null) {
             viewModel.openFolder(null)
         } else {
@@ -220,24 +229,59 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
         .joinToString("")
         .ifBlank { "DS" }
 
-    val portalController = remember { SpatialPortalController() }
     LaunchedEffect(portalController.highlightedDestination) {
         if (portalController.highlightedDestination != null) {
             kotlinx.coroutines.delay(1100L)
             portalController.clearHighlight()
         }
     }
+    val scrubProgress = portalController.effectiveScrubProgress
     val worldRecedeScale by animateFloatAsState(
-        targetValue = if (portalController.isLiftedOrFlying) 0.97f else 1f,
-        animationSpec = tween(260, easing = FastOutSlowInEasing),
+        targetValue = if (portalController.isLiftedOrFlying) {
+            (0.97f - scrubProgress * 0.012f).coerceAtLeast(0.955f)
+        } else 1f,
+        animationSpec = tween(240, easing = FastOutSlowInEasing),
         label = "worldRecedeScale"
+    )
+    val worldScrubOffsetPx by animateFloatAsState(
+        targetValue = if (portalController.phase == SpatialPortalPhase.LIFTED && !portalController.isCancelZone) {
+            -with(density) { 42.dp.toPx() } * portalController.manualScrubProgress
+        } else 0f,
+        animationSpec = tween(
+            durationMillis = if (portalController.isWorldGliding) 520 else 90,
+            easing = if (portalController.isWorldGliding) CubicBezierEasing(0.22f, 1f, 0.36f, 1f) else FastOutSlowInEasing
+        ),
+        label = "worldScrubOffset"
+    )
+    val chromeParallaxOffsetPx by animateFloatAsState(
+        targetValue = when {
+            portalController.phase == SpatialPortalPhase.GLIDING -> -with(density) { 18.dp.toPx() }
+            portalController.phase == SpatialPortalPhase.LIFTED && !portalController.isCancelZone ->
+                -with(density) { 12.dp.toPx() } * portalController.manualScrubProgress
+            else -> 0f
+        },
+        animationSpec = tween(
+            durationMillis = if (portalController.phase == SpatialPortalPhase.GLIDING) 420 else 160,
+            easing = FastOutSlowInEasing
+        ),
+        label = "chromeParallaxOffset"
+    )
+    val chromeAlpha by animateFloatAsState(
+        targetValue = if (portalController.isWorldGliding) 0.88f else 1f,
+        animationSpec = tween(220),
+        label = "chromeAlpha"
     )
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                Column {
+                Column(
+                    modifier = Modifier.graphicsLayer {
+                        translationX = chromeParallaxOffsetPx
+                        alpha = chromeAlpha
+                    }
+                ) {
                     OneDriveTopBar(
                         userInitials = initials,
                         avatarPath = state.settings.avatarPath,
@@ -269,6 +313,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                     .graphicsLayer {
                         scaleX = worldRecedeScale
                         scaleY = worldRecedeScale
+                        translationX = worldScrubOffsetPx
                     }
             ) {
                 AnimatedContent(
@@ -276,16 +321,26 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                     transitionSpec = {
                         if (portalController.isWorldGliding) {
                             val forward = targetState.ordinal >= initialState.ordinal
-                            val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(
-                                durationMillis = 540,
+                            val slideSpec = tween<IntOffset>(
+                                durationMillis = 520,
                                 easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                             )
                             (slideInHorizontally(animationSpec = slideSpec) { w -> if (forward) w else -w } +
+                                scaleIn(animationSpec = tween(420), initialScale = 0.985f) +
                                 fadeIn(animationSpec = tween(220))) togetherWith
                                 (slideOutHorizontally(animationSpec = slideSpec) { w -> if (forward) -w else w } +
-                                    fadeOut(animationSpec = tween(380)))
+                                    fadeOut(animationSpec = tween(360)))
                         } else {
-                            fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(140))
+                            val forward = targetState.ordinal >= initialState.ordinal
+                            val tapSpec = tween<IntOffset>(
+                                durationMillis = 220,
+                                easing = FastOutSlowInEasing
+                            )
+                            (slideInHorizontally(animationSpec = tapSpec) { w -> (if (forward) w else -w) / 5 } +
+                                scaleIn(animationSpec = tween(220), initialScale = 0.988f) +
+                                fadeIn(animationSpec = tween(180))) togetherWith
+                                (slideOutHorizontally(animationSpec = tapSpec) { w -> (if (forward) -w else w) / 5 } +
+                                    fadeOut(animationSpec = tween(140)))
                         }
                     },
                     label = "mainTabTransition"
@@ -388,7 +443,12 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                     }
                 }
 
-                if (state.selectedTab != MainTab.ME && !portalController.isLiftedOrFlying) {
+                AnimatedVisibility(
+                    visible = state.selectedTab != MainTab.ME && !portalController.isLiftedOrFlying,
+                    enter = slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
+                    exit = slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                ) {
                     OneDriveFloatingSearchAndFab(
                         searchPlaceholder = when {
                             state.selectedTab == MainTab.PHOTOS && !state.isEnglish -> "Tìm kiếm ảnh của bạn"
@@ -396,8 +456,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                             else -> "Tìm kiếm trong DaySpace"
                         },
                         onSearchClick = { viewModel.setSearchActive(true) },
-                        onFabClick = { viewModel.setCreateSheetOpen(true) },
-                        modifier = Modifier.align(Alignment.BottomEnd)
+                        onFabClick = { viewModel.setCreateSheetOpen(true) }
                     )
                 }
             }
