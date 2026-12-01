@@ -29,8 +29,10 @@ import com.dayspace.app.presentation.components.PortalPreviewItem
 import com.dayspace.app.presentation.components.SpatialPortalController
 import com.dayspace.app.presentation.components.SpatialPortalPayload
 import com.dayspace.app.presentation.components.SpatialPortalPhase
+import com.dayspace.app.presentation.screens.HomeTopStreamItem
 import com.dayspace.app.presentation.screens.buildCalendarDaySummaries
 import com.dayspace.app.presentation.screens.buildMonthCalendarCells
+import com.dayspace.app.presentation.screens.buildTopHomeStreamEntries
 import com.dayspace.app.ui.components.DailyMissionType
 import com.dayspace.app.ui.components.FeedMediaLayoutStyle
 import com.dayspace.app.ui.components.buildDailyNotificationMissions
@@ -384,5 +386,42 @@ class DaySpaceUnitTest {
         val legacy = decodeFeedMediaPaths("/x.jpg|/y.jpg")
         assertEquals(FeedMediaLayoutStyle.GRID, legacy.layout)
         assertEquals(listOf("/x.jpg", "/y.jpg"), legacy.paths)
+    }
+
+    @Test
+    fun homeTopStream_placesNewestTodayJournalAtTopAndExcludesPastDays() {
+        val today = "2026-12-02"
+        val yesterday = "2026-12-01"
+        val olderPost = FeedPostEntity(id = 1L, content = "Morning update", createdAt = 1_000L)
+        val earlierJournal = DailyJournalEntity(id = 2L, dateKey = today, freeNotes = "First entry", createdAt = 1_500L)
+        val newestJournal = DailyJournalEntity(id = 3L, dateKey = today, freeNotes = "Just written", createdAt = 3_000L)
+        val yesterdayJournal = DailyJournalEntity(id = 4L, dateKey = yesterday, freeNotes = "Yesterday", createdAt = 9_999L)
+        val midPost = FeedPostEntity(id = 5L, content = "Noon update", createdAt = 2_000L)
+
+        val stream = buildTopHomeStreamEntries(
+            feedPosts = listOf(olderPost, midPost),
+            journals = listOf(earlierJournal, yesterdayJournal, newestJournal),
+            todayKey = today,
+            includeJournals = true
+        )
+
+        assertEquals(
+            listOf(
+                "feed_today_journal_3",
+                "feed_post_5",
+                "feed_today_journal_2",
+                "feed_post_1"
+            ),
+            stream.map { it.stableKey }
+        )
+        assertTrue(stream.first() is HomeTopStreamItem.Journal)
+
+        val withoutJournals = buildTopHomeStreamEntries(
+            feedPosts = listOf(olderPost, midPost),
+            journals = listOf(earlierJournal, newestJournal),
+            todayKey = today,
+            includeJournals = false
+        )
+        assertEquals(listOf("feed_post_5", "feed_post_1"), withoutJournals.map { it.stableKey })
     }
 }

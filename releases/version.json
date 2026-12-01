@@ -1,6 +1,6 @@
 {
-  "versionCode": 28,
-  "versionName": "1.0.27",
+  "versionCode": 29,
+  "versionName": "1.0.28",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Sửa triệt để lỗi kẹt đứng giữa 2 tab khi vuốt: cố định chiều cao TopBar, gỡ xung đột nested pager ở Kế hoạch và thêm cơ chế tự hít về đúng trang\n• Giao diện tạo mới kiểu Instagram / Facebook tối giản: Đăng tin mới, Công việc mới, Ghi chú, Thu/Chi và Lưu ảnh dùng sheet trắng thoáng không viền, chọn nhanh hạn chót, ưu tiên và danh mục\n• Bước chọn vùng ảnh hiển thị & 4 kiểu hiển thị nhiều ảnh: kéo/chụm căn khung (Gốc, 1:1, 4:5, 16:9) kèm lưới 3×3 khi đăng tin hoặc lưu ảnh, và chọn kiểu Thẻ nhấp nhô, Xấp thẻ lướt, Băng chuyền hoặc Lưới ghép"
+  "changelog": "• Đưa nhật ký mới tạo lên đầu dòng thời gian Trang chủ (sắp xếp chung cùng bài đăng mới nhất) và tự động cuộn về đầu khi có bài mới\n• Gỡ bỏ thanh chip lọc đầu Trang chủ để giao diện gọn thoáng hơn"
 }

@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,6 +60,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -130,15 +130,40 @@ private data class ShortHoldSummarySheetData(
     val onOpen: () -> Unit
 )
 
-private enum class HomeFeedFilter(val labelVi: String, val labelEn: String) {
-    ALL("Tất cả", "All"),
-    POSTS("Bài đăng", "Posts"),
-    TASKS("Việc cần làm", "Tasks"),
-    JOURNAL("Nhật ký", "Journal"),
-    PLANS("Kế hoạch", "Plans"),
-    NOTES("Ghi chú", "Notes"),
-    FINANCE("Chi tiêu", "Expenses"),
-    PHOTOS("Ảnh", "Photos")
+internal sealed interface HomeTopStreamItem {
+    val stableKey: String
+    val sortTimestamp: Long
+    val tieBreakerId: Long
+
+    data class Post(val post: FeedPostEntity) : HomeTopStreamItem {
+        override val stableKey: String = "feed_post_${post.id}"
+        override val sortTimestamp: Long = post.createdAt
+        override val tieBreakerId: Long = post.id
+    }
+
+    data class Journal(val entry: DailyJournalEntity) : HomeTopStreamItem {
+        override val stableKey: String = "feed_today_journal_${entry.id}"
+        override val sortTimestamp: Long = entry.createdAt
+        override val tieBreakerId: Long = entry.id
+    }
+}
+
+internal fun buildTopHomeStreamEntries(
+    feedPosts: List<FeedPostEntity>,
+    journals: List<DailyJournalEntity>,
+    todayKey: String,
+    includeJournals: Boolean = true
+): List<HomeTopStreamItem> {
+    val postItems = feedPosts.map { HomeTopStreamItem.Post(it) }
+    val journalItems = if (includeJournals) {
+        journals.filter { it.dateKey == todayKey }.map { HomeTopStreamItem.Journal(it) }
+    } else {
+        emptyList()
+    }
+    return (postItems + journalItems).sortedWith(
+        compareByDescending<HomeTopStreamItem> { it.sortTimestamp }
+            .thenByDescending { it.tieBreakerId }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -175,16 +200,20 @@ fun HomeScreen(
     val isEn = state.isEnglish
     val today = LocalDate.now()
     val todayKey = today.toString()
-    val todayJournals = remember(state.journals, todayKey) {
-        state.journals
-            .filter { it.dateKey == todayKey }
-            .sortedByDescending { it.createdAt }
-    }
     val enabledWidgets = state.settings.homeWidgetsOrder
         .split(",")
         .map { it.trim() }
         .filter { it.isNotEmpty() }
         .toSet()
+
+    val topStreamItems = remember(state.feedPosts, state.journals, todayKey, enabledWidgets) {
+        buildTopHomeStreamEntries(
+            feedPosts = state.feedPosts,
+            journals = state.journals,
+            todayKey = todayKey,
+            includeJournals = "JOURNAL" in enabledWidgets
+        )
+    }
 
     val displayName = state.settings.displayName.ifBlank { if (isEn) "You" else "Bạn" }
     val avatarPath = state.settings.avatarPath
@@ -214,13 +243,11 @@ fun HomeScreen(
     val todayStartMillis = remember(todayKey) {
         today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
-    val allUpcomingEvents = remember(state.calendarEvents, todayStartMillis) {
+    val upcomingEvents = remember(state.calendarEvents, todayStartMillis) {
         state.calendarEvents
             .filter { it.endMillis >= todayStartMillis }
             .sortedBy { it.startMillis }
-    }
-    val upcomingEvents = remember(allUpcomingEvents) {
-        allUpcomingEvents.take(3)
+            .take(3)
     }
 
     val todayHabitDoneIds = remember(state.habitRecords, todayKey) {
@@ -245,37 +272,6 @@ fun HomeScreen(
         ).take(3)
     }
 
-    val availableFilters = remember(
-        state.feedPosts.size,
-        state.tasks.size,
-        state.journals.size,
-        state.goals.size,
-        state.habits.size,
-        upcomingEvents.size,
-        state.notes.size,
-        state.expenses.size,
-        state.collectionImages.size,
-        enabledWidgets
-    ) {
-        buildList {
-            add(HomeFeedFilter.ALL)
-            add(HomeFeedFilter.POSTS)
-            if ("TASKS" in enabledWidgets) add(HomeFeedFilter.TASKS)
-            if ("JOURNAL" in enabledWidgets) add(HomeFeedFilter.JOURNAL)
-            if (state.goals.isNotEmpty() || state.habits.isNotEmpty() || upcomingEvents.isNotEmpty()) {
-                add(HomeFeedFilter.PLANS)
-            }
-            if ("RECENT" in enabledWidgets && state.notes.isNotEmpty()) add(HomeFeedFilter.NOTES)
-            if (state.expenses.isNotEmpty()) add(HomeFeedFilter.FINANCE)
-            if ("PHOTOS" in enabledWidgets && state.collectionImages.isNotEmpty()) add(HomeFeedFilter.PHOTOS)
-        }
-    }
-
-    var selectedFilter by remember { mutableStateOf(HomeFeedFilter.ALL) }
-    if (selectedFilter !in availableFilters) {
-        selectedFilter = HomeFeedFilter.ALL
-    }
-
     var editingPost by remember { mutableStateOf<FeedPostEntity?>(null) }
     var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
     var editingGoal by remember { mutableStateOf<GoalEntity?>(null) }
@@ -290,61 +286,69 @@ fun HomeScreen(
     var previewPhotoPaths by remember { mutableStateOf<List<String>>(emptyList()) }
 
     val haptic = LocalHapticFeedback.current
+    val listState = rememberLazyListState()
+    val latestTopKey = topStreamItems.firstOrNull()?.stableKey
+    var previousTopKey by remember { mutableStateOf(latestTopKey) }
+    LaunchedEffect(latestTopKey) {
+        if (latestTopKey != null && latestTopKey != previousTopKey) {
+            listState.animateScrollToItem(0)
+        }
+        previousTopKey = latestTopKey
+    }
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(bottom = 96.dp)
     ) {
-        // 1. Filter Strip
-        item(key = "home_top_filters") {
-            Spacer(modifier = Modifier.height(10.dp))
-            FilterChipStrip(
-                filters = availableFilters,
-                selected = selectedFilter,
-                isEnglish = isEn,
-                onSelect = { selectedFilter = it }
-            )
-            HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
-        }
+        // 1. Top Chronological Stream (User Feed Posts + Today's Journal Entries, newest first)
+        if (topStreamItems.isNotEmpty()) {
+            items(topStreamItems, key = { it.stableKey }) { streamItem ->
+                when (streamItem) {
+                    is HomeTopStreamItem.Post -> {
+                        val post = streamItem.post
+                        UserFeedPostCard(
+                            displayName = displayName,
+                            initials = initials,
+                            avatarPath = avatarPath,
+                            post = post,
+                            isEnglish = isEn,
+                            onEdit = { editingPost = post },
+                            onDelete = { onDeleteFeedPost(post) },
+                            onLongClick = { longPressedPost = post },
+                            onPhotoClick = { paths -> previewPhotoPaths = paths }
+                        )
+                    }
 
-        // 2. User Feed Posts (top of feed stream)
-        if (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.POSTS) {
-            if (state.feedPosts.isEmpty() && selectedFilter == HomeFeedFilter.POSTS) {
-                item(key = "feed_posts_empty") {
-                    Text(
-                        text = if (isEn) {
-                            "No posts yet. Tap the + button below to create a post."
-                        } else {
-                            "Chưa có bài đăng nào. Nhấn nút + ở góc dưới để đăng tin."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = DaySpaceTheme.colors.textSecondary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp)
-                    )
-                }
-            } else {
-                items(state.feedPosts, key = { "feed_post_${it.id}" }) { post ->
-                    UserFeedPostCard(
-                        displayName = displayName,
-                        initials = initials,
-                        avatarPath = avatarPath,
-                        post = post,
-                        isEnglish = isEn,
-                        onEdit = { editingPost = post },
-                        onDelete = { onDeleteFeedPost(post) },
-                        onLongClick = { longPressedPost = post },
-                        onPhotoClick = { paths -> previewPhotoPaths = paths }
-                    )
+                    is HomeTopStreamItem.Journal -> {
+                        val entry = streamItem.entry
+                        val timeStr = remember(entry.createdAt) {
+                            formatClockTime(entry.createdAt)
+                        }
+                        JournalFeedPost(
+                            displayName = displayName,
+                            initials = initials,
+                            avatarPath = avatarPath,
+                            journal = entry,
+                            dateLabel = if (isEn) "Journal · Today · $timeStr" else "Nhật ký · Hôm nay · $timeStr",
+                            isToday = true,
+                            isEnglish = isEn,
+                            onEditJournal = { onOpenJournal(entry) },
+                            onLongClick = { longPressedJournal = entry },
+                            onPhotoClick = { paths -> previewPhotoPaths = paths },
+                            onDeleteJournal = { onDeleteJournal(entry) }
+                        )
+                    }
                 }
             }
         }
 
         // 2. To-do Tasks Feed Post
-        if ("TASKS" in enabledWidgets && "feed_tasks" !in state.hiddenHomeFeedKeys && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.TASKS)) {
+        if ("TASKS" in enabledWidgets && "feed_tasks" !in state.hiddenHomeFeedKeys) {
             item(key = "feed_tasks") {
-                val visibleTasks = if (selectedFilter == HomeFeedFilter.TASKS) sortedTasks else sortedTasks.take(5)
+                val visibleTasks = sortedTasks.take(5)
                 val tasksTitle = if (isEn) "To-do · $doneCount/$totalCount" else "Việc cần làm · $doneCount/$totalCount"
                 FeedPostContainer(
                     displayName = displayName,
@@ -474,69 +478,8 @@ fun HomeScreen(
             }
         }
 
-        // 4. Daily Journal Feed Posts (supports multiple entries per day)
-        if ("JOURNAL" in enabledWidgets && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.JOURNAL)) {
-            if (todayJournals.isNotEmpty()) {
-                items(todayJournals, key = { "feed_today_journal_${it.id}" }) { entry ->
-                    val timeStr = remember(entry.createdAt) {
-                        formatClockTime(entry.createdAt)
-                    }
-                    JournalFeedPost(
-                        displayName = displayName,
-                        initials = initials,
-                        avatarPath = avatarPath,
-                        journal = entry,
-                        dateLabel = if (isEn) "Journal · Today · $timeStr" else "Nhật ký · Hôm nay · $timeStr",
-                        isToday = true,
-                        isEnglish = isEn,
-                        onEditJournal = { onOpenJournal(entry) },
-                        onLongClick = { longPressedJournal = entry },
-                        onPhotoClick = { paths -> previewPhotoPaths = paths },
-                        onDeleteJournal = { onDeleteJournal(entry) }
-                    )
-                }
-            }
-            if (selectedFilter == HomeFeedFilter.JOURNAL) {
-                val pastJournals = state.journals
-                    .filter { it.dateKey != todayKey }
-                    .sortedWith(compareByDescending<DailyJournalEntity> { it.dateKey }.thenByDescending { it.createdAt })
-                    .take(10)
-                if (todayJournals.isEmpty() && pastJournals.isEmpty()) {
-                    item(key = "feed_journal_empty") {
-                        Text(
-                            text = if (isEn) {
-                                "No journal entries yet. Tap the + button below to write one."
-                            } else {
-                                "Chưa có bài nhật ký nào. Nhấn nút + ở góc dưới để viết bài mới."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = DaySpaceTheme.colors.textSecondary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp)
-                        )
-                    }
-                } else {
-                    items(pastJournals, key = { "feed_past_journal_${it.id}" }) { past ->
-                        val timeStr = remember(past.createdAt) { formatClockTime(past.createdAt) }
-                        JournalFeedPost(
-                            displayName = displayName,
-                            initials = initials,
-                            avatarPath = avatarPath,
-                            journal = past,
-                            dateLabel = if (isEn) "Journal · ${past.dateKey} · $timeStr" else "Nhật ký · ${past.dateKey} · $timeStr",
-                            isToday = false,
-                            isEnglish = isEn,
-                            onEditJournal = { onOpenJournal(past) },
-                            onLongClick = { longPressedJournal = past },
-                            onPhotoClick = { paths -> previewPhotoPaths = paths },
-                            onDeleteJournal = { onDeleteJournal(past) }
-                        )
-                    }
-                }
-            }
-        }
-
-        // 4. Today's Habits Feed Post
-        if (state.habits.isNotEmpty() && "feed_habits" !in state.hiddenHomeFeedKeys && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.PLANS)) {
+        // 3. Today's Habits Feed Post
+        if (state.habits.isNotEmpty() && "feed_habits" !in state.hiddenHomeFeedKeys) {
             item(key = "feed_habits") {
                 val habitDoneCount = state.habits.count { it.id in todayHabitDoneIds }
                 val habitMeta = if (isEn) {
@@ -647,9 +590,9 @@ fun HomeScreen(
             }
         }
 
-        // 5. Upcoming Calendar Events Feed Post
-        val visibleEvents = if (selectedFilter == HomeFeedFilter.PLANS) allUpcomingEvents else upcomingEvents
-        if (visibleEvents.isNotEmpty() && "feed_events" !in state.hiddenHomeFeedKeys && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.PLANS)) {
+        // 4. Upcoming Calendar Events Feed Post
+        val visibleEvents = upcomingEvents
+        if (visibleEvents.isNotEmpty() && "feed_events" !in state.hiddenHomeFeedKeys) {
             item(key = "feed_events") {
                 val firstEv = visibleEvents.first()
                 FeedPostContainer(
@@ -706,9 +649,9 @@ fun HomeScreen(
             }
         }
 
-        // 6. Goals / Plans Feed Posts (slim summary on Home; tap to view details in Plans, short-hold for quick menu, long-hold to fly to Plans)
-        val visibleGoals = if (selectedFilter == HomeFeedFilter.PLANS) sortedGoals else sortedGoals.take(5)
-        if ((("RECENT" in enabledWidgets && selectedFilter == HomeFeedFilter.ALL) || selectedFilter == HomeFeedFilter.PLANS) && visibleGoals.isNotEmpty()) {
+        // 5. Goals / Plans Feed Posts (slim summary on Home; tap to view details in Plans, short-hold for quick menu, long-hold to fly to Plans)
+        val visibleGoals = sortedGoals.take(5)
+        if ("RECENT" in enabledWidgets && visibleGoals.isNotEmpty()) {
             items(visibleGoals, key = { "feed_goal_${it.id}" }) { goal ->
                 GoalFeedPost(
                     displayName = displayName,
@@ -726,8 +669,8 @@ fun HomeScreen(
             }
         }
 
-        // 7. Recent Notes Feed Posts
-        if ((("RECENT" in enabledWidgets && selectedFilter == HomeFeedFilter.ALL) || selectedFilter == HomeFeedFilter.NOTES) && recentNotes.isNotEmpty()) {
+        // 6. Recent Notes Feed Posts
+        if ("RECENT" in enabledWidgets && recentNotes.isNotEmpty()) {
             items(recentNotes, key = { "feed_note_${it.id}" }) { note ->
                 NoteFeedPost(
                     displayName = displayName,
@@ -745,8 +688,8 @@ fun HomeScreen(
             }
         }
 
-        // 8. Expenses Summary Feed Post
-        if (state.expenses.isNotEmpty() && "feed_expenses" !in state.hiddenHomeFeedKeys && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.FINANCE)) {
+        // 7. Expenses Summary Feed Post
+        if (state.expenses.isNotEmpty() && "feed_expenses" !in state.hiddenHomeFeedKeys) {
             item(key = "feed_expenses") {
                 ExpenseFeedPost(
                     displayName = displayName,
@@ -770,8 +713,8 @@ fun HomeScreen(
             }
         }
 
-        // 9. Photos Feed Posts (each uploaded folder/board & loose photo batch as its own post)
-        if ("PHOTOS" in enabledWidgets && state.collectionImages.isNotEmpty() && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.PHOTOS)) {
+        // 8. Photos Feed Posts (each uploaded folder/board & loose photo batch as its own post)
+        if ("PHOTOS" in enabledWidgets && state.collectionImages.isNotEmpty()) {
             val boardById = state.collections.associateBy { it.id }
             val photoPosts = state.collectionImages
                 .groupBy { it.collectionId }
@@ -1182,49 +1125,6 @@ private fun UserFeedPostCard(
                 layout = decodedMedia.layout,
                 onImageClick = { onPhotoClick(images) }
             )
-        }
-    }
-}
-
-@Composable
-private fun FilterChipStrip(
-    filters: List<HomeFeedFilter>,
-    selected: HomeFeedFilter,
-    isEnglish: Boolean,
-    onSelect: (HomeFeedFilter) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        filters.forEach { filter ->
-            val isSelected = filter == selected
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = if (isSelected) {
-                    DaySpaceTheme.colors.textPrimary
-                } else {
-                    DaySpaceTheme.colors.surfaceSubtle
-                },
-                modifier = Modifier
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable { onSelect(filter) }
-            ) {
-                Text(
-                    text = if (isEnglish) filter.labelEn else filter.labelVi,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.background
-                    } else {
-                        DaySpaceTheme.colors.textSecondary
-                    },
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                )
-            }
         }
     }
 }
