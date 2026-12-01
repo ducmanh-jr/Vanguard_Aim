@@ -10,11 +10,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -65,6 +63,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -747,19 +747,32 @@ private fun FeedPostContainer(
     content: @Composable ColumnScope.() -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val threadLineColor = DaySpaceTheme.colors.divider
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min)
+                .drawBehind {
+                    if (showThreadLine) {
+                        val lineX = 16.dp.toPx() + 19.dp.toPx()
+                        val startY = 14.dp.toPx() + 38.dp.toPx() + 6.dp.toPx()
+                        val endY = size.height - 14.dp.toPx()
+                        if (endY > startY) {
+                            drawLine(
+                                color = threadLineColor,
+                                start = Offset(lineX, startY),
+                                end = Offset(lineX, endY),
+                                strokeWidth = 1.5.dp.toPx()
+                            )
+                        }
+                    }
+                }
                 .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp)
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .width(40.dp)
-                    .fillMaxHeight()
+            Box(
+                modifier = Modifier.width(40.dp),
+                contentAlignment = Alignment.TopCenter
             ) {
                 UserFeedAvatar(
                     initials = initials,
@@ -767,15 +780,6 @@ private fun FeedPostContainer(
                     size = 38.dp,
                     showAddBadge = false
                 )
-                if (showThreadLine) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(1.5.dp)
-                            .weight(1f)
-                            .background(DaySpaceTheme.colors.divider)
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.width(12.dp))

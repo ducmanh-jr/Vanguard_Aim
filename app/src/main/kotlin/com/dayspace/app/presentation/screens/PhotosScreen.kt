@@ -94,11 +94,14 @@ fun PhotosScreen(
     var activePinId by remember { mutableStateOf<Long?>(null) }
     var saveToBoardTargets by remember { mutableStateOf<List<CollectionImageEntity>>(emptyList()) }
     var deleteConfirmImages by remember { mutableStateOf<List<CollectionImageEntity>>(emptyList()) }
+    var deleteConfirmBoards by remember { mutableStateOf<List<CollectionEntity>>(emptyList()) }
     var showNewAlbumDialog by remember { mutableStateOf(false) }
     var editingCollection by remember { mutableStateOf<CollectionEntity?>(null) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var selectedBoardIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
     val isSelectionMode = selectedIds.isNotEmpty()
+    val isBoardSelectionMode = selectedBoardIds.isNotEmpty()
     val activePin = activePinId?.let { id -> state.collectionImages.find { it.id == id } }
     val openBoard = openBoardId?.let { id -> state.collections.find { it.id == id } }
 
@@ -120,10 +123,11 @@ fun PhotosScreen(
         }
     }
 
-    BackHandler(enabled = activePin != null || openBoard != null || isSelectionMode) {
+    BackHandler(enabled = activePin != null || openBoard != null || isSelectionMode || isBoardSelectionMode) {
         when {
             activePin != null -> activePinId = null
             isSelectionMode -> selectedIds = emptySet()
+            isBoardSelectionMode -> selectedBoardIds = emptySet()
             openBoard != null -> openBoardId = null
         }
     }
@@ -206,7 +210,11 @@ fun PhotosScreen(
                         Column(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { selectedSubTab = idx }
+                                .clickable {
+                                    selectedSubTab = idx
+                                    selectedIds = emptySet()
+                                    selectedBoardIds = emptySet()
+                                }
                                 .padding(horizontal = 14.dp, vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
@@ -238,7 +246,22 @@ fun PhotosScreen(
                         collections = state.collections,
                         allImages = state.collectionImages,
                         isEnglish = isEn,
-                        onBoardClick = { board -> openBoardId = board.id },
+                        selectedBoardIds = selectedBoardIds,
+                        isBoardSelectionMode = isBoardSelectionMode,
+                        onBoardClick = { board ->
+                            if (isBoardSelectionMode) {
+                                selectedBoardIds = if (board.id in selectedBoardIds) {
+                                    selectedBoardIds - board.id
+                                } else {
+                                    selectedBoardIds + board.id
+                                }
+                            } else {
+                                openBoardId = board.id
+                            }
+                        },
+                        onBoardLongClick = { board ->
+                            selectedBoardIds = selectedBoardIds + board.id
+                        },
                         onCreateBoardClick = { showNewAlbumDialog = true },
                         onUploadFolderClick = { folderPicker.launch(null) }
                     )
@@ -471,6 +494,69 @@ fun PhotosScreen(
             }
         }
 
+        // Multi-select Batch Action Bar for Boards
+        if (isBoardSelectionMode && openBoard == null && activePin == null) {
+            val selectedBoards = state.collections.filter { it.id in selectedBoardIds }
+            Surface(
+                tonalElevation = 6.dp,
+                shadowElevation = 8.dp,
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 76.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IconButton(onClick = { selectedBoardIds = emptySet() }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = "Cancel")
+                    }
+                    Text(
+                        text = if (isEn) "${selectedBoards.size} boards" else "Đã chọn ${selectedBoards.size} Bảng",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    TextButton(
+                        onClick = {
+                            selectedBoardIds = if (selectedBoardIds.size == state.collections.size) {
+                                emptySet()
+                            } else {
+                                state.collections.map { it.id }.toSet()
+                            }
+                        }
+                    ) {
+                        Text(
+                            if (selectedBoardIds.size == state.collections.size) {
+                                if (isEn) "Deselect" else "Bỏ chọn"
+                            } else {
+                                if (isEn) "Select all" else "Chọn tất cả"
+                            }
+                        )
+                    }
+                    TextButton(
+                        enabled = selectedBoards.isNotEmpty(),
+                        onClick = { deleteConfirmBoards = selectedBoards }
+                    ) {
+                        Icon(
+                            Icons.Filled.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (isEn) "Delete" else "Xóa",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        }
+
         // Full-Screen Pin Detail Overlay
         if (activePin != null) {
             PinDetailOverlay(
@@ -646,6 +732,39 @@ fun PhotosScreen(
             },
             dismissButton = {
                 TextButton(onClick = { deleteConfirmImages = emptyList() }) {
+                    Text(if (isEn) "Cancel" else "Hủy")
+                }
+            }
+        )
+    }
+
+    // Delete Board(s) Confirmation Dialog
+    if (deleteConfirmBoards.isNotEmpty()) {
+        val count = deleteConfirmBoards.size
+        AlertDialog(
+            onDismissRequest = { deleteConfirmBoards = emptyList() },
+            title = { Text(if (isEn) "Delete selected boards" else "Xóa Bảng đã chọn") },
+            text = {
+                Text(
+                    if (isEn) {
+                        "Delete $count selected board(s)? Photos inside will stay in your gallery."
+                    } else {
+                        "Bạn có chắc muốn xóa $count Bảng đã chọn? Các ảnh bên trong vẫn được giữ lại trong Bộ sưu tập."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        deleteConfirmBoards.forEach { board -> onDeleteCollection(board) }
+                        selectedBoardIds = emptySet()
+                        deleteConfirmBoards = emptyList()
+                    }
+                ) { Text(if (isEn) "Delete" else "Xóa") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirmBoards = emptyList() }) {
                     Text(if (isEn) "Cancel" else "Hủy")
                 }
             }

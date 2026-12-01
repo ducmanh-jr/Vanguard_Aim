@@ -1,8 +1,10 @@
 package com.dayspace.app.presentation.screens.photos
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,14 +25,17 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PhotoAlbum
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,7 +62,10 @@ fun BoardsGridView(
     collections: List<CollectionEntity>,
     allImages: List<CollectionImageEntity>,
     isEnglish: Boolean,
+    selectedBoardIds: Set<Long> = emptySet(),
+    isBoardSelectionMode: Boolean = false,
     onBoardClick: (CollectionEntity) -> Unit,
+    onBoardLongClick: (CollectionEntity) -> Unit = {},
     onCreateBoardClick: () -> Unit,
     onUploadFolderClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -64,9 +73,9 @@ fun BoardsGridView(
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 96.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 110.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         items(collections, key = { "board_${it.id}" }) { board ->
             val boardImages = remember(allImages, board.id) {
@@ -76,7 +85,10 @@ fun BoardsGridView(
                 board = board,
                 images = boardImages,
                 isEnglish = isEnglish,
-                onClick = { onBoardClick(board) }
+                isSelectionMode = isBoardSelectionMode,
+                isSelected = board.id in selectedBoardIds,
+                onClick = { onBoardClick(board) },
+                onLongClick = { onBoardLongClick(board) }
             )
         }
 
@@ -159,24 +171,40 @@ fun BoardsGridView(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BoardCollageCard(
     board: CollectionEntity,
     images: List<CollectionImageEntity>,
     isEnglish: Boolean,
-    onClick: () -> Unit
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1.35f)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(
+                    width = if (isSelected) 2.5.dp else 0.5.dp,
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        DaySpaceTheme.colors.divider.copy(alpha = 0.25f)
+                    },
+                    shape = RoundedCornerShape(14.dp)
+                )
         ) {
             when {
                 images.isEmpty() -> {
@@ -260,6 +288,28 @@ private fun BoardCollageCard(
                             )
                         }
                     }
+                }
+            }
+
+            if (isSelectionMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primary
+                            else Color.Black.copy(alpha = 0.45f)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }

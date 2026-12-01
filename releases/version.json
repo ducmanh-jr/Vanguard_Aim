@@ -1,6 +1,6 @@
 {
-  "versionCode": 9,
-  "versionName": "1.0.8",
+  "versionCode": 10,
+  "versionName": "1.0.9",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Thêm tính năng Tải thư mục lên trong tab Bảng: tự động lấy toàn bộ ảnh trong thư mục và tạo thành Bảng trùng tên thư mục"
+  "changelog": "• Sửa lỗi văng app trên Trang chủ khi có từ 3 ảnh trở lên (lỗi IntrinsicSize + LazyRow)\n• Hỗ trợ nhấn giữ để chọn nhiều Bảng cùng lúc và xóa hàng loạt"
 }
