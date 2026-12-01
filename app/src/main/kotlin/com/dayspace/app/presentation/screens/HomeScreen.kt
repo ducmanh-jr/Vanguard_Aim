@@ -565,14 +565,29 @@ fun HomeScreen(
             }
         }
 
-        // 9. Photos Feed Post
+        // 9. Photos Feed Posts (each uploaded folder/board & loose photo batch as its own post)
         if ("PHOTOS" in enabledWidgets && state.collectionImages.isNotEmpty() && (selectedFilter == HomeFeedFilter.ALL || selectedFilter == HomeFeedFilter.PHOTOS)) {
-            item(key = "feed_photos") {
+            val boardById = state.collections.associateBy { it.id }
+            val photoPosts = state.collectionImages
+                .groupBy { it.collectionId }
+                .entries
+                .map { (colId, imgs) ->
+                    val sortedImgs = imgs.sortedByDescending { it.createdAt }
+                    val boardName = colId?.let { boardById[it]?.name }
+                    val latestTime = sortedImgs.firstOrNull()?.createdAt ?: 0L
+                    Triple(colId, boardName, sortedImgs) to latestTime
+                }
+                .sortedByDescending { it.second }
+                .map { it.first }
+                .take(10)
+
+            items(photoPosts, key = { (colId, _, _) -> "feed_photos_${colId ?: "loose"}" }) { (_, boardName, imgs) ->
                 PhotosFeedPost(
                     displayName = displayName,
                     initials = initials,
                     avatarPath = avatarPath,
-                    images = state.collectionImages,
+                    boardName = boardName,
+                    images = imgs,
                     isEnglish = isEn,
                     onPhotoClick = { onSelectTab(MainTab.PHOTOS) }
                 )
@@ -1488,27 +1503,40 @@ private fun PhotosFeedPost(
     displayName: String,
     initials: String,
     avatarPath: String,
+    boardName: String?,
     images: List<CollectionImageEntity>,
     isEnglish: Boolean,
     onPhotoClick: () -> Unit
 ) {
     val latest = images.first()
     val caption = latest.title.ifBlank { latest.description }
-    val paths = remember(images) { images.take(8).map { it.localFilePath } }
+    val paths = remember(images) { images.take(10).map { it.localFilePath } }
+    val relTime = formatRelativeTime(latest.createdAt, isEnglish)
+    val metaLabel = if (boardName != null) {
+        if (isEnglish) "Board \"$boardName\" · ${images.size} pins · $relTime"
+        else "Bảng \"$boardName\" · ${images.size} ảnh · $relTime"
+    } else {
+        if (isEnglish) "Photos · ${images.size} · $relTime"
+        else "Bộ sưu tập · ${images.size} ảnh · $relTime"
+    }
 
     FeedPostContainer(
         displayName = displayName,
         initials = initials,
         avatarPath = avatarPath,
-        metaLabel = if (isEnglish) {
-            "Photos · ${formatRelativeTime(latest.createdAt, true)}"
-        } else {
-            "Bộ sưu tập · ${formatRelativeTime(latest.createdAt, false)}"
-        },
+        metaLabel = metaLabel,
         showThreadLine = false,
         menuContent = { dismiss ->
             DropdownMenuItem(
-                text = { Text(if (isEnglish) "Open gallery" else "Mở bộ sưu tập") },
+                text = {
+                    Text(
+                        if (boardName != null) {
+                            if (isEnglish) "Open board \"$boardName\"" else "Mở Bảng \"$boardName\""
+                        } else {
+                            if (isEnglish) "Open gallery" else "Mở bộ sưu tập"
+                        }
+                    )
+                },
                 leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
                 onClick = {
                     dismiss()
