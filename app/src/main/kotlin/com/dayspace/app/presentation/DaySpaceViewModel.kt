@@ -423,6 +423,23 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun importFolderAsBoard(treeUri: Uri) {
+        viewModelScope.launch {
+            postFeedback("Đang nhập ảnh từ thư mục...")
+            runCatching { repo.importFolderAsBoard(treeUri) }
+                .onSuccess { (folderName, count) ->
+                    _storageBytes.value = repo.getImageStorageBytes()
+                    postFeedback(
+                        if (count > 0) "Đã tạo Bảng \"$folderName\" với $count ảnh"
+                        else "Không tìm thấy ảnh nào trong thư mục \"$folderName\""
+                    )
+                }
+                .onFailure {
+                    postFeedback("Không thể đọc thư mục đã chọn")
+                }
+        }
+    }
+
     suspend fun importRawImagePath(uri: Uri): String? {
         val path = repo.importRawImagePath(uri)
         _storageBytes.value = repo.getImageStorageBytes()

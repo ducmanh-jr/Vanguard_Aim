@@ -2,6 +2,7 @@ package com.dayspace.app.data.repository
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import com.dayspace.app.data.database.AppSettingsEntity
 import com.dayspace.app.data.database.CalendarEventEntity
 import com.dayspace.app.data.database.CollectionEntity
@@ -128,6 +129,87 @@ class DaySpaceRepository(private val context: Context) {
     }
 
     suspend fun importRawImagePath(uri: Uri): String? = imageStorage.importFromUri(uri)?.absolutePath
+
+    suspend fun importFolderAsBoard(treeUri: Uri): Pair<String, Int> = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+
+        var folderName = ""
+        resolver.query(
+            rootDocUri,
+            arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                folderName = cursor.getString(0).orEmpty().trim()
+            }
+        }
+        if (folderName.isBlank()) {
+            folderName = treeUri.lastPathSegment
+                ?.substringAfterLast(':')
+                ?.substringAfterLast('/')
+                ?.ifBlank { "Thư mục ảnh" }
+                ?: "Thư mục ảnh"
+        }
+
+        val imageUris = mutableListOf<Uri>()
+        val queue = ArrayDeque<String>()
+        queue.add(treeDocId)
+        val visited = mutableSetOf<String>()
+
+        while (queue.isNotEmpty()) {
+            val currentDocId = queue.removeFirst()
+            if (!visited.add(currentDocId)) continue
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, currentDocId)
+            resolver.query(
+                childrenUri,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE
+                ),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val docId = cursor.getString(0) ?: continue
+                    val name = cursor.getString(1).orEmpty()
+                    val mime = cursor.getString(2).orEmpty()
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        queue.add(docId)
+                    } else if (mime.startsWith("image/") || isImageExtension(name)) {
+                        imageUris.add(DocumentsContract.buildDocumentUriUsingTree(treeUri, docId))
+                    }
+                }
+            }
+        }
+
+        if (imageUris.isEmpty()) {
+            return@withContext folderName to 0
+        }
+
+        val existingBoard = db.collectionDao().getCollectionsOnce()
+            .find { it.name.equals(folderName, ignoreCase = true) }
+        val boardId = existingBoard?.id ?: upsertCollection(CollectionEntity(name = folderName))
+
+        var importedCount = 0
+        imageUris.forEach { imgUri ->
+            val id = importCollectionImage(imgUri, title = "", description = "", tags = "", collectionId = boardId)
+            if (id != null) importedCount++
+        }
+        folderName to importedCount
+    }
+
+    private fun isImageExtension(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.endsWith(".jpg") || lower.endsWith(".jpeg") ||
+            lower.endsWith(".png") || lower.endsWith(".webp") ||
+            lower.endsWith(".heic") || lower.endsWith(".gif")
+    }
 
     suspend fun updateAvatarFromUri(uri: Uri): String? {
         val newResult = imageStorage.importFromUri(uri) ?: return null

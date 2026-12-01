@@ -78,6 +78,7 @@ fun PhotosScreen(
     state: DaySpaceUiState,
     onAddPhotoClick: () -> Unit,
     onImportMultipleImages: (List<Uri>, Long?) -> Unit = { _, _ -> },
+    onImportFolderAsBoard: (Uri) -> Unit = {},
     onCreateCollection: (CollectionEntity) -> Unit,
     onDeleteCollection: (CollectionEntity) -> Unit,
     onUpdateImage: (CollectionImageEntity) -> Unit,
@@ -109,6 +110,14 @@ fun PhotosScreen(
             onImportMultipleImages(uris, pendingImportBoardId)
         }
         pendingImportBoardId = null
+    }
+
+    val folderPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            onImportFolderAsBoard(treeUri)
+        }
     }
 
     BackHandler(enabled = activePin != null || openBoard != null || isSelectionMode) {
@@ -230,7 +239,8 @@ fun PhotosScreen(
                         allImages = state.collectionImages,
                         isEnglish = isEn,
                         onBoardClick = { board -> openBoardId = board.id },
-                        onCreateBoardClick = { showNewAlbumDialog = true }
+                        onCreateBoardClick = { showNewAlbumDialog = true },
+                        onUploadFolderClick = { folderPicker.launch(null) }
                     )
                 } else {
                     // Tag Filter & Batch Import Strip

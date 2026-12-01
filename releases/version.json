@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "1.0.7",
+  "versionCode": 9,
+  "versionName": "1.0.8",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Làm mỏng viền & khoảng cách lưới Bộ sưu tập để ảnh hiển thị lớn hơn\n• Khắc phục lỗi văng app khi mở lại do AlarmManager trên một số dòng máy và trùng key ảnh"
+  "changelog": "• Thêm tính năng Tải thư mục lên trong tab Bảng: tự động lấy toàn bộ ảnh trong thư mục và tạo thành Bảng trùng tên thư mục"
 }
