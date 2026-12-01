@@ -59,7 +59,9 @@ data class DaySpaceUiState(
     val storageBytes: Long = 0L,
     val feedbackMessage: String? = null,
     val availableUpdate: AppUpdateInfo? = null,
-    val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle
+    val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
+    val photoGridColumns: Int = 2,
+    val pendingFolderInspection: DaySpaceRepository.FolderInspectionResult? = null
 ) {
     val isEnglish: Boolean get() = settings.language == AppLanguage.EN.code
 }
@@ -80,6 +82,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _storageBytes = MutableStateFlow(0L)
     private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
     private val _updateDownloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
+    private val _photoGridColumns = MutableStateFlow(2)
+    private val _pendingFolderInspection = MutableStateFlow<DaySpaceRepository.FolderInspectionResult?>(null)
     private var lastUpdateCheckMillis = 0L
 
     init {
@@ -132,8 +136,14 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         _isAccountSheetOpen,
         _isPinUnlocked,
         _isSettingsLoaded,
-        combine(_feedbackMessage, _storageBytes, _availableUpdate, _updateDownloadState) { f, s, u, d ->
-            ExtraFlags(f, s, u, d)
+        combine(
+            _feedbackMessage,
+            _storageBytes,
+            _availableUpdate,
+            _updateDownloadState,
+            combine(_photoGridColumns, _pendingFolderInspection) { cols, folder -> cols to folder }
+        ) { f, s, u, d, (cols, folder) ->
+            ExtraFlags(f, s, u, d, cols, folder)
         }
     ) { createOpen, accountOpen, pinUnlocked, settingsLoaded, extra ->
         ModalFlags(
@@ -144,7 +154,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             extra.feedback,
             extra.storage,
             extra.update,
-            extra.downloadState
+            extra.downloadState,
+            extra.photoGridColumns,
+            extra.pendingFolderInspection
         )
     }
 
@@ -180,7 +192,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             storageBytes = modal.storage,
             feedbackMessage = modal.feedback,
             availableUpdate = modal.availableUpdate,
-            updateDownloadState = modal.updateDownloadState
+            updateDownloadState = modal.updateDownloadState,
+            photoGridColumns = modal.photoGridColumns,
+            pendingFolderInspection = modal.pendingFolderInspection
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DaySpaceUiState())
 
@@ -423,7 +437,32 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setPhotoGridColumns(columns: Int) {
+        _photoGridColumns.value = columns.coerceIn(2, 4)
+    }
+
+    fun dismissFolderInspection() {
+        _pendingFolderInspection.value = null
+    }
+
     fun importFolderAsBoard(treeUri: Uri) {
+        viewModelScope.launch {
+            runCatching { repo.inspectFolderSubfolders(treeUri) }
+                .onSuccess { inspection ->
+                    if (inspection.subfolders.isEmpty()) {
+                        confirmImportMergedFolder(treeUri)
+                    } else {
+                        _pendingFolderInspection.value = inspection
+                    }
+                }
+                .onFailure {
+                    postFeedback("Không thể đọc thư mục đã chọn")
+                }
+        }
+    }
+
+    fun confirmImportMergedFolder(treeUri: Uri) {
+        _pendingFolderInspection.value = null
         viewModelScope.launch {
             postFeedback("Đang nhập ảnh từ thư mục...")
             runCatching { repo.importFolderAsBoard(treeUri) }
@@ -436,6 +475,28 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                 }
                 .onFailure {
                     postFeedback("Không thể đọc thư mục đã chọn")
+                }
+        }
+    }
+
+    fun confirmImportSelectedSubfolders(
+        treeUri: Uri,
+        selected: List<DaySpaceRepository.SubfolderEntry>
+    ) {
+        _pendingFolderInspection.value = null
+        if (selected.isEmpty()) return
+        viewModelScope.launch {
+            postFeedback("Đang nhập ${selected.size} thư mục...")
+            runCatching { repo.importSelectedSubfolders(treeUri, selected) }
+                .onSuccess { (boards, count) ->
+                    _storageBytes.value = repo.getImageStorageBytes()
+                    postFeedback(
+                        if (count > 0) "Đã tạo $boards Bảng với tổng cộng $count ảnh"
+                        else "Không tìm thấy ảnh nào trong các thư mục đã chọn"
+                    )
+                }
+                .onFailure {
+                    postFeedback("Không thể nhập các thư mục đã chọn")
                 }
         }
     }
@@ -609,7 +670,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val feedback: String?,
         val storage: Long,
         val update: AppUpdateInfo?,
-        val downloadState: UpdateDownloadState
+        val downloadState: UpdateDownloadState,
+        val photoGridColumns: Int,
+        val pendingFolderInspection: DaySpaceRepository.FolderInspectionResult?
     )
 
     private data class ModalFlags(
@@ -620,6 +683,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val feedback: String?,
         val storage: Long,
         val availableUpdate: AppUpdateInfo?,
-        val updateDownloadState: UpdateDownloadState
+        val updateDownloadState: UpdateDownloadState,
+        val photoGridColumns: Int,
+        val pendingFolderInspection: DaySpaceRepository.FolderInspectionResult?
     )
 }

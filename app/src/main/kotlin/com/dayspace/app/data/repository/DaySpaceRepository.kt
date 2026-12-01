@@ -106,7 +106,33 @@ class DaySpaceRepository(private val context: Context) {
 
     // Collections & Images
     suspend fun upsertCollection(collection: CollectionEntity): Long = db.collectionDao().upsertCollection(collection)
-    suspend fun deleteCollection(collection: CollectionEntity) = db.collectionDao().deleteCollection(collection)
+    suspend fun deleteCollection(collection: CollectionEntity) {
+        val allImages = db.collectionDao().getImagesOnce()
+        allImages.forEach { img ->
+            val extras = img.extraCollectionIds
+                .split(",")
+                .mapNotNull { it.trim().toLongOrNull() }
+            val allBoards = buildSet {
+                img.collectionId?.let { add(it) }
+                addAll(extras)
+            }
+            if (collection.id in allBoards) {
+                val remaining = (allBoards - collection.id).sorted()
+                if (remaining.isEmpty()) {
+                    db.collectionDao().deleteImage(img)
+                    imageStorage.deleteFile(img.localFilePath)
+                } else {
+                    db.collectionDao().upsertImage(
+                        img.copy(
+                            collectionId = remaining.firstOrNull(),
+                            extraCollectionIds = if (remaining.size > 1) remaining.drop(1).joinToString(",") else ""
+                        )
+                    )
+                }
+            }
+        }
+        db.collectionDao().deleteCollection(collection)
+    }
 
     suspend fun importCollectionImage(
         uri: Uri,
@@ -132,11 +158,91 @@ class DaySpaceRepository(private val context: Context) {
 
     suspend fun importRawImagePath(uri: Uri): String? = imageStorage.importFromUri(uri)?.absolutePath
 
-    suspend fun importFolderAsBoard(treeUri: Uri): Pair<String, Int> = withContext(Dispatchers.IO) {
+    data class SubfolderEntry(val docId: String, val name: String)
+    data class FolderInspectionResult(
+        val treeUri: Uri,
+        val rootName: String,
+        val subfolders: List<SubfolderEntry>
+    )
+
+    suspend fun inspectFolderSubfolders(treeUri: Uri): FolderInspectionResult = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
-        val rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+        val rootName = resolveFolderDisplayName(treeUri, treeDocId)
 
+        val subfolders = mutableListOf<SubfolderEntry>()
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+        resolver.query(
+            childrenUri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            ),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val docId = cursor.getString(0) ?: continue
+                val name = cursor.getString(1).orEmpty().trim()
+                val mime = cursor.getString(2).orEmpty()
+                if (mime == DocumentsContract.Document.MIME_TYPE_DIR && name.isNotBlank()) {
+                    subfolders.add(SubfolderEntry(docId, name))
+                }
+            }
+        }
+        FolderInspectionResult(
+            treeUri = treeUri,
+            rootName = rootName,
+            subfolders = subfolders.sortedBy { it.name.lowercase() }
+        )
+    }
+
+    suspend fun importSelectedSubfolders(
+        treeUri: Uri,
+        subfolders: List<SubfolderEntry>
+    ): Pair<Int, Int> = withContext(Dispatchers.IO) {
+        var boardsCreated = 0
+        var totalImported = 0
+        subfolders.forEach { folder ->
+            val imageUris = collectImageUrisFromDocTree(treeUri, folder.docId)
+            if (imageUris.isNotEmpty()) {
+                val existingBoard = db.collectionDao().getCollectionsOnce()
+                    .find { it.name.equals(folder.name, ignoreCase = true) }
+                val boardId = existingBoard?.id ?: upsertCollection(CollectionEntity(name = folder.name))
+                val importedResults = imageUris.mapNotNull { imgUri ->
+                    imageStorage.importFromUri(imgUri)
+                }.sortedBy { it.capturedAtMillis }
+
+                val batchNow = System.currentTimeMillis()
+                val total = importedResults.size
+                importedResults.forEachIndexed { index, saved ->
+                    val batchTimestamp = batchNow - (total - 1 - index).toLong()
+                    db.collectionDao().upsertImage(
+                        CollectionImageEntity(
+                            collectionId = boardId,
+                            localFilePath = saved.absolutePath,
+                            title = "",
+                            description = "",
+                            tags = "",
+                            aspectRatio = saved.aspectRatio,
+                            createdAt = batchTimestamp
+                        )
+                    )
+                }
+                if (total > 0) {
+                    boardsCreated++
+                    totalImported += total
+                }
+            }
+        }
+        boardsCreated to totalImported
+    }
+
+    private fun resolveFolderDisplayName(treeUri: Uri, treeDocId: String): String {
+        val resolver = context.contentResolver
+        val rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
         var folderName = ""
         resolver.query(
             rootDocUri,
@@ -156,10 +262,14 @@ class DaySpaceRepository(private val context: Context) {
                 ?.ifBlank { "Thư mục ảnh" }
                 ?: "Thư mục ảnh"
         }
+        return folderName
+    }
 
+    private fun collectImageUrisFromDocTree(treeUri: Uri, startDocId: String): List<Uri> {
+        val resolver = context.contentResolver
         val imageUris = mutableListOf<Uri>()
         val queue = ArrayDeque<String>()
-        queue.add(treeDocId)
+        queue.add(startDocId)
         val visited = mutableSetOf<String>()
 
         while (queue.isNotEmpty()) {
@@ -189,6 +299,13 @@ class DaySpaceRepository(private val context: Context) {
                 }
             }
         }
+        return imageUris
+    }
+
+    suspend fun importFolderAsBoard(treeUri: Uri): Pair<String, Int> = withContext(Dispatchers.IO) {
+        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val folderName = resolveFolderDisplayName(treeUri, treeDocId)
+        val imageUris = collectImageUrisFromDocTree(treeUri, treeDocId)
 
         if (imageUris.isEmpty()) {
             return@withContext folderName to 0

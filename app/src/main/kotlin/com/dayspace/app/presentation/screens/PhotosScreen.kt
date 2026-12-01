@@ -96,6 +96,7 @@ fun PhotosScreen(
     onAddPhotoClick: () -> Unit,
     onImportMultipleImages: (List<Uri>, Long?) -> Unit = { _, _ -> },
     onImportFolderAsBoard: (Uri) -> Unit = {},
+    onSetGridColumns: (Int) -> Unit = {},
     onCreateCollection: (CollectionEntity) -> Unit,
     onDeleteCollection: (CollectionEntity) -> Unit,
     onUpdateImage: (CollectionImageEntity) -> Unit,
@@ -111,7 +112,7 @@ fun PhotosScreen(
     var timeFilter by remember { mutableStateOf(PhotoTimeFilter.ALL) }
     var sortOldestFirst by remember { mutableStateOf(false) }
     var showTimeMenu by remember { mutableStateOf(false) }
-    var gridColumns by remember { mutableIntStateOf(2) } // 2, 3, or 4 columns
+    val gridColumns = state.photoGridColumns
     var activePinId by remember { mutableStateOf<Long?>(null) }
     var saveToBoardTargets by remember { mutableStateOf<List<CollectionImageEntity>>(emptyList()) }
     var deleteConfirmImages by remember { mutableStateOf<List<CollectionImageEntity>>(emptyList()) }
@@ -393,11 +394,13 @@ fun PhotosScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(18.dp))
                                 .clickable {
-                                    gridColumns = when (gridColumns) {
-                                        2 -> 3
-                                        3 -> 4
-                                        else -> 2
-                                    }
+                                    onSetGridColumns(
+                                        when (gridColumns) {
+                                            2 -> 3
+                                            3 -> 4
+                                            else -> 2
+                                        }
+                                    )
                                 }
                         ) {
                             Row(
@@ -563,11 +566,11 @@ fun PhotosScreen(
                                                 val zoomChange = event.calculateZoom()
                                                 cumulativeZoom *= zoomChange
                                                 if (cumulativeZoom < 0.80f) {
-                                                    gridColumns = (gridColumns + 1).coerceAtMost(4)
+                                                    onSetGridColumns((gridColumns + 1).coerceAtMost(4))
                                                     changedInGesture = true
                                                     event.changes.forEach { it.consume() }
                                                 } else if (cumulativeZoom > 1.22f) {
-                                                    gridColumns = (gridColumns - 1).coerceAtLeast(2)
+                                                    onSetGridColumns((gridColumns - 1).coerceAtLeast(2))
                                                     changedInGesture = true
                                                     event.changes.forEach { it.consume() }
                                                 }
@@ -924,9 +927,9 @@ fun PhotosScreen(
             text = {
                 Text(
                     if (isEn) {
-                        "Delete $count selected board(s)? Photos inside will stay in your gallery."
+                        "Delete $count selected board(s)? Photos belonging only to these boards will also be removed."
                     } else {
-                        "Bạn có chắc muốn xóa $count Bảng đã chọn? Các ảnh bên trong vẫn được giữ lại trong Bộ sưu tập."
+                        "Bạn có chắc muốn xóa $count Bảng đã chọn? Các ảnh chỉ thuộc Bảng này cũng sẽ bị xóa khỏi Bộ sưu tập."
                     }
                 )
             },

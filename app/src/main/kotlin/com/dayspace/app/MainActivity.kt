@@ -20,19 +20,26 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -41,7 +48,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -288,6 +297,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         onAddPhotoClick = { viewModel.setCreateSheetOpen(true) },
                         onImportMultipleImages = { uris, colId -> viewModel.importMultipleImages(uris, colId) },
                         onImportFolderAsBoard = { treeUri -> viewModel.importFolderAsBoard(treeUri) },
+                        onSetGridColumns = { cols -> viewModel.setPhotoGridColumns(cols) },
                         onCreateCollection = { viewModel.saveCollection(it) },
                         onDeleteCollection = { viewModel.deleteCollection(it) },
                         onUpdateImage = { viewModel.updateImage(it) },
@@ -419,6 +429,101 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                     TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
                         Text("Để sau")
                     }
+                }
+            }
+        )
+    }
+
+    state.pendingFolderInspection?.let { inspection ->
+        var selectedDocIds by remember(inspection.treeUri) {
+            mutableStateOf(inspection.subfolders.map { it.docId }.toSet())
+        }
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissFolderInspection() },
+            title = { Text("Chọn thư mục tải lên (${inspection.subfolders.size})") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Thư mục \"${inspection.rootName}\" có ${inspection.subfolders.size} thư mục con. Chọn các thư mục để tạo thành từng Bảng riêng:",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        TextButton(
+                            onClick = {
+                                selectedDocIds = if (selectedDocIds.size == inspection.subfolders.size) {
+                                    emptySet()
+                                } else {
+                                    inspection.subfolders.map { it.docId }.toSet()
+                                }
+                            }
+                        ) {
+                            Text(
+                                if (selectedDocIds.size == inspection.subfolders.size) "Bỏ chọn tất cả"
+                                else "Chọn tất cả"
+                            )
+                        }
+                        TextButton(
+                            onClick = { viewModel.confirmImportMergedFolder(inspection.treeUri) }
+                        ) {
+                            Text("Gộp thành 1 Bảng")
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                    ) {
+                        items(inspection.subfolders, key = { it.docId }) { sub ->
+                            val checked = sub.docId in selectedDocIds
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedDocIds = if (checked) {
+                                            selectedDocIds - sub.docId
+                                        } else {
+                                            selectedDocIds + sub.docId
+                                        }
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { isChecked ->
+                                        selectedDocIds = if (isChecked) {
+                                            selectedDocIds + sub.docId
+                                        } else {
+                                            selectedDocIds - sub.docId
+                                        }
+                                    }
+                                )
+                                Text(
+                                    text = sub.name,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = selectedDocIds.isNotEmpty(),
+                    onClick = {
+                        val chosen = inspection.subfolders.filter { it.docId in selectedDocIds }
+                        viewModel.confirmImportSelectedSubfolders(inspection.treeUri, chosen)
+                    }
+                ) {
+                    Text("Tạo ${selectedDocIds.size} Bảng")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissFolderInspection() }) {
+                    Text("Hủy")
                 }
             }
         )

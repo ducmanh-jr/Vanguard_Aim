@@ -1,6 +1,6 @@
 {
-  "versionCode": 14,
-  "versionName": "1.0.13",
+  "versionCode": 15,
+  "versionName": "1.0.14",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Bỏ thanh lướt nhanh bên cạnh ở Bộ sưu tập\n• Chuẩn hóa thứ tự ảnh: ảnh tải lẻ luôn ở đầu theo thời gian tải lên; ảnh tải theo thư mục xếp theo thời gian tải thư mục và sắp xếp nội bộ theo ngày chụp mới nhất"
+  "changelog": "• Xóa Bảng sẽ xóa luôn ảnh chỉ thuộc Bảng đó khỏi Khám phá\n• Giữ nguyên số cột (2/3/4 cột) khi chuyển qua lại giữa các tab\n• Hỗ trợ chọn nhiều thư mục con cùng lúc khi tải thư mục cha lên để tạo nhiều Bảng"
 }
