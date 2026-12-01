@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -52,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.ExpenseEntity
 import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
@@ -84,6 +88,7 @@ fun FilesScreen(
     onOpenFolder: (UtilityFolderType?) -> Unit,
     onOpenJournalToday: () -> Unit,
     onOpenJournalDate: (String) -> Unit,
+    onDeleteJournal: (DailyJournalEntity) -> Unit,
     onNavigatePlans: () -> Unit,
     onSaveTask: (TaskEntity) -> Unit,
     onToggleTaskDone: (TaskEntity) -> Unit,
@@ -106,6 +111,10 @@ fun FilesScreen(
 
     var overflowExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
     var editingExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
+    var deleteConfirmExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
+
+    var overflowJournal by remember { mutableStateOf<DailyJournalEntity?>(null) }
+    var deleteConfirmJournal by remember { mutableStateOf<DailyJournalEntity?>(null) }
 
     val openFolder = state.openFolder
 
@@ -289,7 +298,7 @@ fun FilesScreen(
                             iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             isStarred = j.rating >= 4,
                             onClick = { onOpenJournalDate(j.dateKey) },
-                            onMoreClick = { onOpenJournalDate(j.dateKey) }
+                            onMoreClick = { overflowJournal = j }
                         )
                     }
                 }
@@ -453,11 +462,55 @@ fun FilesScreen(
                     overflowExpense = null
                 }
                 SheetActionRow(Icons.Filled.Delete, "Xóa giao dịch", isDestructive = true) {
-                    onDeleteExpense(exp)
+                    deleteConfirmExpense = exp
                     overflowExpense = null
                 }
             }
         }
+    }
+
+    // 3-dot Overflow Bottom Sheet for Journal
+    overflowJournal?.let { journal ->
+        ModalBottomSheet(onDismissRequest = { overflowJournal = null }) {
+            Column(modifier = Modifier.padding(bottom = 24.dp)) {
+                Text("Nhật ký ${journal.dateKey}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                SheetActionRow(Icons.Filled.Edit, "Mở / Chỉnh sửa nhật ký") {
+                    onOpenJournalDate(journal.dateKey)
+                    overflowJournal = null
+                }
+                SheetActionRow(Icons.Filled.Delete, "Xóa nhật ký", isDestructive = true) {
+                    deleteConfirmJournal = journal
+                    overflowJournal = null
+                }
+            }
+        }
+    }
+
+    // Confirm Delete Journal Dialog
+    deleteConfirmJournal?.let { journal ->
+        AlertDialog(
+            onDismissRequest = { deleteConfirmJournal = null },
+            title = { Text("Xác nhận xóa nhật ký") },
+            text = { Text("Bạn có chắc muốn xóa nhật ký ngày ${journal.dateKey}?") },
+            confirmButton = {
+                Button(onClick = { onDeleteJournal(journal); deleteConfirmJournal = null }) { Text("Xóa") }
+            },
+            dismissButton = { TextButton(onClick = { deleteConfirmJournal = null }) { Text("Hủy") } }
+        )
+    }
+
+    // Confirm Delete Expense Dialog
+    deleteConfirmExpense?.let { exp ->
+        AlertDialog(
+            onDismissRequest = { deleteConfirmExpense = null },
+            title = { Text("Xác nhận xóa giao dịch") },
+            text = { Text("Bạn có chắc muốn xóa khoản \"${exp.title}\"?") },
+            confirmButton = {
+                Button(onClick = { onDeleteExpense(exp); deleteConfirmExpense = null }) { Text("Xóa") }
+            },
+            dismissButton = { TextButton(onClick = { deleteConfirmExpense = null }) { Text("Hủy") } }
+        )
     }
 
     // Confirm Delete Task Dialog
@@ -484,18 +537,38 @@ fun FilesScreen(
         var desc by remember(task.id) { mutableStateOf(task.description) }
         var category by remember(task.id) { mutableStateOf(task.category) }
         var priority by remember(task.id) { mutableStateOf(task.priority) }
+        var status by remember(task.id) { mutableStateOf(task.status) }
+        var isImportant by remember(task.id) { mutableStateOf(task.isImportant) }
         AlertDialog(
             onDismissRequest = { editingTask = null },
             title = { Text("Chỉnh sửa công việc") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tiêu đề") }, singleLine = true)
                     OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Mô tả") }, minLines = 2)
                     OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Danh mục") }, singleLine = true)
+                    Text("Mức ưu tiên", style = MaterialTheme.typography.labelMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TaskPriority.entries.forEach { p ->
                             FilterChip(selected = priority == p.name, onClick = { priority = p.name }, label = { Text(p.labelVi) })
                         }
+                    }
+                    Text("Trạng thái", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TaskStatus.entries.forEach { s ->
+                            FilterChip(selected = status == s.name, onClick = { status = s.name }, label = { Text(s.labelVi) })
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Đánh dấu quan trọng")
+                        Switch(checked = isImportant, onCheckedChange = { isImportant = it })
                     }
                 }
             },
@@ -503,7 +576,7 @@ fun FilesScreen(
                 Button(
                     enabled = title.isNotBlank(),
                     onClick = {
-                        onSaveTask(task.copy(title = title.trim(), description = desc.trim(), category = category.trim(), priority = priority))
+                        onSaveTask(task.copy(title = title.trim(), description = desc.trim(), category = category.trim(), priority = priority, status = status, isImportant = isImportant))
                         editingTask = null
                     }
                 ) { Text("Lưu") }
@@ -543,13 +616,18 @@ fun FilesScreen(
     // Edit Expense Dialog
     editingExpense?.let { exp ->
         var title by remember(exp.id) { mutableStateOf(exp.title) }
-        var amountText by remember(exp.id) { mutableStateOf(exp.amount.toLong().toString()) }
+        var amountText by remember(exp.id) { mutableStateOf(if (exp.amount % 1.0 == 0.0) exp.amount.toLong().toString() else exp.amount.toString()) }
         var category by remember(exp.id) { mutableStateOf(exp.category) }
+        var isIncome by remember(exp.id) { mutableStateOf(exp.isIncome) }
         AlertDialog(
             onDismissRequest = { editingExpense = null },
             title = { Text("Chỉnh sửa giao dịch") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !isIncome, onClick = { isIncome = false }, label = { Text("Chi tiêu") })
+                        FilterChip(selected = isIncome, onClick = { isIncome = true }, label = { Text("Thu nhập") })
+                    }
                     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tên khoản") }, singleLine = true)
                     OutlinedTextField(value = amountText, onValueChange = { amountText = it }, label = { Text("Số tiền") }, singleLine = true)
                     OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Danh mục") }, singleLine = true)
@@ -561,7 +639,7 @@ fun FilesScreen(
                     enabled = title.isNotBlank() && parsedAmount != null,
                     onClick = {
                         if (parsedAmount != null) {
-                            onSaveExpense(exp.copy(title = title.trim(), amount = parsedAmount, category = category.trim()))
+                            onSaveExpense(exp.copy(title = title.trim(), amount = parsedAmount, isIncome = isIncome, category = category.trim()))
                         }
                         editingExpense = null
                     }

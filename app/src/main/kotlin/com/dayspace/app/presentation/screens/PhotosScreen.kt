@@ -20,8 +20,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Delete
@@ -69,6 +71,7 @@ fun PhotosScreen(
     state: DaySpaceUiState,
     onAddPhotoClick: () -> Unit,
     onCreateCollection: (CollectionEntity) -> Unit,
+    onDeleteCollection: (CollectionEntity) -> Unit,
     onUpdateImage: (CollectionImageEntity) -> Unit,
     onDeleteImage: (CollectionImageEntity) -> Unit,
     modifier: Modifier = Modifier
@@ -77,7 +80,9 @@ fun PhotosScreen(
     var selectedCollectionId by remember { mutableStateOf<Long?>(null) }
     var photoSearch by remember { mutableStateOf("") }
     var detailImage by remember { mutableStateOf<CollectionImageEntity?>(null) }
+    var deleteConfirmImage by remember { mutableStateOf<CollectionImageEntity?>(null) }
     var showNewAlbumDialog by remember { mutableStateOf(false) }
+    var editingCollection by remember { mutableStateOf<CollectionEntity?>(null) }
 
     val subTabs = listOf(
         Triple(0, Icons.Filled.PhotoLibrary, "Khoảnh khắc"),
@@ -149,9 +154,11 @@ fun PhotosScreen(
 
         // Album filter chips when viewing Albums or All (borderless Fluent 2 pills)
         if (selectedSubTab == 1 || state.collections.isNotEmpty()) {
+            val selectedCol = state.collections.find { it.id == selectedCollectionId }
             val albumItems = buildList {
                 add("ALL" to "Tất cả (${state.collectionImages.size})")
                 state.collections.forEach { add(it.id.toString() to it.name) }
+                if (selectedCol != null) add("EDIT_ALBUM" to "Sửa album")
                 add("NEW" to "+ Album")
             }
             com.dayspace.app.ui.components.OneDrivePillStrip(
@@ -161,6 +168,7 @@ fun PhotosScreen(
                     when (key) {
                         "ALL" -> selectedCollectionId = null
                         "NEW" -> showNewAlbumDialog = true
+                        "EDIT_ALBUM" -> editingCollection = selectedCol
                         else -> selectedCollectionId = key.toLongOrNull()
                     }
                 }
@@ -298,45 +306,105 @@ fun PhotosScreen(
         )
     }
 
+    // Edit / Delete Album dialog
+    editingCollection?.let { col ->
+        var name by remember(col.id) { mutableStateOf(col.name) }
+        var desc by remember(col.id) { mutableStateOf(col.description) }
+        AlertDialog(
+            onDismissRequest = { editingCollection = null },
+            title = { Text("Quản lý bộ sưu tập") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Tên bộ sưu tập") }, singleLine = true)
+                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Mô tả") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = name.isNotBlank(),
+                    onClick = {
+                        onCreateCollection(col.copy(name = name.trim(), description = desc.trim()))
+                        editingCollection = null
+                    }
+                ) { Text("Lưu") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        onDeleteCollection(col)
+                        if (selectedCollectionId == col.id) selectedCollectionId = null
+                        editingCollection = null
+                    }) { Text("Xóa album", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { editingCollection = null }) { Text("Hủy") }
+                }
+            }
+        )
+    }
+
     // Image Detail & Edit Dialog
     detailImage?.let { img ->
         var title by remember(img.id) { mutableStateOf(img.title) }
         var desc by remember(img.id) { mutableStateOf(img.description) }
         var tags by remember(img.id) { mutableStateOf(img.tags) }
+        var colId by remember(img.id) { mutableStateOf(img.collectionId) }
         AlertDialog(
             onDismissRequest = { detailImage = null },
             title = { Text(img.title.ifBlank { "Chi tiết hình ảnh" }) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AsyncImage(
-                        model = File(img.localFilePath),
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.dayspace.app.ui.components.DaySpaceSafeImage(
+                        path = img.localFilePath,
                         contentDescription = img.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(220.dp)
+                            .height(200.dp)
                             .clip(RoundedCornerShape(12.dp))
                     )
                     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tiêu đề") }, singleLine = true)
                     OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Chú thích") }, minLines = 2)
                     OutlinedTextField(value = tags, onValueChange = { tags = it }, label = { Text("Thẻ (tag)") }, singleLine = true)
+                    if (state.collections.isNotEmpty()) {
+                        Text("Album:", style = MaterialTheme.typography.labelMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(selected = colId == null, onClick = { colId = null }, label = { Text("Không có") })
+                            state.collections.forEach { col ->
+                                FilterChip(selected = colId == col.id, onClick = { colId = col.id }, label = { Text(col.name) })
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(onClick = {
-                    onUpdateImage(img.copy(title = title.trim(), description = desc.trim(), tags = tags.trim()))
+                    onUpdateImage(img.copy(title = title.trim(), description = desc.trim(), tags = tags.trim(), collectionId = colId))
                     detailImage = null
                 }) { Text("Lưu") }
             },
             dismissButton = {
                 Row {
                     TextButton(onClick = {
-                        onDeleteImage(img)
+                        deleteConfirmImage = img
                         detailImage = null
                     }) { Text("Xóa", color = MaterialTheme.colorScheme.error) }
                     TextButton(onClick = { detailImage = null }) { Text("Đóng") }
                 }
             }
+        )
+    }
+
+    deleteConfirmImage?.let { img ->
+        AlertDialog(
+            onDismissRequest = { deleteConfirmImage = null },
+            title = { Text("Xác nhận xóa ảnh") },
+            text = { Text("Bạn có chắc muốn xóa ảnh này khỏi Bộ sưu tập?") },
+            confirmButton = {
+                Button(onClick = { onDeleteImage(img); deleteConfirmImage = null }) { Text("Xóa") }
+            },
+            dismissButton = { TextButton(onClick = { deleteConfirmImage = null }) { Text("Hủy") } }
         )
     }
 }

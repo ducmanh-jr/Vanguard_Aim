@@ -1,0 +1,122 @@
+package com.dayspace.app
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.dayspace.app.data.database.CalendarEventEntity
+import com.dayspace.app.data.database.CollectionEntity
+import com.dayspace.app.data.database.CollectionImageEntity
+import com.dayspace.app.data.database.DailyJournalEntity
+import com.dayspace.app.data.database.DaySpaceDatabase
+import com.dayspace.app.data.database.ExpenseEntity
+import com.dayspace.app.data.database.GoalEntity
+import com.dayspace.app.data.database.HabitEntity
+import com.dayspace.app.data.database.HabitRecordEntity
+import com.dayspace.app.data.database.NoteEntity
+import com.dayspace.app.data.database.TaskEntity
+import com.dayspace.app.domain.model.TaskStatus
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class DaySpaceDatabaseCrudTest {
+    private lateinit var db: DaySpaceDatabase
+
+    @Before
+    fun setup() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        db = Room.inMemoryDatabaseBuilder(context, DaySpaceDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    @Test
+    fun taskCrud_insertUpdateDelete_worksAccurately() = runBlocking {
+        val id = db.taskDao().upsert(TaskEntity(title = "Task 1"))
+        val inserted = db.taskDao().getAllOnce().first { it.id == id }
+        assertEquals("Task 1", inserted.title)
+
+        db.taskDao().upsert(inserted.copy(title = "Task 1 Updated", status = TaskStatus.DONE.name))
+        val updated = db.taskDao().getAllOnce().first { it.id == id }
+        assertEquals("Task 1 Updated", updated.title)
+        assertEquals(TaskStatus.DONE.name, updated.status)
+
+        db.taskDao().delete(updated)
+        assertTrue(db.taskDao().getAllOnce().none { it.id == id })
+    }
+
+    @Test
+    fun habitUpsert_preservesHabitRecordsWithoutCascadeDelete() = runBlocking {
+        val habitId = db.habitDao().upsertHabit(HabitEntity(title = "Drink Water"))
+        db.habitDao().upsertRecord(HabitRecordEntity(habitId = habitId, dateKey = "2026-12-01"))
+
+        val existingHabit = db.habitDao().getHabitsOnce().first { it.id == habitId }
+        db.habitDao().upsertHabit(existingHabit.copy(title = "Drink 2L Water"))
+
+        val records = db.habitDao().getRecordsOnce().filter { it.habitId == habitId }
+        assertEquals(1, records.size)
+        assertEquals("2026-12-01", records.first().dateKey)
+    }
+
+    @Test
+    fun collectionUpsert_preservesImagesWithoutNullingCollectionId() = runBlocking {
+        val colId = db.collectionDao().upsertCollection(CollectionEntity(name = "Travel"))
+        db.collectionDao().upsertImage(CollectionImageEntity(collectionId = colId, localFilePath = "/tmp/a.jpg", title = "Beach"))
+
+        val existingCol = db.collectionDao().getCollectionsOnce().first { it.id == colId }
+        db.collectionDao().upsertCollection(existingCol.copy(name = "Summer Travel"))
+
+        val images = db.collectionDao().getImagesOnce()
+        assertEquals(1, images.size)
+        assertEquals(colId, images.first().collectionId)
+    }
+
+    @Test
+    fun journalGoalsEventsNotesExpenses_crudWorks() = runBlocking {
+        db.dailyJournalDao().upsert(DailyJournalEntity(dateKey = "2026-12-01", completedSummary = "Done A"))
+        val j = db.dailyJournalDao().getByDateOnce("2026-12-01")!!
+        db.dailyJournalDao().upsert(j.copy(completedSummary = "Done B"))
+        assertEquals("Done B", db.dailyJournalDao().getByDateOnce("2026-12-01")?.completedSummary)
+        db.dailyJournalDao().delete(j)
+        assertEquals(0, db.dailyJournalDao().getAllOnce().size)
+
+        val gId = db.goalDao().upsert(GoalEntity(title = "Goal A", progressPercent = 20))
+        val g = db.goalDao().getAllOnce().first { it.id == gId }
+        db.goalDao().upsert(g.copy(progressPercent = 80))
+        assertEquals(80, db.goalDao().getAllOnce().first { it.id == gId }.progressPercent)
+        db.goalDao().delete(g)
+        assertTrue(db.goalDao().getAllOnce().isEmpty())
+
+        val eId = db.calendarEventDao().upsert(CalendarEventEntity(title = "Meeting", startMillis = 1000L, endMillis = 2000L))
+        val ev = db.calendarEventDao().getAllOnce().first { it.id == eId }
+        db.calendarEventDao().upsert(ev.copy(title = "Updated Meeting"))
+        assertEquals("Updated Meeting", db.calendarEventDao().getAllOnce().first { it.id == eId }.title)
+        db.calendarEventDao().delete(ev)
+        assertTrue(db.calendarEventDao().getAllOnce().isEmpty())
+
+        val nId = db.noteDao().upsert(NoteEntity(title = "Note 1"))
+        val n = db.noteDao().getAllOnce().first { it.id == nId }
+        db.noteDao().upsert(n.copy(isTrashed = true))
+        assertTrue(db.noteDao().getAllOnce().first { it.id == nId }.isTrashed)
+        db.noteDao().delete(n)
+        assertTrue(db.noteDao().getAllOnce().isEmpty())
+
+        val expId = db.expenseDao().upsert(ExpenseEntity(title = "Coffee", amount = 35000.0))
+        val exp = db.expenseDao().getAllOnce().first { it.id == expId }
+        db.expenseDao().upsert(exp.copy(amount = 40000.0))
+        assertEquals(40000.0, db.expenseDao().getAllOnce().first { it.id == expId }.amount, 0.01)
+        db.expenseDao().delete(exp)
+        assertTrue(db.expenseDao().getAllOnce().isEmpty())
+    }
+}

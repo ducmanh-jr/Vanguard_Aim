@@ -235,6 +235,13 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun deleteJournal(journal: DailyJournalEntity) {
+        viewModelScope.launch {
+            repo.deleteJournal(journal)
+            postFeedback("Đã xóa nhật ký ngày ${journal.dateKey}")
+        }
+    }
+
     // Goals
     fun saveGoal(goal: GoalEntity) {
         viewModelScope.launch {

@@ -67,8 +67,13 @@ class DaySpaceRepository(private val context: Context) {
     suspend fun deleteTask(task: TaskEntity) = db.taskDao().delete(task)
 
     // Journals
-    suspend fun upsertJournal(journal: DailyJournalEntity): Long =
-        db.dailyJournalDao().upsert(journal.copy(updatedAt = System.currentTimeMillis()))
+    suspend fun upsertJournal(journal: DailyJournalEntity): Long {
+        val existing = db.dailyJournalDao().getByDateOnce(journal.dateKey)
+        val target = if (existing != null && journal.id == 0L) journal.copy(id = existing.id) else journal
+        return db.dailyJournalDao().upsert(target.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun deleteJournal(journal: DailyJournalEntity) = db.dailyJournalDao().delete(journal)
 
     suspend fun getJournalByDateOnce(dateKey: String): DailyJournalEntity? =
         db.dailyJournalDao().getByDateOnce(dateKey)

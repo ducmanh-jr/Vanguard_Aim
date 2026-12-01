@@ -450,11 +450,14 @@ fun GlobalSearchOverlay(
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {
             if (q.isNotEmpty()) {
-                val matchedTasks = state.tasks.filter { it.title.contains(q, true) || it.category.contains(q, true) }
+                val matchedTasks = state.tasks.filter { it.title.contains(q, true) || it.category.contains(q, true) || it.description.contains(q, true) }
                 val matchedJournals = state.journals.filter {
-                    it.dateKey.contains(q, true) || it.completedSummary.contains(q, true) || it.freeNotes.contains(q, true)
+                    it.dateKey.contains(q, true) || it.completedSummary.contains(q, true) || it.freeNotes.contains(q, true) || it.tomorrowGoal1.contains(q, true)
                 }
                 val matchedNotes = state.notes.filter { it.title.contains(q, true) || it.content.contains(q, true) || it.tags.contains(q, true) }
+                val matchedGoals = state.goals.filter { it.title.contains(q, true) || it.description.contains(q, true) }
+                val matchedExpenses = state.expenses.filter { it.title.contains(q, true) || it.category.contains(q, true) }
+                val matchedImages = state.collectionImages.filter { it.title.contains(q, true) || it.tags.contains(q, true) || it.description.contains(q, true) }
 
                 items(matchedTasks, key = { "sq_t_${it.id}" }) { t ->
                     OneDriveFileRow(
@@ -462,12 +465,14 @@ fun GlobalSearchOverlay(
                         subtitle = "Công việc · ${t.category}",
                         icon = Icons.Filled.TaskAlt,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         onClick = {
                             onClose()
                             onOpenFolder(UtilityFolderType.TASKS)
                         },
-                        onMoreClick = {}
+                        onMoreClick = {
+                            onClose()
+                            onOpenFolder(UtilityFolderType.TASKS)
+                        }
                     )
                 }
                 items(matchedJournals, key = { "sq_j_${it.dateKey}" }) { j ->
@@ -476,26 +481,84 @@ fun GlobalSearchOverlay(
                         subtitle = j.completedSummary.ifBlank { j.freeNotes },
                         icon = Icons.Filled.Book,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         onClick = {
                             onClose()
                             onOpenJournalDate(j.dateKey)
                         },
-                        onMoreClick = {}
+                        onMoreClick = {
+                            onClose()
+                            onOpenJournalDate(j.dateKey)
+                        }
                     )
                 }
                 items(matchedNotes, key = { "sq_n_${it.id}" }) { n ->
+                    val folder = when (n.noteType) {
+                        "SHOPPING" -> UtilityFolderType.SHOPPING
+                        "REMINDER" -> UtilityFolderType.REMINDERS
+                        "DOCUMENT" -> UtilityFolderType.DOCUMENTS
+                        else -> UtilityFolderType.NOTES
+                    }
                     OneDriveFileRow(
                         title = n.title,
                         subtitle = n.folderName,
                         icon = Icons.Filled.Description,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         onClick = {
                             onClose()
-                            onOpenFolder(UtilityFolderType.NOTES)
+                            onOpenFolder(folder)
                         },
-                        onMoreClick = {}
+                        onMoreClick = {
+                            onClose()
+                            onOpenFolder(folder)
+                        }
+                    )
+                }
+                items(matchedGoals, key = { "sq_g_${it.id}" }) { g ->
+                    OneDriveFileRow(
+                        title = g.title,
+                        subtitle = "Mục tiêu · ${g.progressPercent}%",
+                        icon = Icons.Filled.Flag,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        onClick = {
+                            onClose()
+                            onSelectTab(MainTab.PLANS)
+                        },
+                        onMoreClick = {
+                            onClose()
+                            onSelectTab(MainTab.PLANS)
+                        }
+                    )
+                }
+                items(matchedExpenses, key = { "sq_e_${it.id}" }) { e ->
+                    OneDriveFileRow(
+                        title = e.title,
+                        subtitle = "${e.category} · ${e.amount.toLong()}đ",
+                        icon = Icons.Filled.AttachMoney,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        onClick = {
+                            onClose()
+                            onOpenFolder(UtilityFolderType.EXPENSES)
+                        },
+                        onMoreClick = {
+                            onClose()
+                            onOpenFolder(UtilityFolderType.EXPENSES)
+                        }
+                    )
+                }
+                items(matchedImages, key = { "sq_i_${it.id}" }) { img ->
+                    OneDriveFileRow(
+                        title = img.title.ifBlank { "Hình ảnh" },
+                        subtitle = img.tags.ifBlank { "Bộ sưu tập" },
+                        icon = Icons.Filled.AddPhotoAlternate,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        onClick = {
+                            onClose()
+                            onSelectTab(MainTab.PHOTOS)
+                        },
+                        onMoreClick = {
+                            onClose()
+                            onSelectTab(MainTab.PHOTOS)
+                        }
                     )
                 }
             }

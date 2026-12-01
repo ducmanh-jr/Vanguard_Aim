@@ -230,6 +230,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         onOpenFolder = { viewModel.openFolder(it) },
                         onOpenJournalToday = { viewModel.openJournalForDate(LocalDate.now().toString()) },
                         onOpenJournalDate = { viewModel.openJournalForDate(it) },
+                        onDeleteJournal = { viewModel.deleteJournal(it) },
                         onNavigatePlans = { viewModel.selectTab(MainTab.PLANS) },
                         onSaveTask = { viewModel.saveTask(it) },
                         onToggleTaskDone = { viewModel.toggleTaskDone(it) },
@@ -245,15 +246,20 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         state = state,
                         onSaveGoal = { viewModel.saveGoal(it) },
                         onDeleteGoal = { viewModel.deleteGoal(it) },
+                        onSaveHabit = { viewModel.saveHabit(it) },
                         onToggleHabitToday = { id, d, done -> viewModel.toggleHabitToday(id, d, done) },
                         onDeleteHabit = { viewModel.deleteHabit(it) },
-                        onDeleteEvent = { viewModel.deleteEvent(it) }
+                        onSaveEvent = { viewModel.saveEvent(it) },
+                        onDeleteEvent = { viewModel.deleteEvent(it) },
+                        onToggleTaskDone = { viewModel.toggleTaskDone(it) },
+                        onOpenFolder = { viewModel.openFolder(it) }
                     )
 
                     MainTab.PHOTOS -> PhotosScreen(
                         state = state,
                         onAddPhotoClick = { viewModel.setCreateSheetOpen(true) },
                         onCreateCollection = { viewModel.saveCollection(it) },
+                        onDeleteCollection = { viewModel.deleteCollection(it) },
                         onUpdateImage = { viewModel.updateImage(it) },
                         onDeleteImage = { viewModel.deleteImage(it) }
                     )

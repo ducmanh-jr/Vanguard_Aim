@@ -2,10 +2,8 @@ package com.dayspace.app.data.database
 
 import androidx.room.Dao
 import androidx.room.Delete
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import androidx.room.Update
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -16,7 +14,7 @@ interface TaskDao {
     @Query("SELECT * FROM tasks ORDER BY updatedAt DESC")
     suspend fun getAllOnce(): List<TaskEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(task: TaskEntity): Long
 
     @Delete
@@ -43,8 +41,11 @@ interface DailyJournalDao {
     @Query("SELECT * FROM daily_journals ORDER BY dateKey DESC")
     suspend fun getAllOnce(): List<DailyJournalEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(journal: DailyJournalEntity): Long
+
+    @Delete
+    suspend fun delete(journal: DailyJournalEntity)
 
     @Query("DELETE FROM daily_journals")
     suspend fun clearAll()
@@ -58,7 +59,7 @@ interface GoalDao {
     @Query("SELECT * FROM goals ORDER BY updatedAt DESC")
     suspend fun getAllOnce(): List<GoalEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(goal: GoalEntity): Long
 
     @Delete
@@ -82,13 +83,13 @@ interface HabitDao {
     @Query("SELECT * FROM habit_records")
     suspend fun getRecordsOnce(): List<HabitRecordEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertHabit(habit: HabitEntity): Long
 
     @Delete
     suspend fun deleteHabit(habit: HabitEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertRecord(record: HabitRecordEntity): Long
 
     @Query("DELETE FROM habit_records WHERE habitId = :habitId AND dateKey = :dateKey")
@@ -106,7 +107,7 @@ interface CalendarEventDao {
     @Query("SELECT * FROM calendar_events ORDER BY startMillis ASC")
     suspend fun getAllOnce(): List<CalendarEventEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(event: CalendarEventEntity): Long
 
     @Delete
@@ -130,13 +131,13 @@ interface CollectionDao {
     @Query("SELECT * FROM collection_images")
     suspend fun getImagesOnce(): List<CollectionImageEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertCollection(collection: CollectionEntity): Long
 
     @Delete
     suspend fun deleteCollection(collection: CollectionEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsertImage(image: CollectionImageEntity): Long
 
     @Delete
@@ -160,7 +161,7 @@ interface NoteDao {
     @Query("SELECT * FROM notes")
     suspend fun getAllOnce(): List<NoteEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(note: NoteEntity): Long
 
     @Delete
@@ -178,7 +179,7 @@ interface ExpenseDao {
     @Query("SELECT * FROM expenses ORDER BY dateMillis DESC")
     suspend fun getAllOnce(): List<ExpenseEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(expense: ExpenseEntity): Long
 
     @Delete
@@ -196,6 +197,6 @@ interface AppSettingsDao {
     @Query("SELECT * FROM app_settings WHERE id = 1 LIMIT 1")
     suspend fun getSettingsOnce(): AppSettingsEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     suspend fun upsert(settings: AppSettingsEntity)
 }
