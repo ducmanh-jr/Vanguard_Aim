@@ -78,15 +78,15 @@ fun PinterestPinCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .border(
-                    width = if (isSelected) 2.5.dp else 0.5.dp,
+                    width = if (isSelected) 2.dp else 0.5.dp,
                     color = if (isSelected) {
                         MaterialTheme.colorScheme.primary
                     } else {
-                        DaySpaceTheme.colors.divider.copy(alpha = 0.45f)
+                        DaySpaceTheme.colors.divider.copy(alpha = 0.25f)
                     },
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(12.dp)
                 )
         ) {
             DaySpaceSafeImage(
@@ -96,7 +96,7 @@ fun PinterestPinCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(displayRatio)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(12.dp))
             )
 
             if (isSelectionMode) {

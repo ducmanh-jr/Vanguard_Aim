@@ -17,33 +17,35 @@ object DailyNotificationManager {
     private const val REQ_MORNING = 7301
 
     fun scheduleAll(context: Context, settings: AppSettingsEntity) {
-        DailyReminderWorker.ensureChannel(context)
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        runCatching {
+            DailyReminderWorker.ensureChannel(context)
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-        if (settings.dailyReminderEnabled) {
-            val triggerAt = computeTriggerAtMillis(settings.dailyReminderHour, settings.dailyReminderMinute)
-            scheduleExactOrIdle(
-                context = context,
-                alarmManager = alarmManager,
-                requestCode = REQ_EVENING,
-                type = DailyReminderWorker.TYPE_EVENING,
-                triggerAtMillis = triggerAt
-            )
-        } else {
-            cancelAlarm(context, alarmManager, REQ_EVENING, DailyReminderWorker.TYPE_EVENING)
-        }
+            if (settings.dailyReminderEnabled) {
+                val triggerAt = computeTriggerAtMillis(settings.dailyReminderHour, settings.dailyReminderMinute)
+                scheduleExactOrIdle(
+                    context = context,
+                    alarmManager = alarmManager,
+                    requestCode = REQ_EVENING,
+                    type = DailyReminderWorker.TYPE_EVENING,
+                    triggerAtMillis = triggerAt
+                )
+            } else {
+                cancelAlarm(context, alarmManager, REQ_EVENING, DailyReminderWorker.TYPE_EVENING)
+            }
 
-        if (settings.morningReminderEnabled) {
-            val triggerAt = computeTriggerAtMillis(settings.morningReminderHour, settings.morningReminderMinute)
-            scheduleExactOrIdle(
-                context = context,
-                alarmManager = alarmManager,
-                requestCode = REQ_MORNING,
-                type = DailyReminderWorker.TYPE_MORNING,
-                triggerAtMillis = triggerAt
-            )
-        } else {
-            cancelAlarm(context, alarmManager, REQ_MORNING, DailyReminderWorker.TYPE_MORNING)
+            if (settings.morningReminderEnabled) {
+                val triggerAt = computeTriggerAtMillis(settings.morningReminderHour, settings.morningReminderMinute)
+                scheduleExactOrIdle(
+                    context = context,
+                    alarmManager = alarmManager,
+                    requestCode = REQ_MORNING,
+                    type = DailyReminderWorker.TYPE_MORNING,
+                    triggerAtMillis = triggerAt
+                )
+            } else {
+                cancelAlarm(context, alarmManager, REQ_MORNING, DailyReminderWorker.TYPE_MORNING)
+            }
         }
     }
 
@@ -74,7 +76,11 @@ object DailyNotificationManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
         } else {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            runCatching {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            }.onFailure {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            }
         }
     }
 

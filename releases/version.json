@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "1.0.6",
+  "versionCode": 8,
+  "versionName": "1.0.7",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Tự động kiểm tra bản cập nhật mới mỗi khi mở lại ứng dụng từ nền (onResume)"
+  "changelog": "• Làm mỏng viền & khoảng cách lưới Bộ sưu tập để ảnh hiển thị lớn hơn\n• Khắc phục lỗi văng app khi mở lại do AlarmManager trên một số dòng máy và trùng key ảnh"
 }

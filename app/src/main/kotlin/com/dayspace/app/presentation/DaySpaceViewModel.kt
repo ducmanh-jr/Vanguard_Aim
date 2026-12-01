@@ -84,11 +84,15 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
 
     init {
         viewModelScope.launch {
-            val currentSettings = repo.getSettingsOnce()
-            _isSettingsLoaded.value = true
-            DailyNotificationManager.scheduleAll(getApplication(), currentSettings)
-            repo.cleanupOrphanedStorage()
-            _storageBytes.value = repo.getImageStorageBytes()
+            runCatching {
+                val currentSettings = repo.getSettingsOnce()
+                _isSettingsLoaded.value = true
+                DailyNotificationManager.scheduleAll(getApplication(), currentSettings)
+                repo.cleanupOrphanedStorage()
+                _storageBytes.value = repo.getImageStorageBytes()
+            }.onFailure {
+                _isSettingsLoaded.value = true
+            }
         }
         checkForAppUpdate(manual = false)
     }
