@@ -29,16 +29,16 @@ interface TaskDao {
 
 @Dao
 interface DailyJournalDao {
-    @Query("SELECT * FROM daily_journals ORDER BY dateKey DESC")
+    @Query("SELECT * FROM daily_journals ORDER BY dateKey DESC, createdAt DESC")
     fun observeAll(): Flow<List<DailyJournalEntity>>
 
-    @Query("SELECT * FROM daily_journals WHERE dateKey = :dateKey LIMIT 1")
-    fun observeByDate(dateKey: String): Flow<DailyJournalEntity?>
+    @Query("SELECT * FROM daily_journals WHERE dateKey = :dateKey ORDER BY createdAt DESC")
+    fun observeByDate(dateKey: String): Flow<List<DailyJournalEntity>>
 
-    @Query("SELECT * FROM daily_journals WHERE dateKey = :dateKey LIMIT 1")
+    @Query("SELECT * FROM daily_journals WHERE dateKey = :dateKey ORDER BY createdAt DESC LIMIT 1")
     suspend fun getByDateOnce(dateKey: String): DailyJournalEntity?
 
-    @Query("SELECT * FROM daily_journals ORDER BY dateKey DESC")
+    @Query("SELECT * FROM daily_journals ORDER BY dateKey DESC, createdAt DESC")
     suspend fun getAllOnce(): List<DailyJournalEntity>
 
     @Upsert
@@ -48,6 +48,24 @@ interface DailyJournalDao {
     suspend fun delete(journal: DailyJournalEntity)
 
     @Query("DELETE FROM daily_journals")
+    suspend fun clearAll()
+}
+
+@Dao
+interface FeedPostDao {
+    @Query("SELECT * FROM feed_posts ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<FeedPostEntity>>
+
+    @Query("SELECT * FROM feed_posts ORDER BY createdAt DESC")
+    suspend fun getAllOnce(): List<FeedPostEntity>
+
+    @Upsert
+    suspend fun upsert(post: FeedPostEntity): Long
+
+    @Delete
+    suspend fun delete(post: FeedPostEntity)
+
+    @Query("DELETE FROM feed_posts")
     suspend fun clearAll()
 }
 

@@ -165,13 +165,16 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
         return
     }
 
-    val activeJournalDate = state.activeJournalDateKey
-    if (activeJournalDate != null) {
+    val activeJournalTarget = state.activeJournalTarget
+    if (activeJournalTarget != null) {
         BackHandler { viewModel.openJournalForDate(null) }
         DailyJournalScreen(
-            initialDateKey = activeJournalDate,
+            initialTarget = activeJournalTarget,
             allJournals = state.journals,
-            onSaveJournal = { j, toast -> viewModel.saveJournal(j, toast) },
+            state = state,
+            onSaveJournal = { j, toast -> viewModel.saveJournalSuspending(j, toast) },
+            onFlushSaveJournal = { viewModel.saveJournal(it, false) },
+            onDeleteJournal = { viewModel.deleteJournal(it) },
             onImportImage = { uri -> viewModel.importRawImagePath(uri) },
             onBack = { viewModel.openJournalForDate(null) }
         )
@@ -184,7 +187,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
             state = state,
             onQueryChange = { viewModel.updateSearchQuery(it) },
             onClose = { viewModel.setSearchActive(false) },
-            onOpenJournalDate = { viewModel.openJournalForDate(it) },
+            onOpenJournal = { viewModel.openExistingJournal(it) },
             onOpenFolder = { viewModel.openFolder(it) },
             onSelectTab = { viewModel.selectTab(it) }
         )
@@ -245,15 +248,20 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                 when (currentTab) {
                     MainTab.HOME -> HomeScreen(
                         state = state,
-                        onOpenJournalToday = { viewModel.openJournalForDate(LocalDate.now().toString()) },
-                        onOpenJournalDate = { viewModel.openJournalForDate(it) },
+                        onOpenJournalToday = { viewModel.openNewJournal(LocalDate.now().toString()) },
+                        onOpenJournal = { viewModel.openExistingJournal(it) },
                         onDeleteJournal = { viewModel.deleteJournal(it) },
+                        onSaveFeedPost = { viewModel.saveFeedPost(it) },
+                        onDeleteFeedPost = { viewModel.deleteFeedPost(it) },
+                        onImportRawImage = { uri -> viewModel.importRawImagePath(uri) },
                         onToggleTaskDone = { viewModel.toggleTaskDone(it) },
                         onSaveTask = { viewModel.saveTask(it) },
                         onDeleteTask = { viewModel.deleteTask(it) },
                         onTaskMoreClick = { viewModel.openFolder(com.dayspace.app.domain.model.UtilityFolderType.TASKS) },
                         onSaveGoal = { viewModel.saveGoal(it) },
                         onDeleteGoal = { viewModel.deleteGoal(it) },
+                        onSaveEvent = { viewModel.saveEvent(it) },
+                        onDeleteEvent = { viewModel.deleteEvent(it) },
                         onSaveNote = { viewModel.saveNote(it) },
                         onDeleteNote = { viewModel.moveNoteToTrash(it) },
                         onOpenFolder = { viewModel.openFolder(it) },
@@ -265,8 +273,8 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                     MainTab.FILES -> FilesScreen(
                         state = state,
                         onOpenFolder = { viewModel.openFolder(it) },
-                        onOpenJournalToday = { viewModel.openJournalForDate(LocalDate.now().toString()) },
-                        onOpenJournalDate = { viewModel.openJournalForDate(it) },
+                        onOpenJournalToday = { viewModel.openNewJournal(LocalDate.now().toString()) },
+                        onOpenJournal = { viewModel.openExistingJournal(it) },
                         onDeleteJournal = { viewModel.deleteJournal(it) },
                         onNavigatePlans = { viewModel.selectTab(MainTab.PLANS) },
                         onSaveTask = { viewModel.saveTask(it) },
@@ -289,6 +297,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         onSaveEvent = { viewModel.saveEvent(it) },
                         onDeleteEvent = { viewModel.deleteEvent(it) },
                         onToggleTaskDone = { viewModel.toggleTaskDone(it) },
+                        onSaveTask = { viewModel.saveTask(it) },
                         onOpenFolder = { viewModel.openFolder(it) }
                     )
 
@@ -341,7 +350,9 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
         OneDriveCreateFabSheet(
             state = state,
             onDismiss = { viewModel.setCreateSheetOpen(false) },
-            onOpenJournalToday = { viewModel.openJournalForDate(LocalDate.now().toString()) },
+            onOpenJournalToday = { viewModel.openNewJournal(LocalDate.now().toString()) },
+            onSaveFeedPost = { viewModel.saveFeedPost(it) },
+            onImportRawImage = { uri -> viewModel.importRawImagePath(uri) },
             onSaveTask = { viewModel.saveTask(it) },
             onSaveGoal = { viewModel.saveGoal(it) },
             onSaveHabit = { viewModel.saveHabit(it) },

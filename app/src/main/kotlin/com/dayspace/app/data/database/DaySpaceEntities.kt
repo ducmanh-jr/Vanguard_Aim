@@ -31,7 +31,7 @@ data class TaskEntity(
 
 @Entity(
     tableName = "daily_journals",
-    indices = [Index(value = ["dateKey"], unique = true)]
+    indices = [Index(value = ["dateKey"])]
 )
 data class DailyJournalEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -47,6 +47,19 @@ data class DailyJournalEntity(
     val freeNotes: String = "",
     val attachedImagePaths: String = "",
     val rating: Int = 0, // 0..5
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "feed_posts",
+    indices = [Index("createdAt")]
+)
+data class FeedPostEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val content: String = "",
+    val imagePaths: String = "", // |-separated local file paths
+    val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
 

@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -26,7 +27,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -34,8 +37,10 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Repeat
@@ -58,14 +63,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.dayspace.app.data.database.CalendarEventEntity
+import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.ExpenseEntity
+import com.dayspace.app.data.database.FeedPostEntity
 import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.NoteEntity
@@ -75,12 +85,14 @@ import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.domain.model.TaskPriority
 import com.dayspace.app.domain.model.UtilityFolderType
 import com.dayspace.app.presentation.DaySpaceUiState
+import com.dayspace.app.ui.components.DaySpaceSafeImage
 import com.dayspace.app.ui.components.OneDriveFileRow
 import com.dayspace.app.ui.theme.DaySpaceTheme
+import kotlinx.coroutines.launch
 import java.io.File
 
 enum class CreateActionType {
-    TASK, JOURNAL, PHOTO, GOAL, HABIT, EVENT, NOTE, EXPENSE
+    POST, TASK, JOURNAL, PHOTO, GOAL, HABIT, EVENT, NOTE, EXPENSE
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -89,6 +101,8 @@ fun OneDriveCreateFabSheet(
     state: DaySpaceUiState,
     onDismiss: () -> Unit,
     onOpenJournalToday: () -> Unit,
+    onSaveFeedPost: (FeedPostEntity) -> Unit = {},
+    onImportRawImage: suspend (Uri) -> String? = { null },
     onSaveTask: (TaskEntity) -> Unit,
     onSaveGoal: (GoalEntity) -> Unit,
     onSaveHabit: (HabitEntity) -> Unit,
@@ -245,15 +259,26 @@ fun OneDriveCreateFabSheet(
                         SheetActionRow(Icons.Filled.AttachMoney, "Ghi nhận thu / chi") { activeDialog = CreateActionType.EXPENSE }
                     }
                     else -> {
-                        SheetActionRow(Icons.Filled.TaskAlt, "Công việc mới") { activeDialog = CreateActionType.TASK }
-                        SheetActionRow(Icons.Filled.Book, "Viết nhật ký hôm nay") {
+                        SheetActionRow(Icons.Filled.EditNote, if (state.isEnglish) "New feed post" else "Đăng tin mới") {
+                            activeDialog = CreateActionType.POST
+                        }
+                        SheetActionRow(Icons.Filled.Book, if (state.isEnglish) "Write new journal" else "Viết nhật ký mới") {
                             onDismiss()
                             onOpenJournalToday()
                         }
-                        SheetActionRow(Icons.Filled.Description, "Ghi chú nhanh") { activeDialog = CreateActionType.NOTE }
-                        SheetActionRow(Icons.Filled.AttachMoney, "Ghi nhận thu / chi") { activeDialog = CreateActionType.EXPENSE }
-                        SheetActionRow(Icons.Filled.Flag, "Tạo mục tiêu") { activeDialog = CreateActionType.GOAL }
-                        SheetActionRow(Icons.Filled.AddPhotoAlternate, "Thêm ảnh vào Bộ sưu tập") {
+                        SheetActionRow(Icons.Filled.TaskAlt, if (state.isEnglish) "New task" else "Công việc mới") {
+                            activeDialog = CreateActionType.TASK
+                        }
+                        SheetActionRow(Icons.Filled.Description, if (state.isEnglish) "Quick note" else "Ghi chú nhanh") {
+                            activeDialog = CreateActionType.NOTE
+                        }
+                        SheetActionRow(Icons.Filled.AttachMoney, if (state.isEnglish) "Expense / Income" else "Ghi nhận thu / chi") {
+                            activeDialog = CreateActionType.EXPENSE
+                        }
+                        SheetActionRow(Icons.Filled.Flag, if (state.isEnglish) "Create goal" else "Tạo mục tiêu") {
+                            activeDialog = CreateActionType.GOAL
+                        }
+                        SheetActionRow(Icons.Filled.AddPhotoAlternate, if (state.isEnglish) "Add photo to Gallery" else "Thêm ảnh vào Bộ sưu tập") {
                             photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
                     }
@@ -263,6 +288,20 @@ fun OneDriveCreateFabSheet(
     }
 
     when (activeDialog) {
+        CreateActionType.POST -> {
+            FeedPostComposerDialog(
+                initialPost = null,
+                isEnglish = state.isEnglish,
+                onImportImage = onImportRawImage,
+                onDismiss = { activeDialog = null },
+                onSave = { post ->
+                    onSaveFeedPost(post)
+                    activeDialog = null
+                    onDismiss()
+                }
+            )
+        }
+
         CreateActionType.TASK -> {
             var title by remember { mutableStateOf("") }
             var desc by remember { mutableStateOf("") }
@@ -304,89 +343,41 @@ fun OneDriveCreateFabSheet(
         }
 
         CreateActionType.GOAL -> {
-            var title by remember { mutableStateOf("") }
-            var desc by remember { mutableStateOf("") }
-            var scope by remember { mutableStateOf(GoalScope.MONTHLY.name) }
-            AlertDialog(
-                onDismissRequest = { activeDialog = null },
-                title = { Text("Mục tiêu mới") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tên mục tiêu") }, singleLine = true)
-                        OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Mô tả & các bước thực hiện") }, minLines = 2)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            GoalScope.entries.forEach { s ->
-                                FilterChip(selected = scope == s.name, onClick = { scope = s.name }, label = { Text(s.labelVi) })
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        enabled = title.isNotBlank(),
-                        onClick = {
-                            onSaveGoal(GoalEntity(title = title.trim(), description = desc.trim(), scope = scope))
-                            activeDialog = null
-                            onDismiss()
-                        }
-                    ) { Text("Tạo") }
-                },
-                dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Hủy") } }
+            PlanGoalEditorDialog(
+                initialGoal = null,
+                isEnglish = state.isEnglish,
+                onDismiss = { activeDialog = null },
+                onSave = { goal ->
+                    onSaveGoal(goal)
+                    activeDialog = null
+                    onDismiss()
+                }
             )
         }
 
         CreateActionType.HABIT -> {
-            var title by remember { mutableStateOf("") }
-            var desc by remember { mutableStateOf("") }
-            AlertDialog(
-                onDismissRequest = { activeDialog = null },
-                title = { Text("Thói quen mới") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tên thói quen") }, singleLine = true)
-                        OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Tần suất / Ghi chú") }, singleLine = true)
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        enabled = title.isNotBlank(),
-                        onClick = {
-                            onSaveHabit(HabitEntity(title = title.trim(), description = desc.trim()))
-                            activeDialog = null
-                            onDismiss()
-                        }
-                    ) { Text("Tạo") }
-                },
-                dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Hủy") } }
+            HabitEditorDialog(
+                initialHabit = null,
+                isEnglish = state.isEnglish,
+                onDismiss = { activeDialog = null },
+                onSave = { habit ->
+                    onSaveHabit(habit)
+                    activeDialog = null
+                    onDismiss()
+                }
             )
         }
 
         CreateActionType.EVENT -> {
-            var title by remember { mutableStateOf("") }
-            var category by remember { mutableStateOf("Lịch cá nhân") }
-            var location by remember { mutableStateOf("") }
-            AlertDialog(
-                onDismissRequest = { activeDialog = null },
-                title = { Text("Sự kiện / Lịch mới") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tiêu đề sự kiện") }, singleLine = true)
-                        OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Phân loại (Học, Làm việc...)") }, singleLine = true)
-                        OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Địa điểm") }, singleLine = true)
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        enabled = title.isNotBlank(),
-                        onClick = {
-                            val now = System.currentTimeMillis()
-                            onSaveEvent(CalendarEventEntity(title = title.trim(), category = category.trim(), location = location.trim(), startMillis = now, endMillis = now + 3_600_000L))
-                            activeDialog = null
-                            onDismiss()
-                        }
-                    ) { Text("Tạo") }
-                },
-                dismissButton = { TextButton(onClick = { activeDialog = null }) { Text("Hủy") } }
+            CalendarEventEditorDialog(
+                initialEvent = null,
+                isEnglish = state.isEnglish,
+                onDismiss = { activeDialog = null },
+                onSave = { event ->
+                    onSaveEvent(event)
+                    activeDialog = null
+                    onDismiss()
+                }
             )
         }
 
@@ -518,11 +509,163 @@ fun OneDriveCreateFabSheet(
 }
 
 @Composable
+fun FeedPostComposerDialog(
+    initialPost: FeedPostEntity?,
+    isEnglish: Boolean,
+    onImportImage: suspend (Uri) -> String?,
+    onDismiss: () -> Unit,
+    onSave: (FeedPostEntity) -> Unit
+) {
+    var content by remember(initialPost?.id) { mutableStateOf(initialPost?.content ?: "") }
+    var imagePaths by remember(initialPost?.id) {
+        mutableStateOf(
+            initialPost?.imagePaths
+                ?.split("|")
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
+        )
+    }
+    var isImporting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    val multiPhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(10)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                isImporting = true
+                val imported = uris.mapNotNull { onImportImage(it) }
+                if (imported.isNotEmpty()) {
+                    imagePaths = imagePaths + imported
+                }
+                isImporting = false
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!isImporting) onDismiss() },
+        title = {
+            Text(
+                when {
+                    initialPost != null && isEnglish -> "Edit post"
+                    initialPost != null -> "Sửa bài đăng"
+                    isEnglish -> "New post"
+                    else -> "Đăng tin mới"
+                }
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = content,
+                    onValueChange = { content = it },
+                    placeholder = {
+                        Text(if (isEnglish) "Write something..." else "Chia sẻ nội dung bài đăng...")
+                    },
+                    minLines = 3,
+                    maxLines = 8,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isEnglish) "Photos (${imagePaths.size})" else "Ảnh đính kèm (${imagePaths.size})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DaySpaceTheme.colors.textSecondary
+                    )
+                    TextButton(
+                        enabled = !isImporting,
+                        onClick = {
+                            multiPhotoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AddPhotoAlternate,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            if (isImporting) (if (isEnglish) "Loading..." else "Đang tải...")
+                            else (if (isEnglish) "Add photos" else "Chọn ảnh")
+                        )
+                    }
+                }
+                if (imagePaths.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(imagePaths, key = { it }) { path ->
+                            Box(modifier = Modifier.size(76.dp)) {
+                                DaySpaceSafeImage(
+                                    path = path,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(10.dp))
+                                )
+                                IconButton(
+                                    onClick = { imagePaths = imagePaths - path },
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(2.dp)
+                                        .size(22.dp)
+                                        .background(
+                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                            CircleShape
+                                        )
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isImporting && (content.isNotBlank() || imagePaths.isNotEmpty()),
+                onClick = {
+                    val base = initialPost ?: FeedPostEntity()
+                    onSave(
+                        base.copy(
+                            content = content.trim(),
+                            imagePaths = imagePaths.joinToString("|")
+                        )
+                    )
+                }
+            ) {
+                Text(
+                    if (initialPost != null) (if (isEnglish) "Save" else "Lưu")
+                    else (if (isEnglish) "Post" else "Đăng tin")
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !isImporting, onClick = onDismiss) {
+                Text(if (isEnglish) "Cancel" else "Hủy")
+            }
+        }
+    )
+}
+
+@Composable
 fun GlobalSearchOverlay(
     state: DaySpaceUiState,
     onQueryChange: (String) -> Unit,
     onClose: () -> Unit,
-    onOpenJournalDate: (String) -> Unit,
+    onOpenJournal: (DailyJournalEntity) -> Unit,
     onOpenFolder: (UtilityFolderType) -> Unit,
     onSelectTab: (MainTab) -> Unit
 ) {
@@ -558,6 +701,7 @@ fun GlobalSearchOverlay(
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {
             if (q.isNotEmpty()) {
+                val matchedPosts = state.feedPosts.filter { it.content.contains(q, true) }
                 val matchedTasks = state.tasks.filter { it.title.contains(q, true) || it.category.contains(q, true) || it.description.contains(q, true) }
                 val matchedJournals = state.journals.filter {
                     it.dateKey.contains(q, true) || it.completedSummary.contains(q, true) || it.freeNotes.contains(q, true) || it.tomorrowGoal1.contains(q, true)
@@ -567,6 +711,22 @@ fun GlobalSearchOverlay(
                 val matchedExpenses = state.expenses.filter { it.title.contains(q, true) || it.category.contains(q, true) }
                 val matchedImages = state.collectionImages.filter { it.title.contains(q, true) || it.tags.contains(q, true) || it.description.contains(q, true) }
 
+                items(matchedPosts, key = { "sq_p_${it.id}" }) { p ->
+                    OneDriveFileRow(
+                        title = p.content.ifBlank { "Bài đăng ảnh" },
+                        subtitle = "Bài đăng Trang chủ",
+                        icon = Icons.Filled.EditNote,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        onClick = {
+                            onClose()
+                            onSelectTab(MainTab.HOME)
+                        },
+                        onMoreClick = {
+                            onClose()
+                            onSelectTab(MainTab.HOME)
+                        }
+                    )
+                }
                 items(matchedTasks, key = { "sq_t_${it.id}" }) { t ->
                     OneDriveFileRow(
                         title = t.title,
@@ -583,7 +743,7 @@ fun GlobalSearchOverlay(
                         }
                     )
                 }
-                items(matchedJournals, key = { "sq_j_${it.dateKey}" }) { j ->
+                items(matchedJournals, key = { "sq_j_${it.id}" }) { j ->
                     OneDriveFileRow(
                         title = "Nhật ký ${j.dateKey}",
                         subtitle = j.completedSummary.ifBlank { j.freeNotes },
@@ -591,11 +751,11 @@ fun GlobalSearchOverlay(
                         iconTint = MaterialTheme.colorScheme.primary,
                         onClick = {
                             onClose()
-                            onOpenJournalDate(j.dateKey)
+                            onOpenJournal(j)
                         },
                         onMoreClick = {
                             onClose()
-                            onOpenJournalDate(j.dateKey)
+                            onOpenJournal(j)
                         }
                     )
                 }

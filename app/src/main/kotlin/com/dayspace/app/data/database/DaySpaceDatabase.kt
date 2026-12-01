@@ -4,11 +4,14 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
         TaskEntity::class,
         DailyJournalEntity::class,
+        FeedPostEntity::class,
         GoalEntity::class,
         HabitEntity::class,
         HabitRecordEntity::class,
@@ -19,12 +22,13 @@ import androidx.room.RoomDatabase
         ExpenseEntity::class,
         AppSettingsEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class DaySpaceDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
     abstract fun dailyJournalDao(): DailyJournalDao
+    abstract fun feedPostDao(): FeedPostDao
     abstract fun goalDao(): GoalDao
     abstract fun habitDao(): HabitDao
     abstract fun calendarEventDao(): CalendarEventDao
@@ -37,13 +41,72 @@ abstract class DaySpaceDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: DaySpaceDatabase? = null
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `feed_posts` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `imagePaths` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_feed_posts_createdAt` ON `feed_posts` (`createdAt`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `daily_journals_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `dateKey` TEXT NOT NULL,
+                        `completedSummary` TEXT NOT NULL,
+                        `achievements` TEXT NOT NULL,
+                        `unfinishedSummary` TEXT NOT NULL,
+                        `difficulties` TEXT NOT NULL,
+                        `lessonsLearned` TEXT NOT NULL,
+                        `tomorrowGoal1` TEXT NOT NULL,
+                        `tomorrowGoal2` TEXT NOT NULL,
+                        `tomorrowGoal3` TEXT NOT NULL,
+                        `freeNotes` TEXT NOT NULL,
+                        `attachedImagePaths` TEXT NOT NULL,
+                        `rating` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `daily_journals_new` (
+                        `id`, `dateKey`, `completedSummary`, `achievements`, `unfinishedSummary`,
+                        `difficulties`, `lessonsLearned`, `tomorrowGoal1`, `tomorrowGoal2`, `tomorrowGoal3`,
+                        `freeNotes`, `attachedImagePaths`, `rating`, `createdAt`, `updatedAt`
+                    )
+                    SELECT
+                        `id`, `dateKey`, `completedSummary`, `achievements`, `unfinishedSummary`,
+                        `difficulties`, `lessonsLearned`, `tomorrowGoal1`, `tomorrowGoal2`, `tomorrowGoal3`,
+                        `freeNotes`, `attachedImagePaths`, `rating`, `updatedAt`, `updatedAt`
+                    FROM `daily_journals`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `daily_journals`")
+                db.execSQL("ALTER TABLE `daily_journals_new` RENAME TO `daily_journals`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_daily_journals_dateKey` ON `daily_journals` (`dateKey`)")
+            }
+        }
+
         fun getInstance(context: Context): DaySpaceDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     DaySpaceDatabase::class.java,
                     "dayspace.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

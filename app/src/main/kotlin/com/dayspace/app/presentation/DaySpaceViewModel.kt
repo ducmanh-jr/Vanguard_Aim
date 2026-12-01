@@ -10,6 +10,7 @@ import com.dayspace.app.data.database.CollectionEntity
 import com.dayspace.app.data.database.CollectionImageEntity
 import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.ExpenseEntity
+import com.dayspace.app.data.database.FeedPostEntity
 import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.HabitRecordEntity
@@ -34,10 +35,16 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
+sealed interface JournalEditorTarget {
+    val dateKey: String
+    data class NewForDate(override val dateKey: String) : JournalEditorTarget
+    data class Existing(val journalId: Long, override val dateKey: String) : JournalEditorTarget
+}
+
 data class DaySpaceUiState(
     val selectedTab: MainTab = MainTab.HOME,
     val openFolder: UtilityFolderType? = null,
-    val activeJournalDateKey: String? = null,
+    val activeJournalTarget: JournalEditorTarget? = null,
     val searchQuery: String = "",
     val isSearchActive: Boolean = false,
     val isCreateSheetOpen: Boolean = false,
@@ -46,6 +53,7 @@ data class DaySpaceUiState(
     val isSettingsLoaded: Boolean = false,
     val tasks: List<TaskEntity> = emptyList(),
     val journals: List<DailyJournalEntity> = emptyList(),
+    val feedPosts: List<FeedPostEntity> = emptyList(),
     val goals: List<GoalEntity> = emptyList(),
     val habits: List<HabitEntity> = emptyList(),
     val habitRecords: List<HabitRecordEntity> = emptyList(),
@@ -71,7 +79,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
 
     private val _selectedTab = MutableStateFlow(MainTab.HOME)
     private val _openFolder = MutableStateFlow<UtilityFolderType?>(null)
-    private val _activeJournalDateKey = MutableStateFlow<String?>(null)
+    private val _activeJournalTarget = MutableStateFlow<JournalEditorTarget?>(null)
     private val _searchQuery = MutableStateFlow("")
     private val _isSearchActive = MutableStateFlow(false)
     private val _isCreateSheetOpen = MutableStateFlow(false)
@@ -102,13 +110,12 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     }
 
     private val coreDataFlow = combine(
-        repo.tasks,
-        repo.journals,
+        combine(repo.tasks, repo.journals, repo.feedPosts) { t, j, p -> Triple(t, j, p) },
         repo.goals,
         repo.habits,
         repo.habitRecords
-    ) { tasks, journals, goals, habits, records ->
-        CoreData(tasks, journals, goals, habits, records)
+    ) { (tasks, journals, feedPosts), goals, habits, records ->
+        CoreData(tasks, journals, feedPosts, goals, habits, records)
     }
 
     private val secondaryDataFlow = combine(
@@ -124,11 +131,11 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val uiFlagsFlow = combine(
         _selectedTab,
         _openFolder,
-        _activeJournalDateKey,
+        _activeJournalTarget,
         _searchQuery,
         _isSearchActive
-    ) { tab, folder, journalDate, query, searchActive ->
-        UiFlags(tab, folder, journalDate, query, searchActive)
+    ) { tab, folder, journalTarget, query, searchActive ->
+        UiFlags(tab, folder, journalTarget, query, searchActive)
     }
 
     private val modalFlagsFlow = combine(
@@ -170,7 +177,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         DaySpaceUiState(
             selectedTab = ui.tab,
             openFolder = ui.folder,
-            activeJournalDateKey = ui.journalDate,
+            activeJournalTarget = ui.journalTarget,
             searchQuery = ui.query,
             isSearchActive = ui.searchActive,
             isCreateSheetOpen = modal.createOpen,
@@ -179,6 +186,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             isSettingsLoaded = modal.settingsLoaded,
             tasks = core.tasks,
             journals = core.journals,
+            feedPosts = core.feedPosts,
             goals = core.goals,
             habits = core.habits,
             habitRecords = core.records,
@@ -209,7 +217,15 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openJournalForDate(dateKey: String?) {
-        _activeJournalDateKey.value = dateKey
+        _activeJournalTarget.value = dateKey?.let { JournalEditorTarget.NewForDate(it) }
+    }
+
+    fun openNewJournal(dateKey: String = LocalDate.now().toString()) {
+        _activeJournalTarget.value = JournalEditorTarget.NewForDate(dateKey)
+    }
+
+    fun openExistingJournal(journal: DailyJournalEntity) {
+        _activeJournalTarget.value = JournalEditorTarget.Existing(journal.id, journal.dateKey)
     }
 
     fun setSearchActive(active: Boolean) {
@@ -329,17 +345,51 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Journals
+    suspend fun saveJournalSuspending(journal: DailyJournalEntity, showToast: Boolean = false): Long {
+        val savedId = repo.upsertJournal(journal)
+        if (journal.id == 0L && savedId > 0L) {
+            val current = _activeJournalTarget.value
+            if (current is JournalEditorTarget.NewForDate && current.dateKey == journal.dateKey) {
+                _activeJournalTarget.value = JournalEditorTarget.Existing(savedId, journal.dateKey)
+            }
+        }
+        if (showToast) postFeedback("Đã lưu nhật ký ngày ${journal.dateKey}")
+        return savedId
+    }
+
     fun saveJournal(journal: DailyJournalEntity, showToast: Boolean = false) {
         viewModelScope.launch {
-            repo.upsertJournal(journal)
-            if (showToast) postFeedback("Đã lưu nhật ký ngày ${journal.dateKey}")
+            saveJournalSuspending(journal, showToast)
         }
     }
 
     fun deleteJournal(journal: DailyJournalEntity) {
         viewModelScope.launch {
             repo.deleteJournal(journal)
+            _storageBytes.value = repo.getImageStorageBytes()
+            val current = _activeJournalTarget.value
+            if (current is JournalEditorTarget.Existing && current.journalId == journal.id) {
+                _activeJournalTarget.value = JournalEditorTarget.NewForDate(journal.dateKey)
+            }
             postFeedback("Đã xóa nhật ký ngày ${journal.dateKey}")
+        }
+    }
+
+    // Feed Posts
+    fun saveFeedPost(post: FeedPostEntity) {
+        viewModelScope.launch {
+            val isNew = post.id == 0L
+            repo.upsertFeedPost(post)
+            _storageBytes.value = repo.getImageStorageBytes()
+            postFeedback(if (isNew) "Đã đăng tin lên Trang chủ" else "Đã cập nhật bài đăng")
+        }
+    }
+
+    fun deleteFeedPost(post: FeedPostEntity) {
+        viewModelScope.launch {
+            repo.deleteFeedPost(post)
+            _storageBytes.value = repo.getImageStorageBytes()
+            postFeedback("Đã xóa bài đăng")
         }
     }
 
@@ -645,6 +695,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private data class CoreData(
         val tasks: List<TaskEntity>,
         val journals: List<DailyJournalEntity>,
+        val feedPosts: List<FeedPostEntity>,
         val goals: List<GoalEntity>,
         val habits: List<HabitEntity>,
         val records: List<HabitRecordEntity>
@@ -661,7 +712,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private data class UiFlags(
         val tab: MainTab,
         val folder: UtilityFolderType?,
-        val journalDate: String?,
+        val journalTarget: JournalEditorTarget?,
         val query: String,
         val searchActive: Boolean
     )

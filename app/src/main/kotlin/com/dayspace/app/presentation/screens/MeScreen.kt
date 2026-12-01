@@ -136,7 +136,7 @@ fun MeScreen(
 
     val settings = state.settings
     val mbUsed = state.storageBytes / (1024f * 1024f)
-    val totalItems = state.tasks.size + state.journals.size + state.goals.size + state.notes.size + state.collectionImages.size
+    val totalItems = state.tasks.size + state.journals.size + state.feedPosts.size + state.goals.size + state.notes.size + state.collectionImages.size
     val usageRatio = (totalItems / 200f).coerceIn(0.04f, 1f)
 
     LazyColumn(

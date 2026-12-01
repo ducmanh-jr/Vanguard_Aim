@@ -10,6 +10,7 @@ import com.dayspace.app.data.database.CollectionImageEntity
 import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.DaySpaceDatabase
 import com.dayspace.app.data.database.ExpenseEntity
+import com.dayspace.app.data.database.FeedPostEntity
 import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.HabitRecordEntity
@@ -40,6 +41,7 @@ class DaySpaceRepository(private val context: Context) {
 
     val tasks: Flow<List<TaskEntity>> = db.taskDao().observeAll()
     val journals: Flow<List<DailyJournalEntity>> = db.dailyJournalDao().observeAll()
+    val feedPosts: Flow<List<FeedPostEntity>> = db.feedPostDao().observeAll()
     val goals: Flow<List<GoalEntity>> = db.goalDao().observeAll()
     val habits: Flow<List<HabitEntity>> = db.habitDao().observeHabits()
     val habitRecords: Flow<List<HabitRecordEntity>> = db.habitDao().observeRecords()
@@ -53,7 +55,7 @@ class DaySpaceRepository(private val context: Context) {
         it ?: AppSettingsEntity()
     }
 
-    fun observeJournalByDate(dateKey: String): Flow<DailyJournalEntity?> =
+    fun observeJournalByDate(dateKey: String): Flow<List<DailyJournalEntity>> =
         db.dailyJournalDao().observeByDate(dateKey)
 
     suspend fun getSettingsOnce(): AppSettingsEntity {
@@ -72,9 +74,13 @@ class DaySpaceRepository(private val context: Context) {
 
     // Journals
     suspend fun upsertJournal(journal: DailyJournalEntity): Long = journalMutex.withLock {
-        val existing = db.dailyJournalDao().getByDateOnce(journal.dateKey)
-        val target = if (existing != null && journal.id == 0L) journal.copy(id = existing.id) else journal
-        db.dailyJournalDao().upsert(target.copy(updatedAt = System.currentTimeMillis()))
+        val now = System.currentTimeMillis()
+        val target = if (journal.id == 0L) {
+            journal.copy(createdAt = if (journal.createdAt > 0L) journal.createdAt else now, updatedAt = now)
+        } else {
+            journal.copy(updatedAt = now)
+        }
+        db.dailyJournalDao().upsert(target)
     }
 
     suspend fun deleteJournal(journal: DailyJournalEntity) {
@@ -84,6 +90,22 @@ class DaySpaceRepository(private val context: Context) {
 
     suspend fun getJournalByDateOnce(dateKey: String): DailyJournalEntity? =
         db.dailyJournalDao().getByDateOnce(dateKey)
+
+    // Feed Posts
+    suspend fun upsertFeedPost(post: FeedPostEntity): Long {
+        val now = System.currentTimeMillis()
+        val target = if (post.id == 0L) {
+            post.copy(createdAt = if (post.createdAt > 0L) post.createdAt else now, updatedAt = now)
+        } else {
+            post.copy(updatedAt = now)
+        }
+        return db.feedPostDao().upsert(target)
+    }
+
+    suspend fun deleteFeedPost(post: FeedPostEntity) {
+        db.feedPostDao().delete(post)
+        cleanupOrphanedStorage()
+    }
 
     // Goals
     suspend fun upsertGoal(goal: GoalEntity): Long = db.goalDao().upsert(goal.copy(updatedAt = System.currentTimeMillis()))
@@ -372,6 +394,9 @@ class DaySpaceRepository(private val context: Context) {
             db.dailyJournalDao().getAllOnce().forEach { j ->
                 j.attachedImagePaths.split("|").filter { it.isNotBlank() }.forEach { add(it) }
             }
+            db.feedPostDao().getAllOnce().forEach { p ->
+                p.imagePaths.split("|").filter { it.isNotBlank() }.forEach { add(it) }
+            }
             db.goalDao().getAllOnce().forEach { g ->
                 if (!g.imagePath.isNullOrBlank()) add(g.imagePath)
             }
@@ -405,6 +430,7 @@ class DaySpaceRepository(private val context: Context) {
     private suspend fun clearDatabaseTables() {
         db.taskDao().clearAll()
         db.dailyJournalDao().clearAll()
+        db.feedPostDao().clearAll()
         db.goalDao().clearAll()
         db.habitDao().clearAllHabits()
         db.calendarEventDao().clearAll()
@@ -457,9 +483,22 @@ class DaySpaceRepository(private val context: Context) {
                 put("freeNotes", j.freeNotes)
                 put("attachedImageFiles", fileNames.joinToString("|"))
                 put("rating", j.rating)
+                put("createdAt", j.createdAt)
             })
         }
         root.put("journals", journalsArr)
+
+        val feedPostsArr = JSONArray()
+        db.feedPostDao().getAllOnce().forEach { p ->
+            val fileNames = p.imagePaths.split("|").filter { it.isNotBlank() }.map { File(it).name }
+            feedPostsArr.put(JSONObject().apply {
+                put("content", p.content)
+                put("imageFiles", fileNames.joinToString("|"))
+                put("createdAt", p.createdAt)
+                put("updatedAt", p.updatedAt)
+            })
+        }
+        root.put("feedPosts", feedPostsArr)
 
         val goalsArr = JSONArray()
         db.goalDao().getAllOnce().forEach { g ->
@@ -684,7 +723,26 @@ class DaySpaceRepository(private val context: Context) {
                         tomorrowGoal3 = obj.optString("tomorrowGoal3", ""),
                         freeNotes = obj.optString("freeNotes", ""),
                         attachedImagePaths = mappedPaths,
-                        rating = obj.optInt("rating", 0)
+                        rating = obj.optInt("rating", 0),
+                        createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                    )
+                )
+                importedCount++
+            }
+        }
+
+        root.optJSONArray("feedPosts")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val fileNames = obj.optString("imageFiles", "").split("|").filter { it.isNotBlank() }
+                val mappedPaths = fileNames.mapNotNull { restoredImageMap[it] }.joinToString("|")
+                val now = System.currentTimeMillis()
+                upsertFeedPost(
+                    FeedPostEntity(
+                        content = obj.optString("content", ""),
+                        imagePaths = mappedPaths,
+                        createdAt = obj.optLong("createdAt", now),
+                        updatedAt = obj.optLong("updatedAt", now)
                     )
                 )
                 importedCount++

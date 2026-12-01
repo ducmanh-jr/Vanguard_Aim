@@ -1,6 +1,6 @@
 {
-  "versionCode": 20,
-  "versionName": "1.0.19",
+  "versionCode": 21,
+  "versionName": "1.0.20",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Bộ sưu tập > Khám phá: ảnh ngang trở lại nằm gọn trong 1 cột như trước, không còn trải rộng 2 cột"
+  "changelog": "• Trang chủ mới: bỏ khối \"Hôm nay bạn muốn gì\", thêm tính năng Đăng tin (chữ + nhiều ảnh), ghim nhắc mục tiêu hôm nay và giữ giao diện mảnh gọn\n• Nhật ký: viết được nhiều bài trong 1 ngày, chèn tổng kết hoạt động thực tế trong ngày, lưu tự động khi thoát\n• Kế hoạch: quản lý nhiều kế hoạch theo phạm vi & hạn chót, checklist từng bước, lịch cá nhân chọn ngày/giờ đầy đủ, thói quen lặp theo thứ & chấm bù 7 ngày, nhấn giữ để thao tác nhanh"
 }

@@ -79,6 +79,9 @@ import com.dayspace.app.ui.components.OneDriveFileRow
 import com.dayspace.app.ui.components.OneDriveFolderRow
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -87,7 +90,7 @@ fun FilesScreen(
     state: DaySpaceUiState,
     onOpenFolder: (UtilityFolderType?) -> Unit,
     onOpenJournalToday: () -> Unit,
-    onOpenJournalDate: (String) -> Unit,
+    onOpenJournal: (DailyJournalEntity) -> Unit,
     onDeleteJournal: (DailyJournalEntity) -> Unit,
     onNavigatePlans: () -> Unit,
     onSaveTask: (TaskEntity) -> Unit,
@@ -279,8 +282,8 @@ fun FilesScreen(
                 ) {
                     item {
                         OneDriveFileRow(
-                            title = "Mở Nhật ký hôm nay",
-                            subtitle = "Ghi lại việc đã làm và 3 mục tiêu ngày mai",
+                            title = "Viết bài nhật ký mới",
+                            subtitle = "Ghi lại khoảnh khắc hôm nay (hỗ trợ nhiều bài/ngày)",
                             icon = Icons.Filled.Book,
                             iconTint = MaterialTheme.colorScheme.primary,
                             iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -289,15 +292,19 @@ fun FilesScreen(
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                     }
-                    items(state.journals, key = { it.dateKey }) { j ->
+                    items(state.journals, key = { it.id }) { j ->
+                        val timeStr = Instant.ofEpochMilli(j.createdAt)
+                            .atZone(ZoneId.systemDefault())
+                            .toLocalTime()
+                            .format(DateTimeFormatter.ofPattern("HH:mm"))
                         OneDriveFileRow(
-                            title = "Nhật ký ${j.dateKey}",
+                            title = "Nhật ký ${j.dateKey} · $timeStr",
                             subtitle = j.completedSummary.ifBlank { j.freeNotes.ifBlank { "Chạm để xem hoặc chỉnh sửa" } },
                             icon = Icons.Filled.Book,
                             iconTint = MaterialTheme.colorScheme.primary,
                             iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             isStarred = j.rating >= 4,
-                            onClick = { onOpenJournalDate(j.dateKey) },
+                            onClick = { onOpenJournal(j) },
                             onMoreClick = { overflowJournal = j }
                         )
                     }
@@ -476,7 +483,7 @@ fun FilesScreen(
                 Text("Nhật ký ${journal.dateKey}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                 SheetActionRow(Icons.Filled.Edit, "Mở / Chỉnh sửa nhật ký") {
-                    onOpenJournalDate(journal.dateKey)
+                    onOpenJournal(journal)
                     overflowJournal = null
                 }
                 SheetActionRow(Icons.Filled.Delete, "Xóa nhật ký", isDestructive = true) {

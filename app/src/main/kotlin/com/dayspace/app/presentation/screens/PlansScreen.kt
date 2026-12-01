@@ -1,7 +1,9 @@
 package com.dayspace.app.presentation.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,11 +25,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Star
@@ -64,20 +68,33 @@ import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.domain.model.GoalScope
+import com.dayspace.app.domain.model.TaskPriority
 import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.UtilityFolderType
+import com.dayspace.app.domain.model.computeHabitStreak
+import com.dayspace.app.domain.model.deadlineLabel
+import com.dayspace.app.domain.model.frequencySummary
+import com.dayspace.app.domain.model.nextSuggestedTaskTitle
+import com.dayspace.app.domain.model.parsedSteps
+import com.dayspace.app.domain.model.scheduledDaysSet
+import com.dayspace.app.domain.model.withProgressPercent
+import com.dayspace.app.domain.model.withToggledStep
 import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.ui.components.OneDriveFileRow
 import com.dayspace.app.ui.components.OneDrivePillStrip
 import com.dayspace.app.ui.components.OneDriveProgressBar
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import java.text.SimpleDateFormat
+import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
 import java.util.Date
 import java.util.Locale
-import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun PlansScreen(
     state: DaySpaceUiState,
@@ -89,16 +106,22 @@ fun PlansScreen(
     onSaveEvent: (CalendarEventEntity) -> Unit,
     onDeleteEvent: (CalendarEventEntity) -> Unit,
     onToggleTaskDone: (TaskEntity) -> Unit,
+    onSaveTask: (TaskEntity) -> Unit = {},
     onOpenFolder: (UtilityFolderType) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isEn = state.isEnglish
     var selectedSection by remember { mutableIntStateOf(0) } // 0: Lịch, 1: Mục tiêu, 2: Thói quen, 3: Quan trọng
-    var calendarMode by remember { mutableStateOf("MONTH") } // DAY, WEEK, MONTH
+    var calendarMode by remember { mutableStateOf("DAY") } // DAY, WEEK, MONTH
+    var selectedCalendarDate by remember { mutableStateOf(LocalDate.now()) }
+    var goalScopeFilter by remember { mutableStateOf("ALL") } // ALL or GoalScope.name
     val haptic = LocalHapticFeedback.current
 
+    var overflowGoal by remember { mutableStateOf<GoalEntity?>(null) }
     var editingGoal by remember { mutableStateOf<GoalEntity?>(null) }
     var deleteGoalConfirm by remember { mutableStateOf<GoalEntity?>(null) }
 
+    var overflowHabit by remember { mutableStateOf<HabitEntity?>(null) }
     var editingHabit by remember { mutableStateOf<HabitEntity?>(null) }
     var deleteHabitConfirm by remember { mutableStateOf<HabitEntity?>(null) }
 
@@ -126,16 +149,46 @@ fun PlansScreen(
 
         when (selectedSection) {
             0 -> {
+                val zoneId = ZoneId.systemDefault()
                 val sdf = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
+                val timeFmt = remember { DateTimeFormatter.ofPattern("HH:mm") }
+                val dayMonthFmt = remember { DateTimeFormatter.ofPattern("dd/MM") }
                 val now = System.currentTimeMillis()
+                val today = LocalDate.now()
+
+                val rangeStartMillis: Long
+                val rangeEndMillis: Long
+                when (calendarMode) {
+                    "DAY" -> {
+                        rangeStartMillis = selectedCalendarDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                        rangeEndMillis = selectedCalendarDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1
+                    }
+                    "WEEK" -> {
+                        val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                        val weekEnd = weekStart.plusDays(7)
+                        rangeStartMillis = weekStart.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                        rangeEndMillis = weekEnd.atStartOfDay(zoneId).toInstant().toEpochMilli() - 1
+                    }
+                    else -> {
+                        val monthStart = today.withDayOfMonth(1)
+                        val monthEnd = monthStart.plusMonths(1)
+                        rangeStartMillis = monthStart.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                        rangeEndMillis = monthEnd.atStartOfDay(zoneId).toInstant().toEpochMilli() - 1
+                    }
+                }
+
                 val filteredEvents = state.calendarEvents.filter { ev ->
+                    ev.startMillis <= rangeEndMillis && ev.endMillis >= rangeStartMillis
+                }.sortedBy { it.startMillis }
+
+                val deadlineTasks = state.tasks.filter { task ->
+                    val due = task.dueDate ?: return@filter false
                     when (calendarMode) {
-                        "DAY" -> ev.startMillis in (now - 86_400_000L)..(now + 86_400_000L)
-                        "WEEK" -> ev.startMillis in (now - 86_400_000L)..(now + 7 * 86_400_000L)
+                        "DAY" -> due in rangeStartMillis..rangeEndMillis
+                        "WEEK" -> due in rangeStartMillis..rangeEndMillis
                         else -> true
                     }
                 }
-                val deadlineTasks = state.tasks.filter { it.dueDate != null }
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -143,15 +196,43 @@ fun PlansScreen(
                 ) {
                     item {
                         OneDrivePillStrip(
-                            items = listOf("DAY" to "Ngày", "WEEK" to "Tuần", "MONTH" to "Tháng"),
+                            items = listOf(
+                                "DAY" to (if (isEn) "Day" else "Theo ngày"),
+                                "WEEK" to (if (isEn) "Week" else "Tuần này"),
+                                "MONTH" to (if (isEn) "Month" else "Tháng này")
+                            ),
                             selectedKey = calendarMode,
                             onSelect = { calendarMode = it }
                         )
                     }
+                    if (calendarMode == "DAY") {
+                        item(key = "cal_day_strip") {
+                            val dayOptions = remember(today) {
+                                (-1..5).map { today.plusDays(it.toLong()) }
+                            }
+                            OneDrivePillStrip(
+                                items = dayOptions.map { d ->
+                                    val lbl = when (d) {
+                                        today.minusDays(1) -> if (isEn) "Yesterday" else "Hôm qua"
+                                        today -> if (isEn) "Today" else "Hôm nay"
+                                        today.plusDays(1) -> if (isEn) "Tomorrow" else "Ngày mai"
+                                        else -> d.format(dayMonthFmt)
+                                    }
+                                    d.toString() to lbl
+                                },
+                                selectedKey = selectedCalendarDate.toString(),
+                                onSelect = { selectedCalendarDate = runCatching { LocalDate.parse(it) }.getOrDefault(today) }
+                            )
+                        }
+                    }
                     if (filteredEvents.isEmpty() && deadlineTasks.isEmpty()) {
                         item {
                             Text(
-                                text = "Chưa có lịch trình hoặc hạn công việc nào. Chạm nút + để thêm sự kiện.",
+                                text = if (isEn) {
+                                    "No scheduled events or deadlines in this range. Tap + to add."
+                                } else {
+                                    "Chưa có lịch trình hoặc hạn công việc trong khoảng này. Chạm nút + để thêm sự kiện."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = DaySpaceTheme.colors.textSecondary,
                                 modifier = Modifier.padding(24.dp)
@@ -159,14 +240,37 @@ fun PlansScreen(
                         }
                     } else {
                         items(filteredEvents, key = { "ev_${it.id}" }) { ev ->
-                            OneDriveFileRow(
-                                title = ev.title,
-                                subtitle = "${ev.category} · ${sdf.format(Date(ev.startMillis))}${if (ev.location.isNotBlank()) " · ${ev.location}" else ""}",
-                                icon = Icons.Filled.Event,
-                                iconTint = MaterialTheme.colorScheme.primary,
-                                onClick = { editingEvent = ev },
-                                onMoreClick = { overflowEvent = ev }
-                            )
+                            val startZdt = Instant.ofEpochMilli(ev.startMillis).atZone(zoneId)
+                            val endZdt = Instant.ofEpochMilli(ev.endMillis).atZone(zoneId)
+                            val timePart = if (ev.isAllDay) {
+                                "${startZdt.format(dayMonthFmt)} · ${if (isEn) "All day" else "Cả ngày"}"
+                            } else {
+                                "${startZdt.format(dayMonthFmt)} · ${startZdt.format(timeFmt)}–${endZdt.format(timeFmt)}"
+                            }
+                            val statusTag = when {
+                                now in ev.startMillis..ev.endMillis -> if (isEn) " · Happening now" else " · Đang diễn ra"
+                                ev.endMillis < now -> if (isEn) " · Past" else " · Đã qua"
+                                else -> ""
+                            }
+                            val locPart = if (ev.location.isNotBlank()) " · ${ev.location}" else ""
+                            Box(
+                                modifier = Modifier.combinedClickable(
+                                    onClick = { editingEvent = ev },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        overflowEvent = ev
+                                    }
+                                )
+                            ) {
+                                OneDriveFileRow(
+                                    title = ev.title,
+                                    subtitle = "${ev.category} · $timePart$locPart$statusTag",
+                                    icon = Icons.Filled.Event,
+                                    iconTint = MaterialTheme.colorScheme.primary,
+                                    onClick = { editingEvent = ev },
+                                    onMoreClick = { overflowEvent = ev }
+                                )
+                            }
                         }
                         items(deadlineTasks, key = { "due_${it.id}" }) { task ->
                             OneDriveFileRow(
@@ -187,28 +291,77 @@ fun PlansScreen(
             }
 
             1 -> {
+                val filteredGoals = remember(state.goals, goalScopeFilter) {
+                    val base = if (goalScopeFilter == "ALL") state.goals else state.goals.filter { it.scope == goalScopeFilter }
+                    base.sortedWith(
+                        compareBy<GoalEntity> { it.status == TaskStatus.DONE.name || it.progressPercent >= 100 }
+                            .thenByDescending { it.isStarred }
+                            .thenByDescending { it.updatedAt }
+                    )
+                }
+                val doneGoalsCount = state.goals.count { it.status == TaskStatus.DONE.name || it.progressPercent >= 100 }
+                val activeGoalsCount = state.goals.size - doneGoalsCount
+
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
-                    if (state.goals.isEmpty()) {
+                    item(key = "goals_scope_strip") {
+                        val scopeItems = buildList {
+                            add("ALL" to (if (isEn) "All (${state.goals.size})" else "Tất cả (${state.goals.size})"))
+                            GoalScope.entries.forEach { s ->
+                                add(s.name to (if (isEn) s.labelEn else s.labelVi))
+                            }
+                        }
+                        OneDrivePillStrip(
+                            items = scopeItems,
+                            selectedKey = goalScopeFilter,
+                            onSelect = { goalScopeFilter = it }
+                        )
+                        if (state.goals.isNotEmpty()) {
+                            Text(
+                                text = if (isEn) {
+                                    "$activeGoalsCount in progress · $doneGoalsCount completed · Long-press a plan for quick actions"
+                                } else {
+                                    "$activeGoalsCount đang thực hiện · $doneGoalsCount hoàn thành · Nhấn giữ kế hoạch để thao tác nhanh"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DaySpaceTheme.colors.textSecondary,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    if (filteredGoals.isEmpty()) {
                         item {
                             Text(
-                                text = "Chưa có mục tiêu nào. Chạm nút + để tạo mục tiêu ngày/tuần/tháng/năm.",
+                                text = if (state.goals.isEmpty()) {
+                                    "Chưa có kế hoạch hay mục tiêu nào. Chạm nút + để tạo mục tiêu ngày/tuần/tháng/năm."
+                                } else {
+                                    "Không có kế hoạch nào trong phạm vi đã chọn."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = DaySpaceTheme.colors.textSecondary,
                                 modifier = Modifier.padding(24.dp)
                             )
                         }
                     } else {
-                        items(state.goals, key = { it.id }) { goal ->
-                            val scopeLabel = GoalScope.entries.find { it.name == goal.scope }?.labelVi ?: "Tháng"
+                        items(filteredGoals, key = { it.id }) { goal ->
+                            val scopeLabel = GoalScope.entries.find { it.name == goal.scope }?.let {
+                                if (isEn) it.labelEn else it.labelVi
+                            } ?: "Tháng"
+                            val steps = remember(goal.stepsJson) { goal.parsedSteps() }
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 6.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable { editingGoal = goal },
+                                    .combinedClickable(
+                                        onClick = { editingGoal = goal },
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            overflowGoal = goal
+                                        }
+                                    ),
                                 color = DaySpaceTheme.colors.surfaceSubtle,
                                 shape = RoundedCornerShape(12.dp)
                             ) {
@@ -218,25 +371,90 @@ fun PlansScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = goal.title,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = DaySpaceTheme.colors.textPrimary,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.weight(1f)
-                                        )
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (goal.isStarred) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Star,
+                                                    contentDescription = null,
+                                                    tint = DaySpaceTheme.colors.folderAmber,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                            }
+                                            Text(
+                                                text = goal.title,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                color = DaySpaceTheme.colors.textPrimary,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
                                         Text(
                                             text = "$scopeLabel · ${goal.progressPercent}%",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.primary
                                         )
-                                        IconButton(onClick = { deleteGoalConfirm = goal }, modifier = Modifier.size(28.dp)) {
-                                            Icon(Icons.Filled.Delete, contentDescription = "Delete", modifier = Modifier.size(18.dp), tint = DaySpaceTheme.colors.textSecondary)
+                                        IconButton(
+                                            onClick = { overflowGoal = goal },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.MoreVert,
+                                                contentDescription = "Options",
+                                                modifier = Modifier.size(18.dp),
+                                                tint = DaySpaceTheme.colors.textSecondary
+                                            )
+                                        }
+                                    }
+                                    val deadlineText = remember(goal.endDate, goal.progressPercent, goal.status, isEn) {
+                                        goal.deadlineLabel(isEn)
+                                    }
+                                    val isHighPriority = goal.priority == TaskPriority.HIGH.name && goal.progressPercent < 100
+                                    if (isHighPriority || deadlineText != null) {
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (isHighPriority) {
+                                                Text(
+                                                    text = if (isEn) "High priority" else "Ưu tiên cao",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = DaySpaceTheme.colors.warning
+                                                )
+                                            }
+                                            if (deadlineText != null) {
+                                                val isOverdue = deadlineText.startsWith("Quá hạn") || deadlineText.startsWith("Overdue")
+                                                Text(
+                                                    text = deadlineText,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (isOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                                )
+                                            }
                                         }
                                     }
                                     if (goal.description.isNotBlank()) {
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(goal.description, style = MaterialTheme.typography.bodySmall, color = DaySpaceTheme.colors.textSecondary)
+                                    }
+                                    if (steps.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        steps.take(4).forEachIndexed { idx, step ->
+                                            GoalStepChecklistItem(
+                                                step = step,
+                                                onToggle = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onSaveGoal(goal.withToggledStep(idx))
+                                                }
+                                            )
+                                        }
+                                        if (steps.size > 4) {
+                                            Text(
+                                                text = if (isEn) "+${steps.size - 4} more steps..." else "+${steps.size - 4} bước khác...",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(top = 2.dp)
+                                            )
+                                        }
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
                                     OneDriveProgressBar(progress = goal.progressPercent / 100f)
@@ -248,9 +466,13 @@ fun PlansScreen(
             }
 
             2 -> {
-                val todayKey = LocalDate.now().toString()
+                val today = LocalDate.now()
+                val todayKey = today.toString()
                 val last28Days = remember {
                     (27 downTo 0).map { LocalDate.now().minusDays(it.toLong()).toString() }
+                }
+                val last7Dates = remember {
+                    (6 downTo 0).map { LocalDate.now().minusDays(it.toLong()) }
                 }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -271,17 +493,33 @@ fun PlansScreen(
                                 .filter { it.habitId == habit.id && it.completed }
                                 .map { it.dateKey }
                                 .toSet()
+                            val scheduledDays = remember(habit.frequencyDays) { habit.scheduledDaysSet() }
+                            val isScheduledToday = today.dayOfWeek.value in scheduledDays
                             val isDoneToday = todayKey in habitDoneDates
-                            val streak = generateSequence(LocalDate.now()) { it.minusDays(1) }
-                                .takeWhile { it.toString() in habitDoneDates }
-                                .count()
+                            val streak = remember(habitDoneDates, habit.frequencyDays) {
+                                computeHabitStreak(habit, habitDoneDates)
+                            }
+                            val freqLabel = remember(habit.frequencyDays, isEn) {
+                                habit.frequencySummary(isEn)
+                            }
+                            val scheduledIn28 = last28Days.count { dStr ->
+                                runCatching { LocalDate.parse(dStr).dayOfWeek.value in scheduledDays }.getOrDefault(true)
+                            }.coerceAtLeast(1)
+                            val doneIn28 = last28Days.count { it in habitDoneDates }
+                            val ratePct = ((doneIn28 * 100f) / scheduledIn28).toInt().coerceIn(0, 100)
 
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 6.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable { editingHabit = habit },
+                                    .combinedClickable(
+                                        onClick = { editingHabit = habit },
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            overflowHabit = habit
+                                        }
+                                    ),
                                 color = DaySpaceTheme.colors.surfaceSubtle,
                                 shape = RoundedCornerShape(12.dp)
                             ) {
@@ -305,9 +543,12 @@ fun PlansScreen(
                                         }
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(habit.title, style = MaterialTheme.typography.bodyLarge, color = DaySpaceTheme.colors.textPrimary)
+                                            Text(habit.title, style = MaterialTheme.typography.bodyLarge, color = DaySpaceTheme.colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                                            val scheduleHint = if (!isScheduledToday && !isDoneToday) {
+                                                if (isEn) " · Rest day" else " · Ngày nghỉ"
+                                            } else ""
                                             Text(
-                                                text = "Chuỗi: $streak ngày · Tổng: ${habitDoneDates.size} lần",
+                                                text = "$freqLabel · Chuỗi $streak · $ratePct% (28 ngày)$scheduleHint",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = DaySpaceTheme.colors.textSecondary
                                             )
@@ -317,11 +558,46 @@ fun PlansScreen(
                                             Spacer(modifier = Modifier.width(2.dp))
                                             Text("$streak", style = MaterialTheme.typography.titleSmall, color = DaySpaceTheme.colors.warning)
                                         }
-                                        IconButton(onClick = { deleteHabitConfirm = habit }, modifier = Modifier.size(28.dp)) {
-                                            Icon(Icons.Filled.Delete, contentDescription = "Delete", modifier = Modifier.size(18.dp), tint = DaySpaceTheme.colors.textSecondary)
+                                        IconButton(onClick = { overflowHabit = habit }, modifier = Modifier.size(28.dp)) {
+                                            Icon(Icons.Filled.MoreVert, contentDescription = "Options", modifier = Modifier.size(18.dp), tint = DaySpaceTheme.colors.textSecondary)
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(10.dp))
+                                    // Interactive 7-day quick check-in / backfill strip
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        last7Dates.forEach { d ->
+                                            val dKey = d.toString()
+                                            val active = dKey in habitDoneDates
+                                            val label = if (d == today) (if (isEn) "Now" else "Nay") else d.dayOfMonth.toString()
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (active) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceVariant
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onToggleHabitToday(habit.id, dKey, active)
+                                                    }
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (active) MaterialTheme.colorScheme.onPrimary else DaySpaceTheme.colors.textSecondary,
+                                                    modifier = Modifier.padding(vertical = 5.dp),
+                                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -331,7 +607,7 @@ fun PlansScreen(
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .height(10.dp)
+                                                    .height(8.dp)
                                                     .clip(RoundedCornerShape(2.dp))
                                                     .background(
                                                         if (active) MaterialTheme.colorScheme.primary
@@ -412,122 +688,126 @@ fun PlansScreen(
         }
     }
 
-    // Event Overflow Sheet
-    overflowEvent?.let { ev ->
-        ModalBottomSheet(onDismissRequest = { overflowEvent = null }) {
+    // Goal Long-Press / Overflow Sheet
+    overflowGoal?.let { goal ->
+        GoalLongPressSheet(
+            goal = goal,
+            isEnglish = isEn,
+            showOpenPlansTab = false,
+            onDismiss = { overflowGoal = null },
+            onUpdateProgress = { pct -> onSaveGoal(goal.withProgressPercent(pct)) },
+            onToggleStar = { onSaveGoal(goal.copy(isStarred = !goal.isStarred)) },
+            onEdit = { editingGoal = goal },
+            onDuplicate = {
+                onSaveGoal(
+                    goal.copy(
+                        id = 0L,
+                        title = "${goal.title} (bản sao)",
+                        progressPercent = 0,
+                        status = TaskStatus.TODO.name
+                    )
+                )
+            },
+            onCreateTaskFromGoal = {
+                onSaveTask(
+                    TaskEntity(
+                        title = goal.nextSuggestedTaskTitle(),
+                        description = "Từ kế hoạch: ${goal.title}",
+                        category = "Kế hoạch",
+                        priority = goal.priority,
+                        dueDate = System.currentTimeMillis(),
+                        isImportant = goal.isStarred
+                    )
+                )
+            },
+            onDelete = { deleteGoalConfirm = goal }
+        )
+    }
+
+    // Habit Long-Press Sheet
+    overflowHabit?.let { habit ->
+        val todayKey = LocalDate.now().toString()
+        val isDoneToday = state.habitRecords.any { it.habitId == habit.id && it.dateKey == todayKey && it.completed }
+        ModalBottomSheet(onDismissRequest = { overflowHabit = null }) {
             Column(modifier = Modifier.padding(bottom = 24.dp)) {
-                Text(ev.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                Text(habit.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
-                SheetActionRow(Icons.Filled.Edit, "Chỉnh sửa sự kiện") {
-                    editingEvent = ev
-                    overflowEvent = null
+                SheetActionRow(
+                    Icons.Filled.CheckCircle,
+                    if (isDoneToday) "Bỏ đánh dấu hôm nay" else "Đánh dấu hoàn thành hôm nay"
+                ) {
+                    onToggleHabitToday(habit.id, todayKey, isDoneToday)
+                    overflowHabit = null
                 }
-                SheetActionRow(Icons.Filled.Delete, "Xóa sự kiện", isDestructive = true) {
-                    deleteEventConfirm = ev
-                    overflowEvent = null
+                SheetActionRow(Icons.Filled.Edit, "Chỉnh sửa thói quen") {
+                    editingHabit = habit
+                    overflowHabit = null
+                }
+                SheetActionRow(Icons.Filled.Delete, "Xóa thói quen", isDestructive = true) {
+                    deleteHabitConfirm = habit
+                    overflowHabit = null
                 }
             }
         }
     }
 
-    // Edit Event Dialog
+    // Event Overflow Sheet
+    overflowEvent?.let { ev ->
+        EventLongPressSheet(
+            event = ev,
+            isEnglish = isEn,
+            showOpenPlansTab = false,
+            onDismiss = { overflowEvent = null },
+            onEdit = { editingEvent = ev },
+            onDuplicateTomorrow = {
+                onSaveEvent(
+                    ev.copy(
+                        id = 0L,
+                        startMillis = ev.startMillis + 86_400_000L,
+                        endMillis = ev.endMillis + 86_400_000L
+                    )
+                )
+            },
+            onDelete = { deleteEventConfirm = ev }
+        )
+    }
+
+    // Edit Event Dialog (full date/time/duration/category/location/notes)
     editingEvent?.let { ev ->
-        var title by remember(ev.id) { mutableStateOf(ev.title) }
-        var category by remember(ev.id) { mutableStateOf(ev.category) }
-        var location by remember(ev.id) { mutableStateOf(ev.location) }
-        AlertDialog(
-            onDismissRequest = { editingEvent = null },
-            title = { Text("Chỉnh sửa sự kiện") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tiêu đề") }, singleLine = true)
-                    OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Phân loại") }, singleLine = true)
-                    OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Địa điểm") }, singleLine = true)
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = title.isNotBlank(),
-                    onClick = {
-                        onSaveEvent(ev.copy(title = title.trim(), category = category.trim(), location = location.trim()))
-                        editingEvent = null
-                    }
-                ) { Text("Lưu") }
-            },
-            dismissButton = { TextButton(onClick = { editingEvent = null }) { Text("Hủy") } }
+        CalendarEventEditorDialog(
+            initialEvent = ev,
+            isEnglish = isEn,
+            onDismiss = { editingEvent = null },
+            onSave = { updated ->
+                onSaveEvent(updated)
+                editingEvent = null
+            }
         )
     }
 
-    // Edit Goal Dialog (full fields)
+    // Edit Goal Dialog (full fields + deadline + milestone steps)
     editingGoal?.let { goal ->
-        var title by remember(goal.id) { mutableStateOf(goal.title) }
-        var desc by remember(goal.id) { mutableStateOf(goal.description) }
-        var scope by remember(goal.id) { mutableStateOf(goal.scope) }
-        var progress by remember(goal.id) { mutableIntStateOf(goal.progressPercent) }
-        var isStarred by remember(goal.id) { mutableStateOf(goal.isStarred) }
-        AlertDialog(
-            onDismissRequest = { editingGoal = null },
-            title = { Text("Cập nhật mục tiêu") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tên mục tiêu") }, singleLine = true)
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Mô tả") }, minLines = 2)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        GoalScope.entries.forEach { s ->
-                            FilterChip(selected = scope == s.name, onClick = { scope = s.name }, label = { Text(s.labelVi) })
-                        }
-                    }
-                    Text("Tiến độ: $progress%", style = MaterialTheme.typography.bodyMedium)
-                    Slider(value = progress.toFloat(), onValueChange = { progress = it.roundToInt() }, valueRange = 0f..100f)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Gắn sao quan trọng")
-                        Switch(checked = isStarred, onCheckedChange = { isStarred = it })
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = title.isNotBlank(),
-                    onClick = {
-                        onSaveGoal(goal.copy(title = title.trim(), description = desc.trim(), scope = scope, progressPercent = progress, isStarred = isStarred))
-                        editingGoal = null
-                    }
-                ) { Text("Lưu") }
-            },
-            dismissButton = { TextButton(onClick = { editingGoal = null }) { Text("Hủy") } }
+        PlanGoalEditorDialog(
+            initialGoal = goal,
+            isEnglish = isEn,
+            onDismiss = { editingGoal = null },
+            onSave = { updated ->
+                onSaveGoal(updated)
+                editingGoal = null
+            }
         )
     }
 
-    // Edit Habit Dialog
+    // Edit Habit Dialog (with repeat schedule days)
     editingHabit?.let { habit ->
-        var title by remember(habit.id) { mutableStateOf(habit.title) }
-        var desc by remember(habit.id) { mutableStateOf(habit.description) }
-        AlertDialog(
-            onDismissRequest = { editingHabit = null },
-            title = { Text("Chỉnh sửa thói quen") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tên thói quen") }, singleLine = true)
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Ghi chú / Tần suất") }, singleLine = true)
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = title.isNotBlank(),
-                    onClick = {
-                        onSaveHabit(habit.copy(title = title.trim(), description = desc.trim()))
-                        editingHabit = null
-                    }
-                ) { Text("Lưu") }
-            },
-            dismissButton = { TextButton(onClick = { editingHabit = null }) { Text("Hủy") } }
+        HabitEditorDialog(
+            initialHabit = habit,
+            isEnglish = isEn,
+            onDismiss = { editingHabit = null },
+            onSave = { updated ->
+                onSaveHabit(updated)
+                editingHabit = null
+            }
         )
     }
 
