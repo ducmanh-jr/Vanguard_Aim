@@ -1,6 +1,6 @@
 {
-  "versionCode": 15,
-  "versionName": "1.0.14",
+  "versionCode": 16,
+  "versionName": "1.0.15",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Xóa Bảng sẽ xóa luôn ảnh chỉ thuộc Bảng đó khỏi Khám phá\n• Giữ nguyên số cột (2/3/4 cột) khi chuyển qua lại giữa các tab\n• Hỗ trợ chọn nhiều thư mục con cùng lúc khi tải thư mục cha lên để tạo nhiều Bảng"
+  "changelog": "• Thư mục có từ 4 ảnh trở lên ở chế độ Khám phá được bao quanh bằng viền mỏng dịu nhẹ theo đúng rãnh lưới"
 }

@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,10 +80,45 @@ import com.dayspace.app.presentation.screens.photos.PinDetailOverlay
 import com.dayspace.app.presentation.screens.photos.PinterestPinCard
 import com.dayspace.app.presentation.screens.photos.SaveToBoardSheet
 import com.dayspace.app.presentation.screens.photos.belongsToBoard
+import com.dayspace.app.presentation.screens.photos.masonryDisplayRatio
 import com.dayspace.app.presentation.screens.photos.parsedTags
 import com.dayspace.app.presentation.screens.photos.shareImageFile
 import com.dayspace.app.presentation.screens.photos.withToggledBoard
 import com.dayspace.app.ui.theme.DaySpaceTheme
+
+private sealed interface ExploreFeedSegment {
+    data class SinglePin(val image: CollectionImageEntity) : ExploreFeedSegment
+    data class FolderGroup(val boardId: Long, val images: List<CollectionImageEntity>) : ExploreFeedSegment
+}
+
+private fun segmentExploreImages(images: List<CollectionImageEntity>): List<ExploreFeedSegment> {
+    if (images.isEmpty()) return emptyList()
+    val result = mutableListOf<ExploreFeedSegment>()
+    var i = 0
+    while (i < images.size) {
+        val current = images[i]
+        val colId = current.collectionId
+        if (colId != null) {
+            var j = i + 1
+            while (j < images.size && images[j].collectionId == colId) {
+                j++
+            }
+            val groupSize = j - i
+            if (groupSize >= 4) {
+                result.add(ExploreFeedSegment.FolderGroup(colId, images.subList(i, j)))
+            } else {
+                for (k in i until j) {
+                    result.add(ExploreFeedSegment.SinglePin(images[k]))
+                }
+            }
+            i = j
+        } else {
+            result.add(ExploreFeedSegment.SinglePin(current))
+            i++
+        }
+    }
+    return result
+}
 
 private enum class PhotoTimeFilter(val labelVi: String, val labelEn: String) {
     ALL("Mọi lúc", "All time"),
@@ -579,6 +616,13 @@ fun PhotosScreen(
                                     }
                                 }
                         ) {
+                            val feedSegments = remember(filteredImages, selectedSubTab) {
+                                if (selectedSubTab == 0) segmentExploreImages(filteredImages)
+                                else filteredImages.map { ExploreFeedSegment.SinglePin(it) }
+                            }
+                            val folderBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                            val folderBgColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.12f)
+
                             LazyVerticalStaggeredGrid(
                                 columns = StaggeredGridCells.Fixed(gridColumns),
                                 modifier = Modifier.fillMaxSize(),
@@ -586,32 +630,113 @@ fun PhotosScreen(
                                 horizontalArrangement = Arrangement.spacedBy(gridGap),
                                 verticalItemSpacing = gridGap
                             ) {
-                                items(filteredImages, key = { it.id }) { image ->
-                                    PinterestPinCard(
-                                        image = image,
-                                        isSelectionMode = isSelectionMode,
-                                        isSelected = image.id in selectedIds,
-                                        isEnglish = isEn,
-                                        compactMode = gridColumns >= 3,
-                                        cornerRadiusDp = cardCorner,
-                                        onClick = {
-                                            if (isSelectionMode) {
-                                                selectedIds = if (image.id in selectedIds) {
-                                                    selectedIds - image.id
-                                                } else {
-                                                    selectedIds + image.id
-                                                }
-                                            } else {
-                                                activePinId = image.id
+                                feedSegments.forEachIndexed { segIdx, segment ->
+                                    when (segment) {
+                                        is ExploreFeedSegment.SinglePin -> {
+                                            val image = segment.image
+                                            item(key = "pin_${image.id}") {
+                                                PinterestPinCard(
+                                                    image = image,
+                                                    isSelectionMode = isSelectionMode,
+                                                    isSelected = image.id in selectedIds,
+                                                    isEnglish = isEn,
+                                                    compactMode = gridColumns >= 3,
+                                                    cornerRadiusDp = cardCorner,
+                                                    onClick = {
+                                                        if (isSelectionMode) {
+                                                            selectedIds = if (image.id in selectedIds) {
+                                                                selectedIds - image.id
+                                                            } else {
+                                                                selectedIds + image.id
+                                                            }
+                                                        } else {
+                                                            activePinId = image.id
+                                                        }
+                                                    },
+                                                    onLongClick = { selectedIds = selectedIds + image.id },
+                                                    onSaveToBoard = { saveToBoardTargets = listOf(image) },
+                                                    onToggleFavorite = { onUpdateImage(image.copy(isFavorite = !image.isFavorite)) },
+                                                    onShare = { shareImageFile(context, image.localFilePath, image.title) },
+                                                    onEdit = { activePinId = image.id },
+                                                    onDelete = { deleteConfirmImages = listOf(image) }
+                                                )
                                             }
-                                        },
-                                        onLongClick = { selectedIds = selectedIds + image.id },
-                                        onSaveToBoard = { saveToBoardTargets = listOf(image) },
-                                        onToggleFavorite = { onUpdateImage(image.copy(isFavorite = !image.isFavorite)) },
-                                        onShare = { shareImageFile(context, image.localFilePath, image.title) },
-                                        onEdit = { activePinId = image.id },
-                                        onDelete = { deleteConfirmImages = listOf(image) }
-                                    )
+                                        }
+                                        is ExploreFeedSegment.FolderGroup -> {
+                                            item(
+                                                key = "folder_group_${segment.boardId}_$segIdx",
+                                                span = StaggeredGridItemSpan.FullLine
+                                            ) {
+                                                val columnsBuckets = remember(segment.images, gridColumns) {
+                                                    val buckets = List(gridColumns) { mutableListOf<CollectionImageEntity>() }
+                                                    val heights = FloatArray(gridColumns)
+                                                    segment.images.forEach { img ->
+                                                        var minCol = 0
+                                                        for (c in 1 until gridColumns) {
+                                                            if (heights[c] < heights[minCol]) minCol = c
+                                                        }
+                                                        buckets[minCol].add(img)
+                                                        heights[minCol] += 1f / img.masonryDisplayRatio()
+                                                    }
+                                                    buckets
+                                                }
+
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape((cardCorner + 4).dp))
+                                                        .background(folderBgColor)
+                                                        .border(
+                                                            width = 1.dp,
+                                                            color = folderBorderColor,
+                                                            shape = RoundedCornerShape((cardCorner + 4).dp)
+                                                        )
+                                                        .padding(gridGap)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(gridGap),
+                                                        verticalAlignment = Alignment.Top
+                                                    ) {
+                                                        columnsBuckets.forEach { colImages ->
+                                                            Column(
+                                                                modifier = Modifier.weight(1f),
+                                                                verticalArrangement = Arrangement.spacedBy(gridGap)
+                                                            ) {
+                                                                colImages.forEach { image ->
+                                                                    PinterestPinCard(
+                                                                        image = image,
+                                                                        isSelectionMode = isSelectionMode,
+                                                                        isSelected = image.id in selectedIds,
+                                                                        isEnglish = isEn,
+                                                                        compactMode = gridColumns >= 3,
+                                                                        cornerRadiusDp = cardCorner,
+                                                                        onClick = {
+                                                                            if (isSelectionMode) {
+                                                                                selectedIds = if (image.id in selectedIds) {
+                                                                                    selectedIds - image.id
+                                                                                } else {
+                                                                                    selectedIds + image.id
+                                                                                }
+                                                                            } else {
+                                                                                activePinId = image.id
+                                                                            }
+                                                                        },
+                                                                        onLongClick = { selectedIds = selectedIds + image.id },
+                                                                        onSaveToBoard = { saveToBoardTargets = listOf(image) },
+                                                                        onToggleFavorite = { onUpdateImage(image.copy(isFavorite = !image.isFavorite)) },
+                                                                        onShare = { shareImageFile(context, image.localFilePath, image.title) },
+                                                                        onEdit = { activePinId = image.id },
+                                                                        onDelete = { deleteConfirmImages = listOf(image) }
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
