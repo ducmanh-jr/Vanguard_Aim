@@ -435,9 +435,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun importFullBackupFromZip(sourceUri: Uri) {
+    fun importFullBackupFromZip(sourceUri: Uri, replaceExisting: Boolean = true) {
         viewModelScope.launch {
-            runCatching { repo.importFullBackupFromZip(sourceUri) }
+            runCatching { repo.importFullBackupFromZip(sourceUri, replaceExisting) }
                 .onSuccess { count ->
                     _storageBytes.value = repo.getImageStorageBytes()
                     postFeedback("Đã khôi phục $count mục và toàn bộ ảnh")

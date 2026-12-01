@@ -91,7 +91,7 @@ fun MeScreen(
     onExportBackup: suspend () -> String,
     onImportBackup: (String) -> Unit,
     onExportZipBackup: (Uri) -> Unit,
-    onImportZipBackup: (Uri) -> Unit,
+    onImportZipBackup: (Uri, Boolean) -> Unit,
     onRestoreNote: (NoteEntity) -> Unit,
     onDeleteNotePermanently: (NoteEntity) -> Unit,
     onClearAllData: () -> Unit,
@@ -104,9 +104,10 @@ fun MeScreen(
         contract = ActivityResultContracts.CreateDocument("application/zip")
     ) { uri -> if (uri != null) onExportZipBackup(uri) }
 
+    var replaceOnRestore by remember { mutableStateOf(true) }
     val openZipLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) onImportZipBackup(uri) }
+    ) { uri -> if (uri != null) onImportZipBackup(uri, replaceOnRestore) }
 
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -220,7 +221,7 @@ fun MeScreen(
             MeMenuRow(
                 icon = Icons.Filled.Backup,
                 title = "Sao lưu & Khôi phục",
-                subtitle = "Xuất hoặc nhập dữ liệu cá nhân dạng JSON",
+                subtitle = "Xuất hoặc khôi phục dữ liệu & ảnh (.ZIP)",
                 onClick = { showBackupDialog = true }
             )
             MeMenuRow(
@@ -549,6 +550,26 @@ fun MeScreen(
                         Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Khôi phục từ tệp .ZIP")
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { replaceOnRestore = !replaceOnRestore }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Thay thế dữ liệu hiện tại (tránh trùng lặp)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DaySpaceTheme.colors.textSecondary,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        Switch(
+                            checked = replaceOnRestore,
+                            onCheckedChange = { replaceOnRestore = it }
+                        )
                     }
                     OutlinedButton(
                         onClick = {

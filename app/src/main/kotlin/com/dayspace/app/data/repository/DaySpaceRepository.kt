@@ -183,7 +183,7 @@ class DaySpaceRepository(private val context: Context) {
 
     fun getImageStorageBytes(): Long = imageStorage.calculateStorageBytes()
 
-    suspend fun clearAllPersonalData() {
+    private suspend fun clearDatabaseTables() {
         db.taskDao().clearAll()
         db.dailyJournalDao().clearAll()
         db.goalDao().clearAll()
@@ -193,6 +193,10 @@ class DaySpaceRepository(private val context: Context) {
         db.collectionDao().clearAllCollections()
         db.noteDao().clearAll()
         db.expenseDao().clearAll()
+    }
+
+    suspend fun clearAllPersonalData() {
+        clearDatabaseTables()
         imageStorage.clearAllImages()
         db.appSettingsDao().upsert(AppSettingsEntity())
     }
@@ -250,6 +254,7 @@ class DaySpaceRepository(private val context: Context) {
                 put("progressPercent", g.progressPercent)
                 put("stepsJson", g.stepsJson)
                 put("status", g.status)
+                put("imageFile", g.imagePath?.takeIf { it.isNotBlank() }?.let { File(it).name } ?: "")
                 put("isStarred", g.isStarred)
             })
         }
@@ -300,12 +305,14 @@ class DaySpaceRepository(private val context: Context) {
         db.collectionDao().getImagesOnce().forEach { img ->
             imagesArr.put(JSONObject().apply {
                 put("oldCollectionId", img.collectionId ?: JSONObject.NULL)
+                put("extraCollectionIds", img.extraCollectionIds)
                 put("fileName", File(img.localFilePath).name)
                 put("title", img.title)
                 put("description", img.description)
                 put("tags", img.tags)
                 put("aspectRatio", img.aspectRatio.toDouble())
                 put("isFavorite", img.isFavorite)
+                put("createdAt", img.createdAt)
             })
         }
         root.put("collectionImages", imagesArr)
@@ -342,6 +349,7 @@ class DaySpaceRepository(private val context: Context) {
             put("displayName", s.displayName)
             put("subtitleEmail", s.subtitleEmail)
             put("birthDate", s.birthDate)
+            put("avatarFile", s.avatarPath.takeIf { it.isNotBlank() }?.let { File(it).name } ?: "")
             put("language", s.language)
             put("themeMode", s.themeMode)
             put("dailyReminderEnabled", s.dailyReminderEnabled)
@@ -350,6 +358,8 @@ class DaySpaceRepository(private val context: Context) {
             put("dailyReminderDays", s.dailyReminderDays)
             put("dailyReminderText", s.dailyReminderText)
             put("morningReminderEnabled", s.morningReminderEnabled)
+            put("morningReminderHour", s.morningReminderHour)
+            put("morningReminderMinute", s.morningReminderMinute)
             put("homeWidgetsOrder", s.homeWidgetsOrder)
         })
 
@@ -378,7 +388,7 @@ class DaySpaceRepository(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    suspend fun importFullBackupFromZip(sourceUri: Uri): Int = withContext(Dispatchers.IO) {
+    suspend fun importFullBackupFromZip(sourceUri: Uri, replaceExisting: Boolean = true): Int = withContext(Dispatchers.IO) {
         var jsonText: String? = null
         val restoredFiles = mutableMapOf<String, String>()
         context.contentResolver.openInputStream(sourceUri)?.use { input ->
@@ -403,11 +413,18 @@ class DaySpaceRepository(private val context: Context) {
             }
         }
         val text = jsonText ?: error("Missing backup.json")
-        importBackupJson(text, restoredFiles)
+        importBackupJson(text, restoredFiles, replaceExisting)
     }
 
-    suspend fun importBackupJson(jsonText: String, restoredImageMap: Map<String, String> = emptyMap()): Int {
+    suspend fun importBackupJson(
+        jsonText: String,
+        restoredImageMap: Map<String, String> = emptyMap(),
+        replaceExisting: Boolean = false
+    ): Int {
         val root = JSONObject(jsonText)
+        if (replaceExisting) {
+            clearDatabaseTables()
+        }
         var importedCount = 0
 
         root.optJSONArray("tasks")?.let { arr ->
@@ -458,6 +475,8 @@ class DaySpaceRepository(private val context: Context) {
         root.optJSONArray("goals")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
+                val imageFile = obj.optString("imageFile", "")
+                val restoredGoalImage = imageFile.takeIf { it.isNotBlank() }?.let { restoredImageMap[it] }
                 upsertGoal(
                     GoalEntity(
                         title = obj.getString("title"),
@@ -469,6 +488,7 @@ class DaySpaceRepository(private val context: Context) {
                         progressPercent = obj.optInt("progressPercent", 0),
                         stepsJson = obj.optString("stepsJson", "[]"),
                         status = obj.optString("status", TaskStatus.IN_PROGRESS.name),
+                        imagePath = restoredGoalImage,
                         isStarred = obj.optBoolean("isStarred", false)
                     )
                 )
@@ -539,15 +559,21 @@ class DaySpaceRepository(private val context: Context) {
                 val fileName = obj.optString("fileName", "")
                 val path = restoredImageMap[fileName] ?: continue
                 val oldColId = if (obj.isNull("oldCollectionId")) null else obj.optLong("oldCollectionId")
+                val mappedExtras = obj.optString("extraCollectionIds", "")
+                    .split(",")
+                    .mapNotNull { it.trim().toLongOrNull()?.let { oldId -> collectionIdMap[oldId] } }
+                    .joinToString(",")
                 db.collectionDao().upsertImage(
                     CollectionImageEntity(
                         collectionId = oldColId?.let { collectionIdMap[it] },
+                        extraCollectionIds = mappedExtras,
                         localFilePath = path,
                         title = obj.optString("title", ""),
                         description = obj.optString("description", ""),
                         tags = obj.optString("tags", ""),
                         aspectRatio = obj.optDouble("aspectRatio", 0.8).toFloat(),
-                        isFavorite = obj.optBoolean("isFavorite", false)
+                        isFavorite = obj.optBoolean("isFavorite", false),
+                        createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                     )
                 )
                 importedCount++
@@ -591,11 +617,14 @@ class DaySpaceRepository(private val context: Context) {
 
         root.optJSONObject("settings")?.let { s ->
             val cur = getSettingsOnce()
+            val avatarFile = s.optString("avatarFile", "")
+            val restoredAvatar = avatarFile.takeIf { it.isNotBlank() }?.let { restoredImageMap[it] } ?: cur.avatarPath
             updateSettings(
                 cur.copy(
                     displayName = s.optString("displayName", cur.displayName),
                     subtitleEmail = s.optString("subtitleEmail", cur.subtitleEmail),
                     birthDate = s.optString("birthDate", cur.birthDate),
+                    avatarPath = restoredAvatar,
                     language = s.optString("language", cur.language),
                     themeMode = s.optString("themeMode", cur.themeMode),
                     dailyReminderEnabled = s.optBoolean("dailyReminderEnabled", cur.dailyReminderEnabled),
@@ -604,6 +633,8 @@ class DaySpaceRepository(private val context: Context) {
                     dailyReminderDays = s.optString("dailyReminderDays", cur.dailyReminderDays),
                     dailyReminderText = s.optString("dailyReminderText", cur.dailyReminderText),
                     morningReminderEnabled = s.optBoolean("morningReminderEnabled", cur.morningReminderEnabled),
+                    morningReminderHour = s.optInt("morningReminderHour", cur.morningReminderHour),
+                    morningReminderMinute = s.optInt("morningReminderMinute", cur.morningReminderMinute),
                     homeWidgetsOrder = s.optString("homeWidgetsOrder", cur.homeWidgetsOrder)
                 )
             )

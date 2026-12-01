@@ -223,7 +223,9 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         onToggleTaskDone = { viewModel.toggleTaskDone(it) },
                         onTaskMoreClick = { viewModel.openFolder(com.dayspace.app.domain.model.UtilityFolderType.TASKS) },
                         onOpenFolder = { viewModel.openFolder(it) },
-                        onSelectTab = { viewModel.selectTab(it) }
+                        onSelectTab = { viewModel.selectTab(it) },
+                        onOpenCreateSheet = { viewModel.setCreateSheetOpen(true) },
+                        onToggleHabitToday = { id, d, done -> viewModel.toggleHabitToday(id, d, done) }
                     )
 
                     MainTab.FILES -> FilesScreen(
@@ -274,7 +276,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         onExportBackup = { viewModel.exportBackupJson() },
                         onImportBackup = { viewModel.importBackupJson(it) },
                         onExportZipBackup = { viewModel.exportFullBackupToZip(it) },
-                        onImportZipBackup = { viewModel.importFullBackupFromZip(it) },
+                        onImportZipBackup = { uri, replace -> viewModel.importFullBackupFromZip(uri, replace) },
                         onRestoreNote = { viewModel.restoreNote(it) },
                         onDeleteNotePermanently = { viewModel.deleteNotePermanently(it) },
                         onClearAllData = { viewModel.clearAllPersonalData() }
