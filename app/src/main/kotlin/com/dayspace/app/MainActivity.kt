@@ -12,7 +12,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -20,17 +19,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,19 +58,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlin.math.abs
+import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.notification.DailyReminderWorker
 import com.dayspace.app.data.update.UpdateDownloadState
 import com.dayspace.app.domain.model.AppThemeMode
+import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.MainTab
+import com.dayspace.app.domain.model.UtilityFolderType
 import com.dayspace.app.presentation.DaySpaceViewModel
 import com.dayspace.app.presentation.components.PortalDestination
 import com.dayspace.app.presentation.components.SpatialPortalController
@@ -89,12 +83,17 @@ import com.dayspace.app.presentation.screens.MeScreen
 import com.dayspace.app.presentation.screens.OneDriveCreateFabSheet
 import com.dayspace.app.presentation.screens.OneDrivePinLockScreen
 import com.dayspace.app.presentation.screens.PhotosScreen
+import com.dayspace.app.presentation.screens.PlanGoalEditorDialog
 import com.dayspace.app.presentation.screens.PlansScreen
+import com.dayspace.app.ui.components.DailyMissionType
+import com.dayspace.app.ui.components.DailyNotificationSheet
 import com.dayspace.app.ui.components.OneDriveBottomNav
 import com.dayspace.app.ui.components.OneDriveFloatingSearchAndFab
 import com.dayspace.app.ui.components.OneDriveTopBar
+import com.dayspace.app.ui.components.buildDailyNotificationMissions
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import java.time.LocalDate
+import java.time.ZoneId
 
 class MainActivity : ComponentActivity() {
     private val viewModel: DaySpaceViewModel by viewModels()
@@ -208,7 +207,12 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
             onClose = { viewModel.setSearchActive(false) },
             onOpenJournal = { viewModel.openExistingJournal(it) },
             onOpenFolder = { viewModel.openFolder(it) },
-            onSelectTab = { viewModel.selectTab(it) }
+            onSelectTab = { viewModel.selectTab(it) },
+            onToggleTaskDone = { viewModel.toggleTaskDone(it) },
+            onSaveTask = { viewModel.saveTask(it) },
+            onSaveGoal = { viewModel.saveGoal(it) },
+            onSaveNote = { viewModel.saveNote(it) },
+            onSaveExpense = { viewModel.saveExpense(it) }
         )
         return
     }
@@ -264,6 +268,56 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
     val maxChromeScrubPx = with(density) { 12.dp.toPx() }
     var blockMainTabSwipe by remember { mutableStateOf(false) }
 
+    val todayDate = LocalDate.now()
+    val todayKey = todayDate.toString()
+    val todayStartMillis = remember(todayKey) {
+        todayDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }
+    val dailyMissions = remember(
+        state.goals,
+        state.journals,
+        state.tasks,
+        state.isEnglish,
+        todayKey,
+        todayStartMillis
+    ) {
+        buildDailyNotificationMissions(
+            goals = state.goals,
+            journals = state.journals,
+            tasks = state.tasks,
+            todayKey = todayKey,
+            todayStartMillis = todayStartMillis,
+            isEnglish = state.isEnglish
+        )
+    }
+    val pendingNotificationCount = dailyMissions.count { !it.isCompleted }
+    val allMissionsCompleted = dailyMissions.isNotEmpty() && pendingNotificationCount == 0
+    var showNotificationSheet by remember { mutableStateOf(false) }
+    var showQuickCreateGoalDialog by remember { mutableStateOf(false) }
+
+    val mainTabs = MainTab.entries
+    val mainPagerState = rememberPagerState(
+        initialPage = state.selectedTab.ordinal,
+        pageCount = { mainTabs.size }
+    )
+    LaunchedEffect(state.selectedTab) {
+        val targetPage = state.selectedTab.ordinal
+        if (mainPagerState.currentPage != targetPage) {
+            val spec = if (portalController.isWorldGliding) {
+                tween<Float>(durationMillis = 480, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+            } else {
+                tween<Float>(durationMillis = 260, easing = FastOutSlowInEasing)
+            }
+            mainPagerState.animateScrollToPage(page = targetPage, animationSpec = spec)
+        }
+    }
+    LaunchedEffect(mainPagerState.settledPage) {
+        val settledTab = mainTabs[mainPagerState.settledPage]
+        if (settledTab != state.selectedTab) {
+            viewModel.selectTab(settledTab)
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -288,12 +342,16 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         onQuickSwitchTab = {
                             if (!portalController.isWorldGliding) viewModel.selectTab(it)
                         },
-                        onNotificationClick = { viewModel.openJournalForDate(LocalDate.now().toString()) },
-                        hasUnreadNotification = state.journals.none { it.dateKey == LocalDate.now().toString() }
+                        onNotificationClick = { showNotificationSheet = true },
+                        pendingNotificationCount = pendingNotificationCount,
+                        allMissionsCompleted = allMissionsCompleted
                     )
                     OneDriveBottomNav(
                         selectedTab = state.selectedTab,
                         isEnglish = state.isEnglish,
+                        selectedTabFractionProvider = {
+                            mainPagerState.currentPage + mainPagerState.currentPageOffsetFraction
+                        },
                         onSelectTab = {
                             if (!portalController.isWorldGliding) viewModel.selectTab(it)
                         }
@@ -305,36 +363,6 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .pointerInput(state.selectedTab, portalController.isLiftedOrFlying, blockMainTabSwipe) {
-                        if (portalController.isLiftedOrFlying || blockMainTabSwipe) return@pointerInput
-                        val triggerPx = with(density) { 64.dp.toPx() }
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            var totalDx = 0f
-                            var totalDy = 0f
-                            var prev = down.position
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Main)
-                                if (event.changes.count { it.pressed } > 1) break
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed || change.isConsumed) break
-                                val delta = change.position - prev
-                                prev = change.position
-                                totalDx += delta.x
-                                totalDy += delta.y
-                                if (abs(totalDx) > triggerPx && abs(totalDx) > abs(totalDy) * 1.45f) {
-                                    val tabs = MainTab.entries
-                                    val curIdx = tabs.indexOf(state.selectedTab)
-                                    val nextIdx = if (totalDx < 0f) curIdx + 1 else curIdx - 1
-                                    if (nextIdx in tabs.indices) {
-                                        change.consume()
-                                        viewModel.selectTab(tabs[nextIdx])
-                                    }
-                                    break
-                                }
-                            }
-                        }
-                    }
                     .graphicsLayer {
                         val s = worldRecedeScaleState.value
                         scaleX = s
@@ -346,35 +374,13 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                         }
                     }
             ) {
-                AnimatedContent(
-                    targetState = state.selectedTab,
-                    transitionSpec = {
-                        if (portalController.isWorldGliding) {
-                            val forward = targetState.ordinal >= initialState.ordinal
-                            val slideSpec = tween<IntOffset>(
-                                durationMillis = 520,
-                                easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-                            )
-                            (slideInHorizontally(animationSpec = slideSpec) { w -> if (forward) w else -w } +
-                                scaleIn(animationSpec = tween(420), initialScale = 0.985f) +
-                                fadeIn(animationSpec = tween(220))) togetherWith
-                                (slideOutHorizontally(animationSpec = slideSpec) { w -> if (forward) -w else w } +
-                                    fadeOut(animationSpec = tween(360)))
-                        } else {
-                            val forward = targetState.ordinal >= initialState.ordinal
-                            val tapSpec = tween<IntOffset>(
-                                durationMillis = 220,
-                                easing = FastOutSlowInEasing
-                            )
-                            (slideInHorizontally(animationSpec = tapSpec) { w -> (if (forward) w else -w) / 5 } +
-                                scaleIn(animationSpec = tween(220), initialScale = 0.988f) +
-                                fadeIn(animationSpec = tween(180))) togetherWith
-                                (slideOutHorizontally(animationSpec = tapSpec) { w -> (if (forward) -w else w) / 5 } +
-                                    fadeOut(animationSpec = tween(140)))
-                        }
-                    },
-                    label = "mainTabTransition"
-                ) { currentTab ->
+                HorizontalPager(
+                    state = mainPagerState,
+                    beyondViewportPageCount = 1,
+                    userScrollEnabled = !portalController.isLiftedOrFlying && !blockMainTabSwipe,
+                    modifier = Modifier.fillMaxSize()
+                ) { page ->
+                    val currentTab = mainTabs[page]
                     when (currentTab) {
                         MainTab.HOME -> HomeScreen(
                             state = state,
@@ -399,7 +405,6 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                             onOpenCreateSheet = { viewModel.setCreateSheetOpen(true) },
                             onToggleHabitToday = { id, d, done -> viewModel.toggleHabitToday(id, d, done) },
                             onHideFeedCard = { viewModel.hideHomeFeedCard(it) },
-                            onRestoreHiddenFeedCards = { viewModel.restoreHiddenHomeFeedCards() },
                             portalController = portalController,
                             onPortalNavigate = { dest ->
                                 when (dest) {
@@ -440,9 +445,10 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                             onOpenFolder = { viewModel.openFolder(it) },
                             onSetCalendarMonthView = { viewModel.setPlansCalendarMonthView(it) },
                             onSwitchAdjacentTab = { delta ->
-                                val tabs = MainTab.entries
-                                val next = (tabs.indexOf(MainTab.PLANS) + delta).coerceIn(0, tabs.lastIndex)
-                                viewModel.selectTab(tabs[next])
+                                if (!mainPagerState.isScrollInProgress) {
+                                    val next = (mainTabs.indexOf(MainTab.PLANS) + delta).coerceIn(0, mainTabs.lastIndex)
+                                    viewModel.selectTab(mainTabs[next])
+                                }
                             },
                             portalFocusTarget = portalController.activeFocusDestination,
                             highlightedPortalTarget = portalController.highlightedDestination,
@@ -526,6 +532,33 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
             },
             onImportFolderAsBoard = { treeUri ->
                 viewModel.importFolderAsBoard(treeUri)
+            }
+        )
+    }
+
+    if (showNotificationSheet) {
+        DailyNotificationSheet(
+            missions = dailyMissions,
+            isEnglish = state.isEnglish,
+            onDismiss = { showNotificationSheet = false },
+            onMissionClick = { missionType ->
+                when (missionType) {
+                    DailyMissionType.GOAL_TODAY -> showQuickCreateGoalDialog = true
+                    DailyMissionType.JOURNAL_TODAY -> viewModel.openNewJournal(LocalDate.now().toString())
+                    DailyMissionType.TASKS_TODAY -> viewModel.openFolder(UtilityFolderType.TASKS)
+                }
+            }
+        )
+    }
+
+    if (showQuickCreateGoalDialog) {
+        PlanGoalEditorDialog(
+            initialGoal = GoalEntity(title = "", scope = GoalScope.DAILY.name),
+            isEnglish = state.isEnglish,
+            onDismiss = { showQuickCreateGoalDialog = false },
+            onSave = { goal ->
+                viewModel.saveGoal(goal.copy(id = 0L))
+                showQuickCreateGoalDialog = false
             }
         )
     }

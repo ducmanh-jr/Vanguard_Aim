@@ -1,6 +1,6 @@
 {
-  "versionCode": 25,
-  "versionName": "1.0.24",
+  "versionCode": 26,
+  "versionName": "1.0.25",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Nâng cấp Sơ đồ Lịch Tháng: đánh số lượng tổng và chấm màu phân loại (Sự kiện, Kế hoạch, Việc làm, Thói quen) cùng thanh chú giải rõ ràng, chạm ngày mở ngay đầy đủ lịch trình và check-in thói quen\n• Lưu vĩnh viễn chế độ Lịch Tháng/Tuần: giữ nguyên tùy chọn Tháng sau mỗi lần chuyển tab hoặc mở lại ứng dụng\n• Điều hướng vuốt ngang mượt mà: vuốt giữa 4 mục trong Kế hoạch (Lịch ↔ Mục tiêu ↔ Thói quen ↔ Ưu tiên) đồng bộ 1:1 với thanh trượt, vuốt ở mép hoặc trên các tab chính để chuyển trang liền mạch"
+  "changelog": "• Phong cách Monochrome Trắng–Đen tinh giản: đổi logo ứng dụng, bộ 5 icon chính và nút + sang tông đen sắc nét kèm thanh gạch trượt 1:1 và hiệu ứng riêng cho từng tab khi mở app hoặc chuyển trang\n• Thông báo Nhiệm vụ Hôm nay thông minh: gom 3 mục tiêu đầu Trang chủ lên biểu tượng chuông trên cùng với bộ đếm 3 → 0 và hiệu ứng hào quang – ánh kim khi hoàn tất 3/3\n• Trang chủ & Bộ sưu tập gọn hơn: xóa tin khỏi Trang chủ là mất vĩnh viễn không còn nút hiện lại; bỏ đường mảnh phân vùng ở Khám phá\n• Lướt 5 tab chính bằng HorizontalPager bám tay, nâng cấp Tìm kiếm toàn cục mở/sửa trực tiếp kết quả và đồng bộ song ngữ Anh–Việt"
 }

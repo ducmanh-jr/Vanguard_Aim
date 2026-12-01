@@ -68,14 +68,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -92,10 +86,7 @@ import com.dayspace.app.presentation.screens.photos.BoardsGridView
 import com.dayspace.app.presentation.screens.photos.PinDetailOverlay
 import com.dayspace.app.presentation.screens.photos.PinterestPinCard
 import com.dayspace.app.presentation.screens.photos.SaveToBoardSheet
-import com.dayspace.app.presentation.screens.photos.VisibleGridSlot
 import com.dayspace.app.presentation.screens.photos.belongsToBoard
-import com.dayspace.app.presentation.screens.photos.buildExploreGridLayoutPlan
-import com.dayspace.app.presentation.screens.photos.buildExploreSeamsPath
 import com.dayspace.app.presentation.screens.photos.parsedTags
 import com.dayspace.app.presentation.screens.photos.shareImageFile
 import com.dayspace.app.presentation.screens.photos.withToggledBoard
@@ -621,70 +612,18 @@ fun PhotosScreen(
                                     }
                                 }
                         ) {
-                            val layoutPlan = remember(filteredImages, selectedSubTab) {
-                                buildExploreGridLayoutPlan(
-                                    images = filteredImages,
-                                    enableFolderGrouping = selectedSubTab == 0
-                                )
-                            }
-                            val seamColor = lerp(
-                                MaterialTheme.colorScheme.background,
-                                MaterialTheme.colorScheme.primary,
-                                0.38f
-                            )
-                            val seamCornerRadius = if (gridColumns >= 3) 4.dp else 6.dp
-
                             LazyVerticalStaggeredGrid(
                                 state = exploreGridState,
                                 columns = StaggeredGridCells.Fixed(gridColumns),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .drawWithContent {
-                                        drawContent()
-                                        if (layoutPlan.regionCount > 1) {
-                                            val gapPx = gridGap.toPx()
-                                            val visibleSlots = exploreGridState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
-                                                val item = layoutPlan.items.getOrNull(info.index) ?: return@mapNotNull null
-                                                VisibleGridSlot(
-                                                    itemIndex = info.index,
-                                                    lane = info.lane,
-                                                    regionIndex = item.regionIndex,
-                                                    left = info.offset.x.toFloat(),
-                                                    right = (info.offset.x + info.size.width).toFloat(),
-                                                    top = info.offset.y.toFloat(),
-                                                    bottom = (info.offset.y + info.size.height).toFloat()
-                                                )
-                                            }
-                                            val seamPath = buildExploreSeamsPath(
-                                                slots = visibleSlots,
-                                                regionCount = layoutPlan.regionCount,
-                                                gridColumns = gridColumns,
-                                                viewportWidth = size.width,
-                                                gapPx = gapPx,
-                                                cornerRadiusPx = seamCornerRadius.toPx()
-                                            )
-                                            clipRect(0f, 0f, size.width, size.height) {
-                                                drawPath(
-                                                    path = seamPath,
-                                                    color = seamColor,
-                                                    style = Stroke(
-                                                        width = 1.35.dp.toPx(),
-                                                        cap = StrokeCap.Round,
-                                                        join = StrokeJoin.Round
-                                                    )
-                                                )
-                                            }
-                                        }
-                                    },
+                                modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(start = gridGap, end = gridGap, top = 4.dp, bottom = 110.dp),
                                 horizontalArrangement = Arrangement.spacedBy(gridGap),
                                 verticalItemSpacing = gridGap
                             ) {
                                 items(
-                                    items = layoutPlan.items,
-                                    key = { "pin_${it.image.id}" }
-                                ) { entry ->
-                                    val image = entry.image
+                                    items = filteredImages,
+                                    key = { "pin_${it.id}" }
+                                ) { image ->
                                     PinterestPinCard(
                                         image = image,
                                         isSelectionMode = isSelectionMode,

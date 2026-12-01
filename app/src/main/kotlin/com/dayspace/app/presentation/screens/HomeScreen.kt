@@ -34,7 +34,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
@@ -43,7 +42,6 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
@@ -140,19 +138,6 @@ private enum class HomeFeedFilter(val labelVi: String, val labelEn: String) {
     PHOTOS("Ảnh", "Photos")
 }
 
-private enum class PinnedNudgeAction {
-    CREATE_GOAL,
-    OPEN_PLANS,
-    WRITE_JOURNAL
-}
-
-private data class HomePinnedNudge(
-    val id: String,
-    val title: String,
-    val actionLabel: String,
-    val action: PinnedNudgeAction
-)
-
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
@@ -178,7 +163,6 @@ fun HomeScreen(
     onOpenCreateSheet: () -> Unit = {},
     onToggleHabitToday: (Long, String, Boolean) -> Unit = { _, _, _ -> },
     onHideFeedCard: (String) -> Unit = {},
-    onRestoreHiddenFeedCards: () -> Unit = {},
     portalController: SpatialPortalController? = null,
     onPortalNavigate: (PortalDestination) -> Unit = {},
     modifier: Modifier = Modifier
@@ -241,54 +225,6 @@ fun HomeScreen(
             .toSet()
     }
 
-    val hasGoalToday = remember(state.goals, todayStartMillis) {
-        state.goals.any { it.startDate >= todayStartMillis || it.updatedAt >= todayStartMillis }
-    }
-
-    var dismissedNudgeIds by remember(todayKey) { mutableStateOf<Set<String>>(emptySet()) }
-    val pinnedNudges = remember(
-        hasGoalToday,
-        state.habits.size,
-        todayHabitDoneIds.size,
-        todayJournals.size,
-        isEn,
-        dismissedNudgeIds
-    ) {
-        buildList {
-            if (!hasGoalToday) {
-                add(
-                    HomePinnedNudge(
-                        id = "goal_today",
-                        title = if (isEn) "Create today's goal!" else "Hãy tạo mục tiêu hôm nay nào",
-                        actionLabel = if (isEn) "Create" else "Tạo ngay",
-                        action = PinnedNudgeAction.CREATE_GOAL
-                    )
-                )
-            }
-            if (state.habits.isNotEmpty() && todayHabitDoneIds.size < state.habits.size) {
-                val remaining = state.habits.size - todayHabitDoneIds.size
-                add(
-                    HomePinnedNudge(
-                        id = "habits_today",
-                        title = if (isEn) "$remaining habit(s) left today" else "Còn $remaining thói quen hôm nay chưa xong",
-                        actionLabel = if (isEn) "Open" else "Xem",
-                        action = PinnedNudgeAction.OPEN_PLANS
-                    )
-                )
-            }
-            if (todayJournals.isEmpty()) {
-                add(
-                    HomePinnedNudge(
-                        id = "journal_today",
-                        title = if (isEn) "No journal entry today yet" else "Bạn chưa viết nhật ký hôm nay",
-                        actionLabel = if (isEn) "Write" else "Viết ngay",
-                        action = PinnedNudgeAction.WRITE_JOURNAL
-                    )
-                )
-            }
-        }.filterNot { it.id in dismissedNudgeIds }
-    }
-
     val sortedGoals = remember(state.goals) {
         state.goals.sortedWith(
             compareBy<GoalEntity> { it.status == TaskStatus.DONE.name || it.progressPercent >= 100 }
@@ -346,7 +282,6 @@ fun HomeScreen(
     var longPressedEvent by remember { mutableStateOf<CalendarEventEntity?>(null) }
     var longPressedNote by remember { mutableStateOf<NoteEntity?>(null) }
     var shortHoldSummary by remember { mutableStateOf<ShortHoldSummarySheetData?>(null) }
-    var showCreateTodayGoalDialog by remember { mutableStateOf(false) }
     var previewPhotoPaths by remember { mutableStateOf<List<String>>(emptyList()) }
 
     val haptic = LocalHapticFeedback.current
@@ -357,7 +292,7 @@ fun HomeScreen(
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(bottom = 96.dp)
     ) {
-        // 1. Filter Strip + Pinned Today Nudges (no "Hôm nay bạn muốn gì..." block)
+        // 1. Filter Strip
         item(key = "home_top_filters") {
             Spacer(modifier = Modifier.height(10.dp))
             FilterChipStrip(
@@ -367,25 +302,6 @@ fun HomeScreen(
                 onSelect = { selectedFilter = it }
             )
             HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
-        }
-
-        if (selectedFilter == HomeFeedFilter.ALL && pinnedNudges.isNotEmpty()) {
-            item(key = "home_pinned_nudges") {
-                PinnedNudgesCard(
-                    nudges = pinnedNudges,
-                    isEnglish = isEn,
-                    onNudgeClick = { nudge ->
-                        when (nudge.action) {
-                            PinnedNudgeAction.CREATE_GOAL -> showCreateTodayGoalDialog = true
-                            PinnedNudgeAction.OPEN_PLANS -> onSelectTab(MainTab.PLANS)
-                            PinnedNudgeAction.WRITE_JOURNAL -> onOpenJournalToday()
-                        }
-                    },
-                    onDismissNudge = { nudge ->
-                        dismissedNudgeIds = dismissedNudgeIds + nudge.id
-                    }
-                )
-            }
         }
 
         // 2. User Feed Posts (top of feed stream)
@@ -475,7 +391,7 @@ fun HomeScreen(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text(if (isEn) "Hide from Home" else "Ẩn tin khỏi Trang chủ") },
+                            text = { Text(if (isEn) "Remove from Home" else "Xóa khỏi Trang chủ") },
                             leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
                             onClick = {
                                 dismiss()
@@ -663,7 +579,7 @@ fun HomeScreen(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text(if (isEn) "Hide from Home" else "Ẩn tin khỏi Trang chủ") },
+                            text = { Text(if (isEn) "Remove from Home" else "Xóa khỏi Trang chủ") },
                             leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
                             onClick = {
                                 dismiss()
@@ -762,7 +678,7 @@ fun HomeScreen(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text(if (isEn) "Hide from Home" else "Ẩn tin khỏi Trang chủ") },
+                            text = { Text(if (isEn) "Remove from Home" else "Xóa khỏi Trang chủ") },
                             leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
                             onClick = {
                                 dismiss()
@@ -892,24 +808,6 @@ fun HomeScreen(
                 )
             }
         }
-
-        if (state.hiddenHomeFeedKeys.isNotEmpty()) {
-            item(key = "restore_hidden_feed") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    TextButton(onClick = onRestoreHiddenFeedCards) {
-                        Text(
-                            if (isEn) "Restore ${state.hiddenHomeFeedKeys.size} hidden feed card(s)"
-                            else "Hiện lại ${state.hiddenHomeFeedKeys.size} tin đã ẩn"
-                        )
-                    }
-                }
-            }
-        }
     }
 
     // Inline Edit & Quick Create Dialogs for Home Feed Items
@@ -922,18 +820,6 @@ fun HomeScreen(
             onSave = { updated ->
                 onSaveFeedPost(updated)
                 editingPost = null
-            }
-        )
-    }
-
-    if (showCreateTodayGoalDialog) {
-        PlanGoalEditorDialog(
-            initialGoal = GoalEntity(title = "", scope = GoalScope.DAILY.name),
-            isEnglish = isEn,
-            onDismiss = { showCreateTodayGoalDialog = false },
-            onSave = { goal ->
-                onSaveGoal(goal.copy(id = 0L))
-                showCreateTodayGoalDialog = false
             }
         )
     }
@@ -1151,7 +1037,7 @@ fun HomeScreen(
                 )
                 PlanSheetRow(
                     icon = Icons.Filled.DeleteOutline,
-                    label = if (isEn) "Hide from Home" else "Ẩn tin khỏi Trang chủ",
+                    label = if (isEn) "Remove from Home" else "Xóa khỏi Trang chủ",
                     isDestructive = true,
                     onClick = {
                         shortHoldSummary = null
@@ -1224,89 +1110,6 @@ fun HomeScreen(
             }
         )
     }
-}
-
-@Composable
-private fun PinnedNudgesCard(
-    nudges: List<HomePinnedNudge>,
-    isEnglish: Boolean,
-    onNudgeClick: (HomePinnedNudge) -> Unit,
-    onDismissNudge: (HomePinnedNudge) -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        nudges.forEach { nudge ->
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(
-                        width = 0.75.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onNudgeClick(nudge) }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PushPin,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = nudge.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = DaySpaceTheme.colors.textPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onNudgeClick(nudge) }
-                    ) {
-                        Text(
-                            text = nudge.actionLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = { onDismissNudge(nudge) },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = if (isEnglish) "Dismiss" else "Ẩn",
-                            tint = DaySpaceTheme.colors.textSecondary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-    HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
 }
 
 @Composable
@@ -2256,7 +2059,7 @@ private fun ExpenseFeedPost(
                 }
             )
             DropdownMenuItem(
-                text = { Text(if (isEnglish) "Hide from Home" else "Ẩn tin khỏi Trang chủ") },
+                text = { Text(if (isEnglish) "Remove from Home" else "Xóa khỏi Trang chủ") },
                 leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
                 onClick = {
                     dismiss()
@@ -2374,7 +2177,7 @@ private fun PhotosFeedPost(
                 }
             )
             DropdownMenuItem(
-                text = { Text(if (isEnglish) "Hide from Home" else "Ẩn tin khỏi Trang chủ") },
+                text = { Text(if (isEnglish) "Remove from Home" else "Xóa khỏi Trang chủ") },
                 leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
                 onClick = {
                     dismiss()

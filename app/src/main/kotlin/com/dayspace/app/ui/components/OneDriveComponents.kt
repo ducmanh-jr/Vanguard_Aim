@@ -1,9 +1,26 @@
 package com.dayspace.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -12,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -28,6 +46,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
@@ -47,11 +66,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -63,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.ui.theme.DaySpaceTheme
+import kotlinx.coroutines.launch
 import java.io.File
 
 /**
@@ -80,7 +109,8 @@ fun OneDriveTopBar(
     onAvatarClick: () -> Unit,
     onQuickSwitchTab: (MainTab) -> Unit,
     onNotificationClick: () -> Unit,
-    hasUnreadNotification: Boolean = false,
+    pendingNotificationCount: Int = 0,
+    allMissionsCompleted: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -156,23 +186,171 @@ fun OneDriveTopBar(
 
         Spacer(modifier = Modifier.weight(1f))
 
-        // Notification bell
-        Box {
-            IconButton(onClick = onNotificationClick) {
-                Icon(
-                    imageVector = Icons.Outlined.Notifications,
-                    contentDescription = "Notifications",
-                    tint = DaySpaceTheme.colors.textPrimary
+        NotificationBellButton(
+            pendingCount = pendingNotificationCount,
+            allCompleted = allMissionsCompleted,
+            onClick = onNotificationClick
+        )
+    }
+}
+
+@Composable
+private fun NotificationBellButton(
+    pendingCount: Int,
+    allCompleted: Boolean,
+    onClick: () -> Unit
+) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val successColor = DaySpaceTheme.colors.success
+    val goldAccent = Color(0xFFF59E0B)
+
+    var prevCompleted by remember { mutableStateOf(allCompleted) }
+    val burstProgress = remember { Animatable(1f) }
+    val bellTilt = remember { Animatable(0f) }
+
+    LaunchedEffect(allCompleted) {
+        if (allCompleted && !prevCompleted) {
+            burstProgress.snapTo(0f)
+            bellTilt.snapTo(0f)
+            launch {
+                bellTilt.animateTo(
+                    targetValue = 0f,
+                    animationSpec = keyframes {
+                        durationMillis = 560
+                        -14f at 90
+                        12f at 210
+                        -8f at 330
+                        4f at 450
+                    }
                 )
             }
-            if (hasUnreadNotification) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 10.dp, end = 10.dp)
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
+            launch {
+                burstProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 760, easing = FastOutSlowInEasing)
+                )
+            }
+        }
+        prevCompleted = allCompleted
+    }
+
+    val bellTint by animateColorAsState(
+        targetValue = if (allCompleted) primaryColor else DaySpaceTheme.colors.textPrimary,
+        animationSpec = tween(260),
+        label = "bellTint"
+    )
+
+    val ambientTransition = rememberInfiniteTransition(label = "bellAmbient")
+    val ambientPulse by ambientTransition.animateFloat(
+        initialValue = 0.90f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ambientPulse"
+    )
+
+    Box(contentAlignment = Alignment.Center) {
+        if (allCompleted) {
+            Canvas(
+                modifier = Modifier.size(44.dp)
+            ) {
+                val radiusBase = size.minDimension * 0.36f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            primaryColor.copy(alpha = 0.16f),
+                            successColor.copy(alpha = 0.10f),
+                            Color.Transparent
+                        )
+                    ),
+                    radius = radiusBase * 1.35f * ambientPulse
+                )
+                val p = burstProgress.value
+                if (p < 0.99f) {
+                    val burstR = radiusBase * (0.75f + p * 1.15f)
+                    val burstAlpha = (1f - p).coerceIn(0f, 1f) * 0.55f
+                    drawCircle(
+                        brush = Brush.sweepGradient(
+                            listOf(primaryColor, successColor, goldAccent, primaryColor)
+                        ),
+                        radius = burstR,
+                        alpha = burstAlpha,
+                        style = Stroke(width = 2.dp.toPx() * (1f - p * 0.5f))
+                    )
+                }
+            }
+        }
+
+        IconButton(onClick = onClick) {
+            Icon(
+                imageVector = if (allCompleted) Icons.Filled.Notifications else Icons.Outlined.Notifications,
+                contentDescription = "Notifications",
+                tint = bellTint,
+                modifier = Modifier.graphicsLayer {
+                    rotationZ = bellTilt.value
+                    transformOrigin = TransformOrigin(0.5f, 0.18f)
+                }
+            )
+        }
+
+        if (pendingCount > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 5.dp, end = 5.dp)
+                    .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(1.5.dp)
+                    .clip(CircleShape)
+                    .background(primaryColor)
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                AnimatedContent(
+                    targetState = pendingCount,
+                    transitionSpec = {
+                        (slideInVertically(tween(200)) { -it / 2 } + fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.78f)) togetherWith
+                            (slideOutVertically(tween(160)) { it / 2 } + fadeOut(tween(140)) + scaleOut(tween(160), targetScale = 0.78f))
+                    },
+                    label = "notificationCountBadge"
+                ) { count ->
+                    Text(
+                        text = count.coerceAtMost(99).toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            }
+        } else if (allCompleted) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 6.dp)
+                    .size(16.dp)
+                    .graphicsLayer {
+                        scaleX = ambientPulse
+                        scaleY = ambientPulse
+                    }
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(1.5.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(primaryColor, successColor)
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                FourPointSparkleGlyph(
+                    color = Color.White,
+                    modifier = Modifier.size(8.dp)
                 )
             }
         }
@@ -231,8 +409,8 @@ fun OneDriveFloatingSearchAndFab(
             onFabClick()
         },
         shape = CircleShape,
-        containerColor = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
+        containerColor = DaySpaceTheme.colors.textPrimary,
+        contentColor = MaterialTheme.colorScheme.surface,
         elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
         modifier = modifier
             .navigationBarsPadding()
@@ -301,61 +479,290 @@ fun OneDriveBottomNav(
     selectedTab: MainTab,
     isEnglish: Boolean,
     onSelectTab: (MainTab) -> Unit,
+    selectedTabFractionProvider: () -> Float = { selectedTab.ordinal.toFloat() },
     modifier: Modifier = Modifier
 ) {
+    val tabs = MainTab.entries
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp
     ) {
         Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(58.dp)
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MainTab.entries.forEach { tab ->
-                    val selected = tab == selectedTab
-                    val icon = when (tab) {
-                        MainTab.HOME -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
-                        MainTab.FILES -> if (selected) Icons.Filled.Folder else Icons.Outlined.Folder
-                        MainTab.PLANS -> if (selected) Icons.Filled.CalendarMonth else Icons.Outlined.CalendarMonth
-                        MainTab.PHOTOS -> if (selected) Icons.Filled.PhotoLibrary else Icons.Outlined.PhotoLibrary
-                        MainTab.ME -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
-                    }
-                    val tint = if (selected) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.textSecondary
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelectTab(tab) }
-                            .padding(vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = if (isEnglish) tab.labelEn else tab.labelVi,
-                            tint = tint,
-                            modifier = Modifier.size(21.dp)
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(58.dp)
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tabs.forEach { tab ->
+                        val selected = tab == selectedTab
+                        val icon = when (tab) {
+                            MainTab.HOME -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
+                            MainTab.FILES -> if (selected) Icons.Filled.Folder else Icons.Outlined.Folder
+                            MainTab.PLANS -> if (selected) Icons.Filled.CalendarMonth else Icons.Outlined.CalendarMonth
+                            MainTab.PHOTOS -> if (selected) Icons.Filled.PhotoLibrary else Icons.Outlined.PhotoLibrary
+                            MainTab.ME -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
+                        }
+                        val tint by animateColorAsState(
+                            targetValue = if (selected) DaySpaceTheme.colors.textPrimary else DaySpaceTheme.colors.textSecondary,
+                            animationSpec = tween(180),
+                            label = "navTint_${tab.name}"
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (isEnglish) tab.labelEn else tab.labelVi,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = tint,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onSelectTab(tab) }
+                                .padding(top = 5.dp, bottom = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            AnimatedMainTabIcon(
+                                tab = tab,
+                                icon = icon,
+                                selected = selected,
+                                tint = tint,
+                                contentDescription = if (isEnglish) tab.labelEn else tab.labelVi
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (isEnglish) tab.labelEn else tab.labelVi,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = tint,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Sliding monochrome black underline indicator tracking swipe 1:1 on GPU
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(1f / tabs.size.toFloat())
+                            .graphicsLayer {
+                                val slotWidthPx = size.width
+                                val fraction = selectedTabFractionProvider()
+                                    .coerceIn(0f, (tabs.size - 1).toFloat())
+                                translationX = fraction * slotWidthPx
+                            }
+                            .padding(bottom = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(20.dp)
+                                .height(2.5.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(DaySpaceTheme.colors.textPrimary)
                         )
                     }
                 }
             }
             HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
         }
+    }
+}
+
+@Composable
+private fun AnimatedMainTabIcon(
+    tab: MainTab,
+    icon: ImageVector,
+    selected: Boolean,
+    tint: Color,
+    contentDescription: String
+) {
+    val iconScale = remember { Animatable(1f) }
+    val iconScaleY = remember { Animatable(1f) }
+    val iconRotZ = remember { Animatable(0f) }
+    val iconRotX = remember { Animatable(0f) }
+    val iconTransYDp = remember { Animatable(0f) }
+    val accentProgress = remember { Animatable(1f) }
+
+    LaunchedEffect(selected, tab) {
+        if (selected) {
+            when (tab) {
+                MainTab.HOME -> {
+                    iconScale.snapTo(1.06f)
+                    iconScaleY.snapTo(0.86f)
+                    accentProgress.snapTo(0f)
+                    launch {
+                        iconScaleY.animateTo(1.07f, tween(130, easing = FastOutSlowInEasing))
+                        iconScaleY.animateTo(
+                            1f,
+                            spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMedium)
+                        )
+                    }
+                    launch {
+                        iconScale.animateTo(
+                            1f,
+                            spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)
+                        )
+                    }
+                    launch {
+                        accentProgress.animateTo(1f, tween(430, easing = FastOutSlowInEasing))
+                    }
+                }
+
+                MainTab.FILES -> {
+                    iconScale.snapTo(0.90f)
+                    iconRotZ.snapTo(0f)
+                    launch {
+                        iconScale.animateTo(1.06f, tween(120, easing = FastOutSlowInEasing))
+                        iconScale.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
+                    }
+                    launch {
+                        iconRotZ.animateTo(
+                            0f,
+                            keyframes {
+                                durationMillis = 380
+                                -11f at 95
+                                4f at 220
+                                -1.5f at 300
+                            }
+                        )
+                    }
+                }
+
+                MainTab.PLANS -> {
+                    iconScale.snapTo(0.90f)
+                    iconRotX.snapTo(0f)
+                    launch {
+                        iconScale.animateTo(1.05f, tween(130, easing = FastOutSlowInEasing))
+                        iconScale.animateTo(1f, tween(250, easing = FastOutSlowInEasing))
+                    }
+                    launch {
+                        iconRotX.animateTo(
+                            0f,
+                            keyframes {
+                                durationMillis = 400
+                                -30f at 110
+                                8f at 240
+                            }
+                        )
+                    }
+                }
+
+                MainTab.PHOTOS -> {
+                    iconScale.snapTo(0.90f)
+                    iconRotZ.snapTo(0f)
+                    accentProgress.snapTo(0f)
+                    launch {
+                        iconScale.animateTo(1.08f, tween(120, easing = FastOutSlowInEasing))
+                        iconScale.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
+                    }
+                    launch {
+                        iconRotZ.animateTo(
+                            0f,
+                            keyframes {
+                                durationMillis = 380
+                                7f at 90
+                                -4.5f at 210
+                            }
+                        )
+                    }
+                    launch {
+                        accentProgress.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+                    }
+                }
+
+                MainTab.ME -> {
+                    iconScale.snapTo(0.90f)
+                    iconTransYDp.snapTo(4f)
+                    launch {
+                        iconScale.animateTo(1.05f, tween(140, easing = FastOutSlowInEasing))
+                        iconScale.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+                    }
+                    launch {
+                        iconTransYDp.animateTo(-2f, tween(150, easing = FastOutSlowInEasing))
+                        iconTransYDp.animateTo(0f, tween(210, easing = FastOutSlowInEasing))
+                    }
+                }
+            }
+        } else {
+            iconScale.snapTo(1f)
+            iconScaleY.snapTo(1f)
+            iconRotZ.snapTo(0f)
+            iconRotX.snapTo(0f)
+            iconTransYDp.snapTo(0f)
+            accentProgress.snapTo(1f)
+        }
+    }
+
+    Box(
+        modifier = Modifier.size(26.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        val effectP = accentProgress.value
+        if (effectP < 0.99f) {
+            Canvas(modifier = Modifier.size(26.dp)) {
+                when (tab) {
+                    MainTab.HOME -> {
+                        val radius = size.minDimension * (0.34f + effectP * 0.36f)
+                        val alpha = (1f - effectP).coerceIn(0f, 1f) * 0.34f
+                        drawCircle(
+                            color = tint.copy(alpha = alpha),
+                            radius = radius,
+                            style = Stroke(width = 1.25.dp.toPx())
+                        )
+                    }
+
+                    MainTab.PHOTOS -> {
+                        val glintAlpha = if (effectP < 0.5f) effectP * 2f else (1f - effectP) * 2f
+                        val r = 4.2.dp.toPx() * (0.6f + 0.4f * glintAlpha)
+                        val cx = size.width * 0.84f
+                        val cy = size.height * 0.16f
+                        val inner = r * 0.28f
+                        val path = Path().apply {
+                            moveTo(cx, cy - r)
+                            quadraticTo(cx + inner * 0.45f, cy - inner * 0.45f, cx + r, cy)
+                            quadraticTo(cx + inner * 0.45f, cy + inner * 0.45f, cx, cy + r)
+                            quadraticTo(cx - inner * 0.45f, cy + inner * 0.45f, cx - r, cy)
+                            quadraticTo(cx - inner * 0.45f, cy - inner * 0.45f, cx, cy - r)
+                            close()
+                        }
+                        drawPath(
+                            path = path,
+                            color = tint.copy(alpha = glintAlpha.coerceIn(0f, 1f) * 0.85f)
+                        )
+                    }
+
+                    else -> Unit
+                }
+            }
+        }
+
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier
+                .size(21.dp)
+                .graphicsLayer {
+                    scaleX = iconScale.value
+                    scaleY = iconScaleY.value
+                    rotationZ = iconRotZ.value
+                    rotationX = iconRotX.value
+                    translationY = iconTransYDp.value * density
+                    if (tab == MainTab.FILES) {
+                        transformOrigin = TransformOrigin(0.5f, 0.85f)
+                    }
+                    if (tab == MainTab.PLANS) {
+                        cameraDistance = 10f * density
+                    }
+                }
+        )
     }
 }
 

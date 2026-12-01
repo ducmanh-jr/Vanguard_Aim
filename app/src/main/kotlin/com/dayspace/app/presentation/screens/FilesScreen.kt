@@ -120,6 +120,7 @@ fun FilesScreen(
     var deleteConfirmJournal by remember { mutableStateOf<DailyJournalEntity?>(null) }
 
     val openFolder = state.openFolder
+    val isEn = state.isEnglish
 
     Column(
         modifier = modifier
@@ -164,7 +165,7 @@ fun FilesScreen(
                 Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(18.dp), tint = DaySpaceTheme.colors.textSecondary)
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = if (sortAsc) "A-Z" else "Mới nhất",
+                    text = if (sortAsc) "A-Z" else if (isEn) "Latest" else "Mới nhất",
                     style = MaterialTheme.typography.bodySmall,
                     color = DaySpaceTheme.colors.textSecondary
                 )
@@ -193,14 +194,14 @@ fun FilesScreen(
                     contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
                     val folderCounts = mapOf(
-                        UtilityFolderType.TASKS to "${state.tasks.size} công việc",
-                        UtilityFolderType.JOURNALS to "${state.journals.size} nhật ký",
-                        UtilityFolderType.GOALS to "${state.goals.size} mục tiêu",
-                        UtilityFolderType.NOTES to "${state.notes.count { it.noteType == "NOTE" }} ghi chú",
-                        UtilityFolderType.SHOPPING to "${state.notes.count { it.noteType == "SHOPPING" }} mục mua sắm",
-                        UtilityFolderType.EXPENSES to "${state.expenses.size} giao dịch",
-                        UtilityFolderType.REMINDERS to "${state.notes.count { it.noteType == "REMINDER" }} việc cần nhớ",
-                        UtilityFolderType.DOCUMENTS to "${state.notes.count { it.noteType == "DOCUMENT" }} tài liệu"
+                        UtilityFolderType.TASKS to if (isEn) "${state.tasks.size} tasks" else "${state.tasks.size} công việc",
+                        UtilityFolderType.JOURNALS to if (isEn) "${state.journals.size} journals" else "${state.journals.size} nhật ký",
+                        UtilityFolderType.GOALS to if (isEn) "${state.goals.size} goals" else "${state.goals.size} mục tiêu",
+                        UtilityFolderType.NOTES to if (isEn) "${state.notes.count { it.noteType == "NOTE" }} notes" else "${state.notes.count { it.noteType == "NOTE" }} ghi chú",
+                        UtilityFolderType.SHOPPING to if (isEn) "${state.notes.count { it.noteType == "SHOPPING" }} items" else "${state.notes.count { it.noteType == "SHOPPING" }} mục mua sắm",
+                        UtilityFolderType.EXPENSES to if (isEn) "${state.expenses.size} entries" else "${state.expenses.size} giao dịch",
+                        UtilityFolderType.REMINDERS to if (isEn) "${state.notes.count { it.noteType == "REMINDER" }} reminders" else "${state.notes.count { it.noteType == "REMINDER" }} việc cần nhớ",
+                        UtilityFolderType.DOCUMENTS to if (isEn) "${state.notes.count { it.noteType == "DOCUMENT" }} docs" else "${state.notes.count { it.noteType == "DOCUMENT" }} tài liệu"
                     )
 
                     items(UtilityFolderType.entries) { folder ->
@@ -245,7 +246,12 @@ fun FilesScreen(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            listOf("ALL" to "Tất cả", "TODO" to "Chưa xong", "DONE" to "Hoàn thành", "IMPORTANT" to "Quan trọng").forEach { (key, label) ->
+                            listOf(
+                                "ALL" to (if (isEn) "All" else "Tất cả"),
+                                "TODO" to (if (isEn) "To do" else "Chưa xong"),
+                                "DONE" to (if (isEn) "Done" else "Hoàn thành"),
+                                "IMPORTANT" to (if (isEn) "Important" else "Quan trọng")
+                            ).forEach { (key, label) ->
                                 FilterChip(
                                     selected = taskFilter == key,
                                     onClick = { taskFilter = key },
@@ -255,14 +261,19 @@ fun FilesScreen(
                         }
                     }
                     if (filteredTasks.isEmpty()) {
-                        item { EmptyFolderHint("Chưa có công việc nào trong mục này.") }
+                        item { EmptyFolderHint(if (isEn) "No tasks in this view yet." else "Chưa có công việc nào trong mục này.") }
                     } else {
                         items(filteredTasks, key = { it.id }) { task ->
                             val isDone = task.status == TaskStatus.DONE.name
-                            val priLabel = TaskPriority.entries.find { it.name == task.priority }?.labelVi ?: "Trung bình"
+                            val priEntry = TaskPriority.entries.find { it.name == task.priority }
+                            val priLabel = if (isEn) (priEntry?.labelEn ?: "Medium") else (priEntry?.labelVi ?: "Trung bình")
                             OneDriveFileRow(
                                 title = task.title,
-                                subtitle = "${task.category} · Ưu tiên: $priLabel · ${if (isDone) "Đã xong" else "Chưa xong"}",
+                                subtitle = if (isEn) {
+                                    "${task.category} · Priority: $priLabel · ${if (isDone) "Done" else "Pending"}"
+                                } else {
+                                    "${task.category} · Ưu tiên: $priLabel · ${if (isDone) "Đã xong" else "Chưa xong"}"
+                                },
                                 icon = if (isDone) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
                                 iconTint = if (isDone) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
                                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -282,8 +293,8 @@ fun FilesScreen(
                 ) {
                     item {
                         OneDriveFileRow(
-                            title = "Viết bài nhật ký mới",
-                            subtitle = "Ghi lại khoảnh khắc hôm nay (hỗ trợ nhiều bài/ngày)",
+                            title = if (isEn) "Write new journal entry" else "Viết bài nhật ký mới",
+                            subtitle = if (isEn) "Capture today's moments (multiple entries/day)" else "Ghi lại khoảnh khắc hôm nay (hỗ trợ nhiều bài/ngày)",
                             icon = Icons.Filled.Book,
                             iconTint = MaterialTheme.colorScheme.primary,
                             iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -298,8 +309,8 @@ fun FilesScreen(
                             .toLocalTime()
                             .format(DateTimeFormatter.ofPattern("HH:mm"))
                         OneDriveFileRow(
-                            title = "Nhật ký ${j.dateKey} · $timeStr",
-                            subtitle = j.completedSummary.ifBlank { j.freeNotes.ifBlank { "Chạm để xem hoặc chỉnh sửa" } },
+                            title = if (isEn) "Journal ${j.dateKey} · $timeStr" else "Nhật ký ${j.dateKey} · $timeStr",
+                            subtitle = j.completedSummary.ifBlank { j.freeNotes.ifBlank { if (isEn) "Tap to view or edit" else "Chạm để xem hoặc chỉnh sửa" } },
                             icon = Icons.Filled.Book,
                             iconTint = MaterialTheme.colorScheme.primary,
                             iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -335,23 +346,23 @@ fun FilesScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
-                                    Text("Tổng thu", style = MaterialTheme.typography.bodySmall, color = DaySpaceTheme.colors.textSecondary)
+                                    Text(if (isEn) "Income" else "Tổng thu", style = MaterialTheme.typography.bodySmall, color = DaySpaceTheme.colors.textSecondary)
                                     Text("+${nf.format(totalIncome)}đ", style = MaterialTheme.typography.titleSmall, color = DaySpaceTheme.colors.success, fontWeight = FontWeight.SemiBold)
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text("Tổng chi", style = MaterialTheme.typography.bodySmall, color = DaySpaceTheme.colors.textSecondary)
+                                    Text(if (isEn) "Spent" else "Tổng chi", style = MaterialTheme.typography.bodySmall, color = DaySpaceTheme.colors.textSecondary)
                                     Text("-${nf.format(totalExpense)}đ", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
                     }
                     if (state.expenses.isEmpty()) {
-                        item { EmptyFolderHint("Chưa có khoản thu/chi nào. Chạm nút + để thêm.") }
+                        item { EmptyFolderHint(if (isEn) "No transactions yet. Tap + to add one." else "Chưa có khoản thu/chi nào. Chạm nút + để thêm.") }
                     } else {
                         items(state.expenses, key = { it.id }) { exp ->
                             OneDriveFileRow(
                                 title = "${exp.title} (${if (exp.isIncome) "+" else "-"}${nf.format(exp.amount)}đ)",
-                                subtitle = "${exp.category} · ${exp.note.ifBlank { "Không có ghi chú" }}",
+                                subtitle = "${exp.category} · ${exp.note.ifBlank { if (isEn) "No notes" else "Không có ghi chú" }}",
                                 icon = Icons.Filled.AttachMoney,
                                 iconTint = if (exp.isIncome) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.error,
                                 iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -381,7 +392,7 @@ fun FilesScreen(
                     contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
                     if (itemsList.isEmpty()) {
-                        item { EmptyFolderHint("Thư mục trống. Chạm nút + để thêm nội dung mới.") }
+                        item { EmptyFolderHint(if (isEn) "This folder is empty. Tap + to create an item." else "Thư mục trống. Chạm nút + để thêm nội dung mới.") }
                     } else {
                         items(itemsList, key = { it.id }) { note ->
                             OneDriveFileRow(
@@ -412,19 +423,19 @@ fun FilesScreen(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
-                SheetActionRow(Icons.Filled.CheckCircle, if (task.status == TaskStatus.DONE.name) "Đánh dấu chưa xong" else "Đánh dấu hoàn thành") {
+                SheetActionRow(Icons.Filled.CheckCircle, if (task.status == TaskStatus.DONE.name) (if (isEn) "Mark as pending" else "Đánh dấu chưa xong") else (if (isEn) "Mark as done" else "Đánh dấu hoàn thành")) {
                     onToggleTaskDone(task)
                     overflowTask = null
                 }
-                SheetActionRow(if (task.isImportant) Icons.Filled.StarOutline else Icons.Filled.Star, if (task.isImportant) "Bỏ gắn sao" else "Đánh dấu quan trọng") {
+                SheetActionRow(if (task.isImportant) Icons.Filled.StarOutline else Icons.Filled.Star, if (task.isImportant) (if (isEn) "Remove star" else "Bỏ gắn sao") else (if (isEn) "Mark important" else "Đánh dấu quan trọng")) {
                     onToggleTaskImportant(task)
                     overflowTask = null
                 }
-                SheetActionRow(Icons.Filled.Edit, "Chỉnh sửa") {
+                SheetActionRow(Icons.Filled.Edit, if (isEn) "Edit" else "Chỉnh sửa") {
                     editingTask = task
                     overflowTask = null
                 }
-                SheetActionRow(Icons.Filled.Delete, "Xóa công việc", isDestructive = true) {
+                SheetActionRow(Icons.Filled.Delete, if (isEn) "Delete task" else "Xóa công việc", isDestructive = true) {
                     deleteConfirmTask = task
                     overflowTask = null
                 }
@@ -442,15 +453,15 @@ fun FilesScreen(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
-                SheetActionRow(Icons.Filled.Star, if (note.isStarred) "Bỏ gắn sao" else "Gắn sao") {
+                SheetActionRow(Icons.Filled.Star, if (note.isStarred) (if (isEn) "Unstar" else "Bỏ gắn sao") else (if (isEn) "Star" else "Gắn sao")) {
                     onSaveNote(note.copy(isStarred = !note.isStarred))
                     overflowNote = null
                 }
-                SheetActionRow(Icons.Filled.Edit, "Chỉnh sửa") {
+                SheetActionRow(Icons.Filled.Edit, if (isEn) "Edit" else "Chỉnh sửa") {
                     editingNote = note
                     overflowNote = null
                 }
-                SheetActionRow(Icons.Filled.Delete, "Chuyển vào Thùng rác", isDestructive = true) {
+                SheetActionRow(Icons.Filled.Delete, if (isEn) "Move to Trash" else "Chuyển vào Thùng rác", isDestructive = true) {
                     onTrashNote(note)
                     overflowNote = null
                 }
@@ -464,11 +475,11 @@ fun FilesScreen(
             Column(modifier = Modifier.padding(bottom = 24.dp)) {
                 Text(exp.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
-                SheetActionRow(Icons.Filled.Edit, "Chỉnh sửa") {
+                SheetActionRow(Icons.Filled.Edit, if (isEn) "Edit" else "Chỉnh sửa") {
                     editingExpense = exp
                     overflowExpense = null
                 }
-                SheetActionRow(Icons.Filled.Delete, "Xóa giao dịch", isDestructive = true) {
+                SheetActionRow(Icons.Filled.Delete, if (isEn) "Delete transaction" else "Xóa giao dịch", isDestructive = true) {
                     deleteConfirmExpense = exp
                     overflowExpense = null
                 }
@@ -480,13 +491,13 @@ fun FilesScreen(
     overflowJournal?.let { journal ->
         ModalBottomSheet(onDismissRequest = { overflowJournal = null }) {
             Column(modifier = Modifier.padding(bottom = 24.dp)) {
-                Text("Nhật ký ${journal.dateKey}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                Text(if (isEn) "Journal ${journal.dateKey}" else "Nhật ký ${journal.dateKey}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
-                SheetActionRow(Icons.Filled.Edit, "Mở / Chỉnh sửa nhật ký") {
+                SheetActionRow(Icons.Filled.Edit, if (isEn) "Open / Edit journal" else "Mở / Chỉnh sửa nhật ký") {
                     onOpenJournal(journal)
                     overflowJournal = null
                 }
-                SheetActionRow(Icons.Filled.Delete, "Xóa nhật ký", isDestructive = true) {
+                SheetActionRow(Icons.Filled.Delete, if (isEn) "Delete journal" else "Xóa nhật ký", isDestructive = true) {
                     deleteConfirmJournal = journal
                     overflowJournal = null
                 }
@@ -498,12 +509,12 @@ fun FilesScreen(
     deleteConfirmJournal?.let { journal ->
         AlertDialog(
             onDismissRequest = { deleteConfirmJournal = null },
-            title = { Text("Xác nhận xóa nhật ký") },
-            text = { Text("Bạn có chắc muốn xóa nhật ký ngày ${journal.dateKey}?") },
+            title = { Text(if (isEn) "Delete journal" else "Xác nhận xóa nhật ký") },
+            text = { Text(if (isEn) "Delete journal for ${journal.dateKey}?" else "Bạn có chắc muốn xóa nhật ký ngày ${journal.dateKey}?") },
             confirmButton = {
-                Button(onClick = { onDeleteJournal(journal); deleteConfirmJournal = null }) { Text("Xóa") }
+                Button(onClick = { onDeleteJournal(journal); deleteConfirmJournal = null }) { Text(if (isEn) "Delete" else "Xóa") }
             },
-            dismissButton = { TextButton(onClick = { deleteConfirmJournal = null }) { Text("Hủy") } }
+            dismissButton = { TextButton(onClick = { deleteConfirmJournal = null }) { Text(if (isEn) "Cancel" else "Hủy") } }
         )
     }
 
@@ -511,12 +522,12 @@ fun FilesScreen(
     deleteConfirmExpense?.let { exp ->
         AlertDialog(
             onDismissRequest = { deleteConfirmExpense = null },
-            title = { Text("Xác nhận xóa giao dịch") },
-            text = { Text("Bạn có chắc muốn xóa khoản \"${exp.title}\"?") },
+            title = { Text(if (isEn) "Delete transaction" else "Xác nhận xóa giao dịch") },
+            text = { Text(if (isEn) "Delete \"${exp.title}\"?" else "Bạn có chắc muốn xóa khoản \"${exp.title}\"?") },
             confirmButton = {
-                Button(onClick = { onDeleteExpense(exp); deleteConfirmExpense = null }) { Text("Xóa") }
+                Button(onClick = { onDeleteExpense(exp); deleteConfirmExpense = null }) { Text(if (isEn) "Delete" else "Xóa") }
             },
-            dismissButton = { TextButton(onClick = { deleteConfirmExpense = null }) { Text("Hủy") } }
+            dismissButton = { TextButton(onClick = { deleteConfirmExpense = null }) { Text(if (isEn) "Cancel" else "Hủy") } }
         )
     }
 
@@ -524,16 +535,16 @@ fun FilesScreen(
     deleteConfirmTask?.let { task ->
         AlertDialog(
             onDismissRequest = { deleteConfirmTask = null },
-            title = { Text("Xác nhận xóa") },
-            text = { Text("Bạn có chắc muốn xóa công việc \"${task.title}\"?") },
+            title = { Text(if (isEn) "Confirm deletion" else "Xác nhận xóa") },
+            text = { Text(if (isEn) "Delete task \"${task.title}\"?" else "Bạn có chắc muốn xóa công việc \"${task.title}\"?") },
             confirmButton = {
                 Button(onClick = {
                     onDeleteTask(task)
                     deleteConfirmTask = null
-                }) { Text("Xóa") }
+                }) { Text(if (isEn) "Delete" else "Xóa") }
             },
             dismissButton = {
-                TextButton(onClick = { deleteConfirmTask = null }) { Text("Hủy") }
+                TextButton(onClick = { deleteConfirmTask = null }) { Text(if (isEn) "Cancel" else "Hủy") }
             }
         )
     }
@@ -548,25 +559,25 @@ fun FilesScreen(
         var isImportant by remember(task.id) { mutableStateOf(task.isImportant) }
         AlertDialog(
             onDismissRequest = { editingTask = null },
-            title = { Text("Chỉnh sửa công việc") },
+            title = { Text(if (isEn) "Edit task" else "Chỉnh sửa công việc") },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tiêu đề") }, singleLine = true)
-                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Mô tả") }, minLines = 2)
-                    OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Danh mục") }, singleLine = true)
-                    Text("Mức ưu tiên", style = MaterialTheme.typography.labelMedium)
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(if (isEn) "Title" else "Tiêu đề") }, singleLine = true)
+                    OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text(if (isEn) "Description" else "Mô tả") }, minLines = 2)
+                    OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text(if (isEn) "Category" else "Danh mục") }, singleLine = true)
+                    Text(if (isEn) "Priority" else "Mức ưu tiên", style = MaterialTheme.typography.labelMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TaskPriority.entries.forEach { p ->
-                            FilterChip(selected = priority == p.name, onClick = { priority = p.name }, label = { Text(p.labelVi) })
+                            FilterChip(selected = priority == p.name, onClick = { priority = p.name }, label = { Text(if (isEn) p.labelEn else p.labelVi) })
                         }
                     }
-                    Text("Trạng thái", style = MaterialTheme.typography.labelMedium)
+                    Text(if (isEn) "Status" else "Trạng thái", style = MaterialTheme.typography.labelMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TaskStatus.entries.forEach { s ->
-                            FilterChip(selected = status == s.name, onClick = { status = s.name }, label = { Text(s.labelVi) })
+                            FilterChip(selected = status == s.name, onClick = { status = s.name }, label = { Text(if (isEn) s.labelEn else s.labelVi) })
                         }
                     }
                     Row(
@@ -574,7 +585,7 @@ fun FilesScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Đánh dấu quan trọng")
+                        Text(if (isEn) "Mark as important" else "Đánh dấu quan trọng")
                         Switch(checked = isImportant, onCheckedChange = { isImportant = it })
                     }
                 }
@@ -586,9 +597,9 @@ fun FilesScreen(
                         onSaveTask(task.copy(title = title.trim(), description = desc.trim(), category = category.trim(), priority = priority, status = status, isImportant = isImportant))
                         editingTask = null
                     }
-                ) { Text("Lưu") }
+                ) { Text(if (isEn) "Save" else "Lưu") }
             },
-            dismissButton = { TextButton(onClick = { editingTask = null }) { Text("Hủy") } }
+            dismissButton = { TextButton(onClick = { editingTask = null }) { Text(if (isEn) "Cancel" else "Hủy") } }
         )
     }
 
@@ -599,12 +610,12 @@ fun FilesScreen(
         var tags by remember(note.id) { mutableStateOf(note.tags) }
         AlertDialog(
             onDismissRequest = { editingNote = null },
-            title = { Text("Chỉnh sửa nội dung") },
+            title = { Text(if (isEn) "Edit item" else "Chỉnh sửa nội dung") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tiêu đề") }, singleLine = true)
-                    OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("Nội dung") }, minLines = 3)
-                    OutlinedTextField(value = tags, onValueChange = { tags = it }, label = { Text("Thẻ (tag)") }, singleLine = true)
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(if (isEn) "Title" else "Tiêu đề") }, singleLine = true)
+                    OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text(if (isEn) "Content" else "Nội dung") }, minLines = 3)
+                    OutlinedTextField(value = tags, onValueChange = { tags = it }, label = { Text(if (isEn) "Tags" else "Thẻ (tag)") }, singleLine = true)
                 }
             },
             confirmButton = {
@@ -614,9 +625,9 @@ fun FilesScreen(
                         onSaveNote(note.copy(title = title.trim(), content = content.trim(), tags = tags.trim()))
                         editingNote = null
                     }
-                ) { Text("Lưu") }
+                ) { Text(if (isEn) "Save" else "Lưu") }
             },
-            dismissButton = { TextButton(onClick = { editingNote = null }) { Text("Hủy") } }
+            dismissButton = { TextButton(onClick = { editingNote = null }) { Text(if (isEn) "Cancel" else "Hủy") } }
         )
     }
 
@@ -628,16 +639,16 @@ fun FilesScreen(
         var isIncome by remember(exp.id) { mutableStateOf(exp.isIncome) }
         AlertDialog(
             onDismissRequest = { editingExpense = null },
-            title = { Text("Chỉnh sửa giao dịch") },
+            title = { Text(if (isEn) "Edit transaction" else "Chỉnh sửa giao dịch") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !isIncome, onClick = { isIncome = false }, label = { Text("Chi tiêu") })
-                        FilterChip(selected = isIncome, onClick = { isIncome = true }, label = { Text("Thu nhập") })
+                        FilterChip(selected = !isIncome, onClick = { isIncome = false }, label = { Text(if (isEn) "Expense" else "Chi tiêu") })
+                        FilterChip(selected = isIncome, onClick = { isIncome = true }, label = { Text(if (isEn) "Income" else "Thu nhập") })
                     }
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Tên khoản") }, singleLine = true)
-                    OutlinedTextField(value = amountText, onValueChange = { amountText = it }, label = { Text("Số tiền") }, singleLine = true)
-                    OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("Danh mục") }, singleLine = true)
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(if (isEn) "Item" else "Tên khoản") }, singleLine = true)
+                    OutlinedTextField(value = amountText, onValueChange = { amountText = it }, label = { Text(if (isEn) "Amount" else "Số tiền") }, singleLine = true)
+                    OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text(if (isEn) "Category" else "Danh mục") }, singleLine = true)
                 }
             },
             confirmButton = {
@@ -650,9 +661,9 @@ fun FilesScreen(
                         }
                         editingExpense = null
                     }
-                ) { Text("Lưu") }
+                ) { Text(if (isEn) "Save" else "Lưu") }
             },
-            dismissButton = { TextButton(onClick = { editingExpense = null }) { Text("Hủy") } }
+            dismissButton = { TextButton(onClick = { editingExpense = null }) { Text(if (isEn) "Cancel" else "Hủy") } }
         )
     }
 }

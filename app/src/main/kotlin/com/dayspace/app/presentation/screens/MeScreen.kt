@@ -135,6 +135,7 @@ fun MeScreen(
     var showAboutPublisherDialog by remember { mutableStateOf(false) }
 
     val settings = state.settings
+    val isEn = state.isEnglish
     val mbUsed = state.storageBytes / (1024f * 1024f)
     val totalItems = state.tasks.size + state.journals.size + state.feedPosts.size + state.goals.size + state.notes.size + state.collectionImages.size
     val usageRatio = (totalItems / 200f).coerceIn(0.04f, 1f)
@@ -193,7 +194,7 @@ fun MeScreen(
                         )
                     }
                     TextButton(onClick = { showProfileDialog = true }) {
-                        Text("Sửa")
+                        Text(if (isEn) "Edit" else "Sửa")
                     }
                 }
             }
@@ -204,50 +205,58 @@ fun MeScreen(
         item {
             MeMenuRow(
                 icon = Icons.Filled.DeleteOutline,
-                title = "Thùng rác (${state.trashedNotes.size})",
-                subtitle = "Khôi phục hoặc xóa vĩnh viễn ghi chú đã bỏ",
+                title = if (isEn) "Trash (${state.trashedNotes.size})" else "Thùng rác (${state.trashedNotes.size})",
+                subtitle = if (isEn) "Restore or permanently delete trashed notes" else "Khôi phục hoặc xóa vĩnh viễn ghi chú đã bỏ",
                 onClick = { showTrashDialog = true }
             )
             MeMenuRow(
                 icon = Icons.Filled.Notifications,
-                title = "Nhắc nhở mỗi ngày (${"%02d:%02d".format(settings.dailyReminderHour, settings.dailyReminderMinute)})",
-                subtitle = if (settings.dailyReminderEnabled) "Đang bật nhắc tổng kết cuối ngày" else "Đang tắt",
+                title = if (isEn) "Daily reminder (${"%02d:%02d".format(settings.dailyReminderHour, settings.dailyReminderMinute)})" else "Nhắc nhở mỗi ngày (${"%02d:%02d".format(settings.dailyReminderHour, settings.dailyReminderMinute)})",
+                subtitle = if (settings.dailyReminderEnabled) {
+                    if (isEn) "Evening wrap-up reminder enabled" else "Đang bật nhắc tổng kết cuối ngày"
+                } else {
+                    if (isEn) "Disabled" else "Đang tắt"
+                },
                 onClick = { showReminderDialog = true }
             )
             MeMenuRow(
                 icon = Icons.Filled.Tune,
-                title = "Tùy chỉnh Trang chủ",
-                subtitle = "Bật hoặc ẩn các mục hiển thị trên Trang chủ",
+                title = if (isEn) "Customize Home" else "Tùy chỉnh Trang chủ",
+                subtitle = if (isEn) "Show or hide sections on Home" else "Bật hoặc ẩn các mục hiển thị trên Trang chủ",
                 onClick = { showHomeWidgetsDialog = true }
             )
             MeMenuRow(
                 icon = Icons.Filled.Lock,
-                title = "Mã PIN bảo mật",
-                subtitle = if (settings.pinCode.length == 6) "Đang bật khóa PIN 6 số" else "Chưa thiết lập",
+                title = if (isEn) "Security PIN" else "Mã PIN bảo mật",
+                subtitle = if (settings.pinCode.length == 6) {
+                    if (isEn) "6-digit PIN lock active" else "Đang bật khóa PIN 6 số"
+                } else {
+                    if (isEn) "Not set" else "Chưa thiết lập"
+                },
                 onClick = { showPinDialog = true }
             )
             MeMenuRow(
                 icon = Icons.Filled.Backup,
-                title = "Sao lưu & Khôi phục",
-                subtitle = "Xuất hoặc khôi phục dữ liệu & ảnh (.ZIP)",
+                title = if (isEn) "Backup & Restore" else "Sao lưu & Khôi phục",
+                subtitle = if (isEn) "Export or restore data & photos (.ZIP)" else "Xuất hoặc khôi phục dữ liệu & ảnh (.ZIP)",
                 onClick = { showBackupDialog = true }
             )
             MeMenuRow(
                 icon = Icons.AutoMirrored.Filled.HelpOutline,
-                title = "Tạo dữ liệu mẫu trải nghiệm",
-                subtitle = "Thêm nhanh một vài công việc, mục tiêu và thói quen mẫu",
+                title = if (isEn) "Generate starter sample data" else "Tạo dữ liệu mẫu trải nghiệm",
+                subtitle = if (isEn) "Add sample tasks, goals, and habits to try out" else "Thêm nhanh một vài công việc, mục tiêu và thói quen mẫu",
                 onClick = onSeedStarterData
             )
             MeMenuRow(
                 icon = Icons.Filled.SystemUpdate,
-                title = "Kiểm tra cập nhật",
-                subtitle = "Kiểm tra phiên bản DaySpace mới qua Internet",
+                title = if (isEn) "Check for updates" else "Kiểm tra cập nhật",
+                subtitle = if (isEn) "Check for a new DaySpace release online" else "Kiểm tra phiên bản DaySpace mới qua Internet",
                 onClick = onCheckUpdate
             )
             MeMenuRow(
                 icon = Icons.Filled.Info,
-                title = "Giới thiệu về nhà phát hành",
-                subtitle = "Thông tin tác giả & phiên bản DaySpace",
+                title = if (isEn) "About the publisher" else "Giới thiệu về nhà phát hành",
+                subtitle = if (isEn) "Author info & DaySpace release details" else "Thông tin tác giả & phiên bản DaySpace",
                 onClick = { showAboutPublisherDialog = true }
             )
         }
@@ -259,7 +268,7 @@ fun MeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.DarkMode, contentDescription = null, tint = DaySpaceTheme.colors.textSecondary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(12.dp))
-                    Text("Giao diện", style = MaterialTheme.typography.titleSmall, color = DaySpaceTheme.colors.textPrimary)
+                    Text(if (isEn) "Appearance" else "Giao diện", style = MaterialTheme.typography.titleSmall, color = DaySpaceTheme.colors.textPrimary)
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 com.dayspace.app.ui.components.OneDrivePillStrip(
@@ -272,7 +281,7 @@ fun MeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Language, contentDescription = null, tint = DaySpaceTheme.colors.textSecondary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(12.dp))
-                    Text("Ngôn ngữ", style = MaterialTheme.typography.titleSmall, color = DaySpaceTheme.colors.textPrimary)
+                    Text(if (isEn) "Language" else "Ngôn ngữ", style = MaterialTheme.typography.titleSmall, color = DaySpaceTheme.colors.textPrimary)
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 com.dayspace.app.ui.components.OneDrivePillStrip(
@@ -291,7 +300,7 @@ fun MeScreen(
                     Icon(Icons.Filled.CloudQueue, contentDescription = null, tint = DaySpaceTheme.colors.textSecondary, modifier = Modifier.size(22.dp))
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "Tổng quan dữ liệu DaySpace",
+                        text = if (isEn) "DaySpace Data Overview" else "Tổng quan dữ liệu DaySpace",
                         style = MaterialTheme.typography.titleSmall,
                         color = DaySpaceTheme.colors.textPrimary,
                         fontWeight = FontWeight.SemiBold
@@ -299,7 +308,11 @@ fun MeScreen(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "$totalItems mục cá nhân · ${"%.1f".format(mbUsed)} MB ảnh nội bộ",
+                    text = if (isEn) {
+                        "$totalItems personal items · ${"%.1f".format(mbUsed)} MB local photos"
+                    } else {
+                        "$totalItems mục cá nhân · ${"%.1f".format(mbUsed)} MB ảnh nội bộ"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = DaySpaceTheme.colors.textSecondary
                 )
@@ -319,7 +332,7 @@ fun MeScreen(
                 ) {
                     Icon(Icons.Filled.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Xóa toàn bộ dữ liệu cá nhân")
+                    Text(if (isEn) "Erase all personal data" else "Xóa toàn bộ dữ liệu cá nhân")
                 }
             }
         }
@@ -332,35 +345,35 @@ fun MeScreen(
         var birth by remember(settings.birthDate) { mutableStateOf(settings.birthDate) }
         AlertDialog(
             onDismissRequest = { showProfileDialog = false },
-            title = { Text("Thông tin cá nhân") },
+            title = { Text(if (isEn) "Profile" else "Thông tin cá nhân") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Chọn ảnh đại diện từ thư viện")
+                        Text(if (isEn) "Choose avatar from gallery" else "Chọn ảnh đại diện từ thư viện")
                     }
                     if (settings.avatarPath.isNotBlank()) {
                         TextButton(
                             onClick = onClearAvatar,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Gỡ ảnh đại diện hiện tại", color = MaterialTheme.colorScheme.error)
+                            Text(if (isEn) "Remove current avatar" else "Gỡ ảnh đại diện hiện tại", color = MaterialTheme.colorScheme.error)
                         }
                     }
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Tên hiển thị") }, singleLine = true)
-                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email / Ghi chú hồ sơ") }, singleLine = true)
-                    OutlinedTextField(value = birth, onValueChange = { birth = it }, label = { Text("Ngày sinh (tùy chọn)") }, singleLine = true)
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(if (isEn) "Display name" else "Tên hiển thị") }, singleLine = true)
+                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(if (isEn) "Email / Bio" else "Email / Ghi chú hồ sơ") }, singleLine = true)
+                    OutlinedTextField(value = birth, onValueChange = { birth = it }, label = { Text(if (isEn) "Birthday (optional)" else "Ngày sinh (tùy chọn)") }, singleLine = true)
                 }
             },
             confirmButton = {
                 Button(onClick = {
-                    onUpdateSettings { it.copy(displayName = name.ifBlank { "Người dùng DaySpace" }, subtitleEmail = email, birthDate = birth) }
+                    onUpdateSettings { it.copy(displayName = name.ifBlank { if (isEn) "DaySpace User" else "Người dùng DaySpace" }, subtitleEmail = email, birthDate = birth) }
                     showProfileDialog = false
-                }) { Text("Lưu") }
+                }) { Text(if (isEn) "Save" else "Lưu") }
             },
-            dismissButton = { TextButton(onClick = { showProfileDialog = false }) { Text("Hủy") } }
+            dismissButton = { TextButton(onClick = { showProfileDialog = false }) { Text(if (isEn) "Cancel" else "Hủy") } }
         )
     }
 
@@ -374,7 +387,7 @@ fun MeScreen(
 
         AlertDialog(
             onDismissRequest = { showReminderDialog = false },
-            title = { Text("Cấu hình nhắc nhở mỗi ngày") },
+            title = { Text(if (isEn) "Daily Reminder Settings" else "Cấu hình nhắc nhở mỗi ngày") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -382,7 +395,7 @@ fun MeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Nhắc tổng kết cuối ngày")
+                        Text(if (isEn) "Evening wrap-up reminder" else "Nhắc tổng kết cuối ngày")
                         Switch(checked = enabled, onCheckedChange = { enabled = it })
                     }
                     Row(
@@ -393,14 +406,14 @@ fun MeScreen(
                         OutlinedTextField(
                             value = hour.toString(),
                             onValueChange = { hour = it.toIntOrNull()?.coerceIn(0, 23) ?: hour },
-                            label = { Text("Giờ (0-23)") },
+                            label = { Text(if (isEn) "Hour (0-23)" else "Giờ (0-23)") },
                             modifier = Modifier.weight(1f),
                             singleLine = true
                         )
                         OutlinedTextField(
                             value = minute.toString(),
                             onValueChange = { minute = it.toIntOrNull()?.coerceIn(0, 59) ?: minute },
-                            label = { Text("Phút (0-59)") },
+                            label = { Text(if (isEn) "Minute (0-59)" else "Phút (0-59)") },
                             modifier = Modifier.weight(1f),
                             singleLine = true
                         )
@@ -408,7 +421,7 @@ fun MeScreen(
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
-                        label = { Text("Nội dung nhắc nhở") },
+                        label = { Text(if (isEn) "Reminder message" else "Nội dung nhắc nhở") },
                         minLines = 2
                     )
                     Row(
@@ -416,7 +429,7 @@ fun MeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Nhắc mục tiêu buổi sáng (07:30)")
+                        Text(if (isEn) "Morning goal reminder (07:30)" else "Nhắc mục tiêu buổi sáng (07:30)")
                         Switch(checked = morningEnabled, onCheckedChange = { morningEnabled = it })
                     }
                     var testStatus by remember { mutableStateOf<String?>(null) }
@@ -424,16 +437,16 @@ fun MeScreen(
                         onClick = {
                             val sent = DailyNotificationManager.sendTestNotification(context)
                             testStatus = if (sent) {
-                                "Đã gửi thông báo ra thanh thông báo điện thoại!"
+                                if (isEn) "Test notification sent!" else "Đã gửi thông báo ra thanh thông báo điện thoại!"
                             } else {
-                                "Ứng dụng chưa được cấp quyền Thông báo. Hãy bật quyền thông báo trong Cài đặt."
+                                if (isEn) "Notification permission is not granted. Enable it in Settings." else "Ứng dụng chưa được cấp quyền Thông báo. Hãy bật quyền thông báo trong Cài đặt."
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Filled.Notifications, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Gửi thông báo thử ngay")
+                        Text(if (isEn) "Send test notification" else "Gửi thông báo thử ngay")
                     }
                     if (testStatus != null) {
                         Text(
@@ -453,7 +466,7 @@ fun MeScreen(
                                 context.startActivity(intent)
                             }
                         ) {
-                            Text("Bật quyền thông báo trong Cài đặt")
+                            Text(if (isEn) "Allow notifications in Settings" else "Bật quyền thông báo trong Cài đặt")
                         }
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -468,7 +481,7 @@ fun MeScreen(
                                 context.startActivity(intent)
                             }
                         ) {
-                            Text("Bật quyền nhắc đúng giờ (Exact Alarm)")
+                            Text(if (isEn) "Allow Exact Alarms" else "Bật quyền nhắc đúng giờ (Exact Alarm)")
                         }
                     }
                 }
@@ -485,9 +498,9 @@ fun MeScreen(
                         )
                     }
                     showReminderDialog = false
-                }) { Text("Lưu") }
+                }) { Text(if (isEn) "Save" else "Lưu") }
             },
-            dismissButton = { TextButton(onClick = { showReminderDialog = false }) { Text("Hủy") } }
+            dismissButton = { TextButton(onClick = { showReminderDialog = false }) { Text(if (isEn) "Cancel" else "Hủy") } }
         )
     }
 
@@ -503,13 +516,13 @@ fun MeScreen(
 
         AlertDialog(
             onDismissRequest = { showHomeWidgetsDialog = false },
-            title = { Text("Tùy chỉnh Trang chủ") },
+            title = { Text(if (isEn) "Customize Home" else "Tùy chỉnh Trang chủ") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WidgetToggleRow("Tổng kết hôm nay", journalOn) { journalOn = it }
-                    WidgetToggleRow("Việc cần làm", tasksOn) { tasksOn = it }
-                    WidgetToggleRow("Hoạt động gần đây", recentOn) { recentOn = it }
-                    WidgetToggleRow("Ảnh gần đây", photosOn) { photosOn = it }
+                    WidgetToggleRow(if (isEn) "Today's journal" else "Tổng kết hôm nay", journalOn) { journalOn = it }
+                    WidgetToggleRow(if (isEn) "To-do tasks" else "Việc cần làm", tasksOn) { tasksOn = it }
+                    WidgetToggleRow(if (isEn) "Recent activity" else "Hoạt động gần đây", recentOn) { recentOn = it }
+                    WidgetToggleRow(if (isEn) "Recent photos" else "Ảnh gần đây", photosOn) { photosOn = it }
                 }
             },
             confirmButton = {
@@ -522,9 +535,9 @@ fun MeScreen(
                     }.joinToString(",")
                     onUpdateSettings { it.copy(homeWidgetsOrder = list) }
                     showHomeWidgetsDialog = false
-                }) { Text("Lưu") }
+                }) { Text(if (isEn) "Save" else "Lưu") }
             },
-            dismissButton = { TextButton(onClick = { showHomeWidgetsDialog = false }) { Text("Hủy") } }
+            dismissButton = { TextButton(onClick = { showHomeWidgetsDialog = false }) { Text(if (isEn) "Cancel" else "Hủy") } }
         )
     }
 
@@ -533,12 +546,12 @@ fun MeScreen(
         var newPin by remember { mutableStateOf(settings.pinCode) }
         AlertDialog(
             onDismissRequest = { showPinDialog = false },
-            title = { Text("Mã PIN bảo mật (6 số)") },
+            title = { Text(if (isEn) "Security PIN (6 digits)" else "Mã PIN bảo mật (6 số)") },
             text = {
                 OutlinedTextField(
                     value = newPin,
                     onValueChange = { if (it.length <= 6 && it.all { c -> c.isDigit() }) newPin = it },
-                    label = { Text("Nhập 6 chữ số (để trống để tắt)") },
+                    label = { Text(if (isEn) "Enter 6 digits (leave empty to disable)" else "Nhập 6 chữ số (để trống để tắt)") },
                     singleLine = true
                 )
             },
@@ -549,9 +562,9 @@ fun MeScreen(
                         onUpdateSettings { it.copy(pinCode = newPin) }
                         showPinDialog = false
                     }
-                ) { Text("Lưu") }
+                ) { Text(if (isEn) "Save" else "Lưu") }
             },
-            dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text("Hủy") } }
+            dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text(if (isEn) "Cancel" else "Hủy") } }
         )
     }
 
@@ -559,10 +572,10 @@ fun MeScreen(
     if (showTrashDialog) {
         AlertDialog(
             onDismissRequest = { showTrashDialog = false },
-            title = { Text("Thùng rác (${state.trashedNotes.size})") },
+            title = { Text(if (isEn) "Trash (${state.trashedNotes.size})" else "Thùng rác (${state.trashedNotes.size})") },
             text = {
                 if (state.trashedNotes.isEmpty()) {
-                    Text("Thùng rác đang trống.")
+                    Text(if (isEn) "Trash is empty." else "Thùng rác đang trống.")
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         state.trashedNotes.take(8).forEach { note ->
@@ -583,7 +596,7 @@ fun MeScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showTrashDialog = false }) { Text("Đóng") } }
+            confirmButton = { TextButton(onClick = { showTrashDialog = false }) { Text(if (isEn) "Close" else "Đóng") } }
         )
     }
 
@@ -592,7 +605,7 @@ fun MeScreen(
         var backupInput by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showBackupDialog = false },
-            title = { Text("Sao lưu & Khôi phục toàn phần") },
+            title = { Text(if (isEn) "Full Backup & Restore" else "Sao lưu & Khôi phục toàn phần") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
@@ -604,7 +617,7 @@ fun MeScreen(
                     ) {
                         Icon(Icons.Filled.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Lưu tệp .ZIP (11 bảng + Ảnh)")
+                        Text(if (isEn) "Export .ZIP (11 tables + Photos)" else "Lưu tệp .ZIP (11 bảng + Ảnh)")
                     }
                     OutlinedButton(
                         onClick = {
@@ -615,7 +628,7 @@ fun MeScreen(
                     ) {
                         Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Khôi phục từ tệp .ZIP")
+                        Text(if (isEn) "Restore from .ZIP file" else "Khôi phục từ tệp .ZIP")
                     }
                     Row(
                         modifier = Modifier
@@ -627,7 +640,7 @@ fun MeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Thay thế dữ liệu hiện tại (tránh trùng lặp)",
+                            text = if (isEn) "Replace existing data (avoid duplicates)" else "Thay thế dữ liệu hiện tại (tránh trùng lặp)",
                             style = MaterialTheme.typography.bodySmall,
                             color = DaySpaceTheme.colors.textSecondary,
                             modifier = Modifier.weight(1f).padding(end = 8.dp)
@@ -645,17 +658,17 @@ fun MeScreen(
                                     putExtra(Intent.EXTRA_TEXT, json)
                                     type = "application/json"
                                 }
-                                context.startActivity(Intent.createChooser(sendIntent, "Sao lưu JSON DaySpace"))
+                                context.startActivity(Intent.createChooser(sendIntent, if (isEn) "DaySpace JSON Backup" else "Sao lưu JSON DaySpace"))
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Chia sẻ nhanh JSON (chỉ chữ)")
+                        Text(if (isEn) "Share JSON summary (text only)" else "Chia sẻ nhanh JSON (chỉ chữ)")
                     }
                     OutlinedTextField(
                         value = backupInput,
                         onValueChange = { backupInput = it },
-                        label = { Text("Hoặc dán JSON để khôi phục") },
+                        label = { Text(if (isEn) "Or paste JSON to restore" else "Hoặc dán JSON để khôi phục") },
                         minLines = 2
                     )
                 }
@@ -667,9 +680,9 @@ fun MeScreen(
                         onImportBackup(backupInput)
                         showBackupDialog = false
                     }
-                ) { Text("Khôi phục") }
+                ) { Text(if (isEn) "Restore" else "Khôi phục") }
             },
-            dismissButton = { TextButton(onClick = { showBackupDialog = false }) { Text("Đóng") } }
+            dismissButton = { TextButton(onClick = { showBackupDialog = false }) { Text(if (isEn) "Close" else "Đóng") } }
         )
     }
 
@@ -677,8 +690,16 @@ fun MeScreen(
     if (showClearConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showClearConfirmDialog = false },
-            title = { Text("Xóa toàn bộ dữ liệu?") },
-            text = { Text("Hành động này sẽ xóa vĩnh viễn toàn bộ công việc, nhật ký, ảnh, mục tiêu, ghi chú và chi tiêu trên máy.") },
+            title = { Text(if (isEn) "Erase all data?" else "Xóa toàn bộ dữ liệu?") },
+            text = {
+                Text(
+                    if (isEn) {
+                        "This permanently deletes all tasks, journals, photos, goals, notes, and expenses stored on this device."
+                    } else {
+                        "Hành động này sẽ xóa vĩnh viễn toàn bộ công việc, nhật ký, ảnh, mục tiêu, ghi chú và chi tiêu trên máy."
+                    }
+                )
+            },
             confirmButton = {
                 Button(
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
@@ -686,9 +707,9 @@ fun MeScreen(
                         onClearAllData()
                         showClearConfirmDialog = false
                     }
-                ) { Text("Xóa tất cả") }
+                ) { Text(if (isEn) "Erase all" else "Xóa tất cả") }
             },
-            dismissButton = { TextButton(onClick = { showClearConfirmDialog = false }) { Text("Hủy") } }
+            dismissButton = { TextButton(onClick = { showClearConfirmDialog = false }) { Text(if (isEn) "Cancel" else "Hủy") } }
         )
     }
 
@@ -747,7 +768,7 @@ fun MeScreen(
             },
             confirmButton = {
                 Button(onClick = { showAboutPublisherDialog = false }) {
-                    Text("Đóng")
+                    Text(if (isEn) "Close" else "Đóng")
                 }
             }
         )

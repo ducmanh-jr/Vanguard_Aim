@@ -97,7 +97,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _photoGridColumns = MutableStateFlow(uiPrefs.getInt("photo_grid_columns", 2).coerceIn(2, 4))
     private val _plansCalendarMonthView = MutableStateFlow(uiPrefs.getBoolean("plans_calendar_month_view", false))
     private val _pendingFolderInspection = MutableStateFlow<DaySpaceRepository.FolderInspectionResult?>(null)
-    private val _hiddenHomeFeedKeys = MutableStateFlow<Set<String>>(emptySet())
+    private val _hiddenHomeFeedKeys = MutableStateFlow(
+        uiPrefs.getStringSet("hidden_home_feed_keys", emptySet())?.toSet() ?: emptySet()
+    )
     private var lastUpdateCheckMillis = 0L
 
     init {
@@ -234,12 +236,11 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun hideHomeFeedCard(key: String) {
-        _hiddenHomeFeedKeys.value = _hiddenHomeFeedKeys.value + key
-        postFeedback("Đã ẩn tin khỏi Trang chủ")
-    }
-
-    fun restoreHiddenHomeFeedCards() {
-        _hiddenHomeFeedKeys.value = emptySet()
+        val updated = _hiddenHomeFeedKeys.value + key
+        _hiddenHomeFeedKeys.value = updated
+        // Pass a fresh copy because Android SharedPreferences mutates/caches returned StringSet instances.
+        uiPrefs.edit().putStringSet("hidden_home_feed_keys", updated.toSet()).apply()
+        postFeedback("Đã xóa tin khỏi Trang chủ")
     }
 
     fun openJournalForDate(dateKey: String?) {

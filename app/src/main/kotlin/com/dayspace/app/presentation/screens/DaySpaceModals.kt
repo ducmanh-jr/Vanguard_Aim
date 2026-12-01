@@ -83,6 +83,7 @@ import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.domain.model.TaskPriority
+import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.UtilityFolderType
 import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.ui.components.DaySpaceSafeImage
@@ -660,6 +661,7 @@ fun FeedPostComposerDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GlobalSearchOverlay(
     state: DaySpaceUiState,
@@ -667,9 +669,21 @@ fun GlobalSearchOverlay(
     onClose: () -> Unit,
     onOpenJournal: (DailyJournalEntity) -> Unit,
     onOpenFolder: (UtilityFolderType) -> Unit,
-    onSelectTab: (MainTab) -> Unit
+    onSelectTab: (MainTab) -> Unit,
+    onToggleTaskDone: (TaskEntity) -> Unit = {},
+    onSaveTask: (TaskEntity) -> Unit = {},
+    onSaveGoal: (GoalEntity) -> Unit = {},
+    onSaveNote: (NoteEntity) -> Unit = {},
+    onSaveExpense: (ExpenseEntity) -> Unit = {}
 ) {
+    val isEn = state.isEnglish
     val q = state.searchQuery.trim()
+    var inspectingTask by remember { mutableStateOf<TaskEntity?>(null) }
+    var inspectingNote by remember { mutableStateOf<NoteEntity?>(null) }
+    var inspectingGoal by remember { mutableStateOf<GoalEntity?>(null) }
+    var inspectingExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
+    var inspectingImagePath by remember { mutableStateOf<Pair<String, String>?>(null) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -683,12 +697,21 @@ fun GlobalSearchOverlay(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onClose) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEn) "Close search" else "Đóng tìm kiếm")
             }
             OutlinedTextField(
                 value = state.searchQuery,
                 onValueChange = onQueryChange,
-                placeholder = { Text("Tìm công việc, nhật ký, ghi chú, ảnh...") },
+                placeholder = {
+                    Text(if (isEn) "Search tasks, journals, notes, photos..." else "Tìm công việc, nhật ký, ghi chú, ảnh...")
+                },
+                trailingIcon = {
+                    if (state.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Filled.Close, contentDescription = if (isEn) "Clear" else "Xóa")
+                        }
+                    }
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.weight(1f)
@@ -700,7 +723,32 @@ fun GlobalSearchOverlay(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 32.dp)
         ) {
-            if (q.isNotEmpty()) {
+            if (q.isEmpty()) {
+                item(key = "search_empty_hint") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (isEn) "Search across your entire DaySpace" else "Tìm kiếm toàn bộ dữ liệu DaySpace",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = DaySpaceTheme.colors.textPrimary
+                        )
+                        Text(
+                            text = if (isEn) {
+                                "${state.tasks.size} tasks · ${state.journals.size} journals · ${state.goals.size} goals · ${state.notes.size} notes · ${state.collectionImages.size} photos"
+                            } else {
+                                "${state.tasks.size} công việc · ${state.journals.size} nhật ký · ${state.goals.size} mục tiêu · ${state.notes.size} ghi chú · ${state.collectionImages.size} ảnh"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DaySpaceTheme.colors.textSecondary
+                        )
+                    }
+                }
+            } else {
                 val matchedPosts = state.feedPosts.filter { it.content.contains(q, true) }
                 val matchedTasks = state.tasks.filter { it.title.contains(q, true) || it.category.contains(q, true) || it.description.contains(q, true) }
                 val matchedJournals = state.journals.filter {
@@ -710,11 +758,39 @@ fun GlobalSearchOverlay(
                 val matchedGoals = state.goals.filter { it.title.contains(q, true) || it.description.contains(q, true) }
                 val matchedExpenses = state.expenses.filter { it.title.contains(q, true) || it.category.contains(q, true) }
                 val matchedImages = state.collectionImages.filter { it.title.contains(q, true) || it.tags.contains(q, true) || it.description.contains(q, true) }
+                val totalMatches = matchedPosts.size + matchedTasks.size + matchedJournals.size +
+                    matchedNotes.size + matchedGoals.size + matchedExpenses.size + matchedImages.size
+
+                if (totalMatches == 0) {
+                    item(key = "search_no_match") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 36.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = if (isEn) "No results found for \"$q\"" else "Không tìm thấy kết quả cho \"$q\"",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = DaySpaceTheme.colors.textSecondary
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "search_summary") {
+                        Text(
+                            text = if (isEn) "$totalMatches result(s)" else "$totalMatches kết quả phù hợp",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = DaySpaceTheme.colors.textSecondary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        )
+                    }
+                }
 
                 items(matchedPosts, key = { "sq_p_${it.id}" }) { p ->
                     OneDriveFileRow(
-                        title = p.content.ifBlank { "Bài đăng ảnh" },
-                        subtitle = "Bài đăng Trang chủ",
+                        title = p.content.ifBlank { if (isEn) "Photo post" else "Bài đăng ảnh" },
+                        subtitle = if (isEn) "Home feed post" else "Bài đăng Trang chủ",
                         icon = Icons.Filled.EditNote,
                         iconTint = MaterialTheme.colorScheme.primary,
                         onClick = {
@@ -728,15 +804,17 @@ fun GlobalSearchOverlay(
                     )
                 }
                 items(matchedTasks, key = { "sq_t_${it.id}" }) { t ->
+                    val statusLabel = if (t.status == TaskStatus.DONE.name) {
+                        if (isEn) "Done" else "Đã xong"
+                    } else {
+                        if (isEn) "To do" else "Chưa xong"
+                    }
                     OneDriveFileRow(
                         title = t.title,
-                        subtitle = "Công việc · ${t.category}",
+                        subtitle = if (isEn) "Task · ${t.category} · $statusLabel" else "Công việc · ${t.category} · $statusLabel",
                         icon = Icons.Filled.TaskAlt,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        onClick = {
-                            onClose()
-                            onOpenFolder(UtilityFolderType.TASKS)
-                        },
+                        onClick = { inspectingTask = t },
                         onMoreClick = {
                             onClose()
                             onOpenFolder(UtilityFolderType.TASKS)
@@ -745,7 +823,7 @@ fun GlobalSearchOverlay(
                 }
                 items(matchedJournals, key = { "sq_j_${it.id}" }) { j ->
                     OneDriveFileRow(
-                        title = "Nhật ký ${j.dateKey}",
+                        title = if (isEn) "Journal ${j.dateKey}" else "Nhật ký ${j.dateKey}",
                         subtitle = j.completedSummary.ifBlank { j.freeNotes },
                         icon = Icons.Filled.Book,
                         iconTint = MaterialTheme.colorScheme.primary,
@@ -771,10 +849,7 @@ fun GlobalSearchOverlay(
                         subtitle = n.folderName,
                         icon = Icons.Filled.Description,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        onClick = {
-                            onClose()
-                            onOpenFolder(folder)
-                        },
+                        onClick = { inspectingNote = n },
                         onMoreClick = {
                             onClose()
                             onOpenFolder(folder)
@@ -784,13 +859,10 @@ fun GlobalSearchOverlay(
                 items(matchedGoals, key = { "sq_g_${it.id}" }) { g ->
                     OneDriveFileRow(
                         title = g.title,
-                        subtitle = "Mục tiêu · ${g.progressPercent}%",
+                        subtitle = if (isEn) "Goal · ${g.progressPercent}%" else "Mục tiêu · ${g.progressPercent}%",
                         icon = Icons.Filled.Flag,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        onClick = {
-                            onClose()
-                            onSelectTab(MainTab.PLANS)
-                        },
+                        onClick = { inspectingGoal = g },
                         onMoreClick = {
                             onClose()
                             onSelectTab(MainTab.PLANS)
@@ -800,13 +872,10 @@ fun GlobalSearchOverlay(
                 items(matchedExpenses, key = { "sq_e_${it.id}" }) { e ->
                     OneDriveFileRow(
                         title = e.title,
-                        subtitle = "${e.category} · ${e.amount.toLong()}đ",
+                        subtitle = "${e.category} · ${if (e.isIncome) "+" else "-"}${e.amount.toLong()}đ",
                         icon = Icons.Filled.AttachMoney,
                         iconTint = MaterialTheme.colorScheme.primary,
-                        onClick = {
-                            onClose()
-                            onOpenFolder(UtilityFolderType.EXPENSES)
-                        },
+                        onClick = { inspectingExpense = e },
                         onMoreClick = {
                             onClose()
                             onOpenFolder(UtilityFolderType.EXPENSES)
@@ -815,13 +884,12 @@ fun GlobalSearchOverlay(
                 }
                 items(matchedImages, key = { "sq_i_${it.id}" }) { img ->
                     OneDriveFileRow(
-                        title = img.title.ifBlank { "Hình ảnh" },
-                        subtitle = img.tags.ifBlank { "Bộ sưu tập" },
+                        title = img.title.ifBlank { if (isEn) "Image" else "Hình ảnh" },
+                        subtitle = img.tags.ifBlank { if (isEn) "Gallery" else "Bộ sưu tập" },
                         icon = Icons.Filled.AddPhotoAlternate,
                         iconTint = MaterialTheme.colorScheme.primary,
                         onClick = {
-                            onClose()
-                            onSelectTab(MainTab.PHOTOS)
+                            inspectingImagePath = img.localFilePath to img.title.ifBlank { if (isEn) "Gallery Photo" else "Ảnh trong Bộ sưu tập" }
                         },
                         onMoreClick = {
                             onClose()
@@ -831,5 +899,217 @@ fun GlobalSearchOverlay(
                 }
             }
         }
+    }
+
+    inspectingTask?.let { task ->
+        var title by remember(task.id) { mutableStateOf(task.title) }
+        var desc by remember(task.id) { mutableStateOf(task.description) }
+        var isDone by remember(task.id) { mutableStateOf(task.status == TaskStatus.DONE.name) }
+        AlertDialog(
+            onDismissRequest = { inspectingTask = null },
+            title = { Text(if (isEn) "Task Details" else "Chi tiết công việc") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text(if (isEn) "Title" else "Tiêu đề") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = desc,
+                        onValueChange = { desc = it },
+                        label = { Text(if (isEn) "Notes" else "Mô tả") },
+                        minLines = 2
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(if (isEn) "Completed" else "Đã hoàn thành")
+                        Switch(
+                            checked = isDone,
+                            onCheckedChange = { checked ->
+                                isDone = checked
+                                onToggleTaskDone(task)
+                            }
+                        )
+                    }
+                    TextButton(onClick = {
+                        inspectingTask = null
+                        onClose()
+                        onOpenFolder(UtilityFolderType.TASKS)
+                    }) {
+                        Text(if (isEn) "Open in Workspace" else "Mở trong Không gian")
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = title.isNotBlank(),
+                    onClick = {
+                        onSaveTask(
+                            task.copy(
+                                title = title.trim(),
+                                description = desc.trim(),
+                                status = if (isDone) TaskStatus.DONE.name else TaskStatus.TODO.name
+                            )
+                        )
+                        inspectingTask = null
+                    }
+                ) { Text(if (isEn) "Save" else "Lưu") }
+            },
+            dismissButton = {
+                TextButton(onClick = { inspectingTask = null }) {
+                    Text(if (isEn) "Close" else "Đóng")
+                }
+            }
+        )
+    }
+
+    inspectingNote?.let { note ->
+        var title by remember(note.id) { mutableStateOf(note.title) }
+        var content by remember(note.id) { mutableStateOf(note.content) }
+        val folder = when (note.noteType) {
+            "SHOPPING" -> UtilityFolderType.SHOPPING
+            "REMINDER" -> UtilityFolderType.REMINDERS
+            "DOCUMENT" -> UtilityFolderType.DOCUMENTS
+            else -> UtilityFolderType.NOTES
+        }
+        AlertDialog(
+            onDismissRequest = { inspectingNote = null },
+            title = { Text(if (isEn) "Edit Note" else "Chi tiết ghi chú") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text(if (isEn) "Title" else "Tiêu đề") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = content,
+                        onValueChange = { content = it },
+                        label = { Text(if (isEn) "Content" else "Nội dung") },
+                        minLines = 3
+                    )
+                    TextButton(onClick = {
+                        inspectingNote = null
+                        onClose()
+                        onOpenFolder(folder)
+                    }) {
+                        Text(if (isEn) "Open folder" else "Mở thư mục")
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = title.isNotBlank(),
+                    onClick = {
+                        onSaveNote(note.copy(title = title.trim(), content = content.trim()))
+                        inspectingNote = null
+                    }
+                ) { Text(if (isEn) "Save" else "Lưu") }
+            },
+            dismissButton = {
+                TextButton(onClick = { inspectingNote = null }) {
+                    Text(if (isEn) "Close" else "Đóng")
+                }
+            }
+        )
+    }
+
+    inspectingGoal?.let { goal ->
+        PlanGoalEditorDialog(
+            initialGoal = goal,
+            isEnglish = isEn,
+            onDismiss = { inspectingGoal = null },
+            onSave = { updated ->
+                onSaveGoal(updated)
+                inspectingGoal = null
+            }
+        )
+    }
+
+    inspectingExpense?.let { exp ->
+        var title by remember(exp.id) { mutableStateOf(exp.title) }
+        var amountText by remember(exp.id) {
+            mutableStateOf(if (exp.amount % 1.0 == 0.0) exp.amount.toLong().toString() else exp.amount.toString())
+        }
+        AlertDialog(
+            onDismissRequest = { inspectingExpense = null },
+            title = { Text(if (isEn) "Transaction" else "Chi tiết giao dịch") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text(if (isEn) "Item" else "Tên khoản") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { amountText = it },
+                        label = { Text(if (isEn) "Amount" else "Số tiền") },
+                        singleLine = true
+                    )
+                    TextButton(onClick = {
+                        inspectingExpense = null
+                        onClose()
+                        onOpenFolder(UtilityFolderType.EXPENSES)
+                    }) {
+                        Text(if (isEn) "Open Expenses" else "Mở sổ Chi tiêu")
+                    }
+                }
+            },
+            confirmButton = {
+                val parsed = amountText.replace(",", ".").trim().toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+                Button(
+                    enabled = title.isNotBlank() && parsed != null,
+                    onClick = {
+                        if (parsed != null) {
+                            onSaveExpense(exp.copy(title = title.trim(), amount = parsed))
+                        }
+                        inspectingExpense = null
+                    }
+                ) { Text(if (isEn) "Save" else "Lưu") }
+            },
+            dismissButton = {
+                TextButton(onClick = { inspectingExpense = null }) {
+                    Text(if (isEn) "Close" else "Đóng")
+                }
+            }
+        )
+    }
+
+    inspectingImagePath?.let { (path, title) ->
+        AlertDialog(
+            onDismissRequest = { inspectingImagePath = null },
+            title = { Text(title) },
+            text = {
+                DaySpaceSafeImage(
+                    path = path,
+                    contentDescription = title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    inspectingImagePath = null
+                    onClose()
+                    onSelectTab(MainTab.PHOTOS)
+                }) { Text(if (isEn) "Open Gallery" else "Mở Bộ sưu tập") }
+            },
+            dismissButton = {
+                TextButton(onClick = { inspectingImagePath = null }) {
+                    Text(if (isEn) "Close" else "Đóng")
+                }
+            }
+        )
     }
 }

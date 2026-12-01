@@ -2,7 +2,6 @@ package com.dayspace.app
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import com.dayspace.app.data.database.CollectionImageEntity
 import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.ExpenseEntity
 import com.dayspace.app.data.database.FeedPostEntity
@@ -30,10 +29,8 @@ import com.dayspace.app.presentation.components.SpatialPortalPayload
 import com.dayspace.app.presentation.components.SpatialPortalPhase
 import com.dayspace.app.presentation.screens.buildCalendarDaySummaries
 import com.dayspace.app.presentation.screens.buildMonthCalendarCells
-import com.dayspace.app.presentation.screens.photos.LaneAnchor
-import com.dayspace.app.presentation.screens.photos.VisibleGridSlot
-import com.dayspace.app.presentation.screens.photos.buildExploreGridLayoutPlan
-import com.dayspace.app.presentation.screens.photos.resolveBoundaryLaneAnchors
+import com.dayspace.app.ui.components.DailyMissionType
+import com.dayspace.app.ui.components.buildDailyNotificationMissions
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -175,58 +172,6 @@ class DaySpaceUnitTest {
     }
 
     @Test
-    fun exploreLayoutPlan_mergesLoosePinsAndSeparatesFolderRegions() {
-        val images = listOf(
-            CollectionImageEntity(id = 1L, localFilePath = "/1.jpg", collectionId = null),
-            CollectionImageEntity(id = 2L, localFilePath = "/2.jpg", collectionId = null),
-            CollectionImageEntity(id = 3L, localFilePath = "/3.jpg", collectionId = 10L),
-            CollectionImageEntity(id = 4L, localFilePath = "/4.jpg", collectionId = 10L),
-            CollectionImageEntity(id = 5L, localFilePath = "/5.jpg", collectionId = 10L),
-            CollectionImageEntity(id = 6L, localFilePath = "/6.jpg", collectionId = 10L),
-            CollectionImageEntity(id = 7L, localFilePath = "/7.jpg", collectionId = 20L),
-            CollectionImageEntity(id = 8L, localFilePath = "/8.jpg", collectionId = 20L),
-            CollectionImageEntity(id = 9L, localFilePath = "/9.jpg", collectionId = 20L),
-            CollectionImageEntity(id = 10L, localFilePath = "/10.jpg", collectionId = 20L)
-        )
-        val plan = buildExploreGridLayoutPlan(images, enableFolderGrouping = true)
-        assertEquals(10, plan.items.size)
-        assertEquals(3, plan.regionCount)
-        assertEquals(listOf(0, 0, 1, 1, 1, 1, 2, 2, 2, 2), plan.items.map { it.regionIndex })
-        assertEquals(false, plan.items[0].isFolderRegion)
-        assertEquals(true, plan.items[2].isFolderRegion)
-        assertEquals(true, plan.items[6].isFolderRegion)
-
-        val favoritesPlan = buildExploreGridLayoutPlan(images, enableFolderGrouping = false)
-        assertEquals(1, favoritesPlan.regionCount)
-    }
-
-    @Test
-    fun boundaryLaneAnchors_computeStaggeredMidpointsAcrossLanes() {
-        val lane0 = listOf(
-            VisibleGridSlot(itemIndex = 0, lane = 0, regionIndex = 0, left = 4f, right = 100f, top = 4f, bottom = 200f),
-            VisibleGridSlot(itemIndex = 2, lane = 0, regionIndex = 1, left = 4f, right = 100f, top = 206f, bottom = 360f)
-        )
-        val lane1 = listOf(
-            VisibleGridSlot(itemIndex = 1, lane = 1, regionIndex = 0, left = 106f, right = 202f, top = 4f, bottom = 310f),
-            VisibleGridSlot(itemIndex = 3, lane = 1, regionIndex = 1, left = 106f, right = 202f, top = 316f, bottom = 450f)
-        )
-        val lane2 = listOf(
-            VisibleGridSlot(itemIndex = 4, lane = 2, regionIndex = 1, left = 208f, right = 304f, top = 4f, bottom = 190f)
-        )
-
-        val anchors = resolveBoundaryLaneAnchors(
-            byLane = arrayOf(lane0, lane1, lane2),
-            gridColumns = 3,
-            boundaryIndex = 0,
-            gapPx = 6f
-        )
-
-        assertEquals(LaneAnchor.Horizontal(203f), anchors[0])
-        assertEquals(LaneAnchor.Horizontal(313f), anchors[1])
-        assertEquals(LaneAnchor.EdgeAnchor(1f, isAbove = true), anchors[2])
-    }
-
-    @Test
     fun spatialPortalController_handlesCancelZoneScrubAndFullLandingLifecycle() {
         val controller = SpatialPortalController()
         var shortHoldCalls = 0
@@ -332,5 +277,65 @@ class DaySpaceUnitTest {
         val sum2 = map[d2]!!
         assertEquals(1, sum2.eventCount)
         assertEquals(1, sum2.totalCount)
+    }
+
+    @Test
+    fun dailyNotificationMissions_countsDownFrom3To0AsMissionsComplete() {
+        val zone = ZoneId.of("UTC")
+        val today = LocalDate.of(2026, 12, 1)
+        val todayKey = today.toString()
+        val todayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val midDay = todayStart + 10_000L
+
+        // Initially 0/3 done -> count == 3
+        val step0 = buildDailyNotificationMissions(
+            goals = emptyList(),
+            journals = emptyList(),
+            tasks = listOf(TaskEntity(id = 1L, title = "Write spec", status = TaskStatus.TODO.name, updatedAt = todayStart - 10_000L)),
+            todayKey = todayKey,
+            todayStartMillis = todayStart,
+            isEnglish = false
+        )
+        assertEquals(3, step0.size)
+        assertEquals(3, step0.count { !it.isCompleted })
+
+        // Complete today's goal -> 2 left
+        val todayGoal = GoalEntity(id = 10L, title = "Ship update", startDate = midDay, updatedAt = midDay)
+        val step1 = buildDailyNotificationMissions(
+            goals = listOf(todayGoal),
+            journals = emptyList(),
+            tasks = listOf(TaskEntity(id = 1L, title = "Write spec", status = TaskStatus.TODO.name, updatedAt = todayStart - 10_000L)),
+            todayKey = todayKey,
+            todayStartMillis = todayStart,
+            isEnglish = false
+        )
+        assertEquals(2, step1.count { !it.isCompleted })
+        assertTrue(step1.first { it.type == DailyMissionType.GOAL_TODAY }.isCompleted)
+
+        // Complete a task today -> 1 left
+        val doneTaskToday = TaskEntity(id = 1L, title = "Write spec", status = TaskStatus.DONE.name, updatedAt = midDay)
+        val step2 = buildDailyNotificationMissions(
+            goals = listOf(todayGoal),
+            journals = emptyList(),
+            tasks = listOf(doneTaskToday),
+            todayKey = todayKey,
+            todayStartMillis = todayStart,
+            isEnglish = false
+        )
+        assertEquals(1, step2.count { !it.isCompleted })
+        assertTrue(step2.first { it.type == DailyMissionType.TASKS_TODAY }.isCompleted)
+
+        // Write today's journal -> 0 left (3/3 complete!)
+        val todayJournal = DailyJournalEntity(id = 20L, dateKey = todayKey, freeNotes = "Done!")
+        val step3 = buildDailyNotificationMissions(
+            goals = listOf(todayGoal),
+            journals = listOf(todayJournal),
+            tasks = listOf(doneTaskToday),
+            todayKey = todayKey,
+            todayStartMillis = todayStart,
+            isEnglish = false
+        )
+        assertEquals(0, step3.count { !it.isCompleted })
+        assertTrue(step3.all { it.isCompleted })
     }
 }
