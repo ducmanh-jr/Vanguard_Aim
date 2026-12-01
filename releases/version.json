@@ -1,6 +1,6 @@
 {
-  "versionCode": 18,
-  "versionName": "1.0.17",
+  "versionCode": 19,
+  "versionName": "1.0.18",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Trang chủ hiển thị riêng từng bài viết cho mỗi thư mục/Bảng ảnh vừa tải lên thay vì gộp chung 1 bài"
+  "changelog": "• Ở chế độ 3 hoặc 4 cột, ảnh ngang được bố trí xen kẽ linh hoạt giữa 1 cột và 2 cột cho bố cục đa dạng, đẹp mắt hơn"
 }

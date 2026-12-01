@@ -57,6 +57,7 @@ fun PinterestPinCard(
     isEnglish: Boolean,
     compactMode: Boolean = false,
     cornerRadiusDp: Int = 12,
+    overrideAspectRatio: Float? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onSaveToBoard: () -> Unit,
@@ -67,7 +68,7 @@ fun PinterestPinCard(
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val displayRatio = image.masonryDisplayRatio()
+    val displayRatio = overrideAspectRatio ?: image.masonryDisplayRatio()
     val shape = RoundedCornerShape(cornerRadiusDp.dp)
 
     Column(
