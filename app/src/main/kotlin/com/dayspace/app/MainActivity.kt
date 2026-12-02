@@ -418,41 +418,48 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                     ) { page ->
                         val currentTab = mainTabs[page]
                         when (currentTab) {
-                            MainTab.HOME -> HomeScreen(
-                                state = pageUiState,
-                                onOpenJournalToday = { viewModel.openNewJournal(LocalDate.now().toString()) },
-                                onOpenJournal = { viewModel.openExistingJournal(it) },
-                                onDeleteJournal = { viewModel.deleteJournal(it) },
-                                onSaveFeedPost = { viewModel.saveFeedPost(it) },
-                                onDeleteFeedPost = { viewModel.deleteFeedPost(it) },
-                                onImportRawImage = { uri -> viewModel.importRawImagePath(uri) },
-                                onImportCroppedRawImage = { uri, spec -> viewModel.importRawImagePath(uri, spec) },
-                                onCropSavedRawImage = { path, spec -> viewModel.cropExistingRawImage(path, spec) },
-                                onToggleTaskDone = { viewModel.toggleTaskDone(it) },
-                                onSaveTask = { viewModel.saveTask(it) },
-                                onDeleteTask = { viewModel.deleteTask(it) },
-                                onTaskMoreClick = { viewModel.openFolder(com.dayspace.app.domain.model.UtilityFolderType.TASKS) },
-                                onSaveGoal = { viewModel.saveGoal(it) },
-                                onDeleteGoal = { viewModel.deleteGoal(it) },
-                                onSaveEvent = { viewModel.saveEvent(it) },
-                                onDeleteEvent = { viewModel.deleteEvent(it) },
-                                onSaveNote = { viewModel.saveNote(it) },
-                                onDeleteNote = { viewModel.moveNoteToTrash(it) },
-                                onOpenFolder = { viewModel.openFolder(it) },
-                                onSelectTab = { viewModel.selectTab(it) },
-                                onOpenCreateSheet = { viewModel.setCreateSheetOpen(true) },
-                                onToggleHabitToday = { id, d, done -> viewModel.toggleHabitToday(id, d, done) },
-                                onHideFeedCard = { viewModel.hideHomeFeedCard(it) },
-                                portalController = portalController,
-                                onPortalNavigate = { dest ->
-                                    when (dest) {
-                                        is PortalDestination.FilesFolder -> viewModel.openFolder(dest.folder)
-                                        else -> viewModel.selectTab(dest.targetTab)
+                            MainTab.HOME -> Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        translationY = homeHeaderScrollState.contentTranslationY(homeTabWeight)
                                     }
-                                },
-                                headerScrollState = homeHeaderScrollState,
-                                topContentPadding = headerHeightDp
-                            )
+                            ) {
+                                HomeScreen(
+                                    state = pageUiState,
+                                    onOpenJournalToday = { viewModel.openNewJournal(LocalDate.now().toString()) },
+                                    onOpenJournal = { viewModel.openExistingJournal(it) },
+                                    onDeleteJournal = { viewModel.deleteJournal(it) },
+                                    onSaveFeedPost = { viewModel.saveFeedPost(it) },
+                                    onDeleteFeedPost = { viewModel.deleteFeedPost(it) },
+                                    onImportRawImage = { uri -> viewModel.importRawImagePath(uri) },
+                                    onImportCroppedRawImage = { uri, spec -> viewModel.importRawImagePath(uri, spec) },
+                                    onCropSavedRawImage = { path, spec -> viewModel.cropExistingRawImage(path, spec) },
+                                    onToggleTaskDone = { viewModel.toggleTaskDone(it) },
+                                    onSaveTask = { viewModel.saveTask(it) },
+                                    onDeleteTask = { viewModel.deleteTask(it) },
+                                    onTaskMoreClick = { viewModel.openFolder(com.dayspace.app.domain.model.UtilityFolderType.TASKS) },
+                                    onSaveGoal = { viewModel.saveGoal(it) },
+                                    onDeleteGoal = { viewModel.deleteGoal(it) },
+                                    onSaveEvent = { viewModel.saveEvent(it) },
+                                    onDeleteEvent = { viewModel.deleteEvent(it) },
+                                    onSaveNote = { viewModel.saveNote(it) },
+                                    onDeleteNote = { viewModel.moveNoteToTrash(it) },
+                                    onOpenFolder = { viewModel.openFolder(it) },
+                                    onSelectTab = { viewModel.selectTab(it) },
+                                    onOpenCreateSheet = { viewModel.setCreateSheetOpen(true) },
+                                    onToggleHabitToday = { id, d, done -> viewModel.toggleHabitToday(id, d, done) },
+                                    onHideFeedCard = { viewModel.hideHomeFeedCard(it) },
+                                    portalController = portalController,
+                                    onPortalNavigate = { dest ->
+                                        when (dest) {
+                                            is PortalDestination.FilesFolder -> viewModel.openFolder(dest.folder)
+                                            else -> viewModel.selectTab(dest.targetTab)
+                                        }
+                                    },
+                                    headerScrollState = homeHeaderScrollState
+                                )
+                            }
 
                             MainTab.FILES -> Box(
                                 modifier = Modifier
@@ -595,7 +602,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                                 }
                             }
                             .graphicsLayer {
-                                translationY = homeHeaderScrollState.currentTranslationY(homeTabWeight)
+                                translationY = homeHeaderScrollState.headerTranslationY(homeTabWeight)
                             }
                     ) {
                         OneDriveTopBar(

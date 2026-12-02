@@ -428,62 +428,49 @@ class DaySpaceUnitTest {
     }
 
     @Test
-    fun homeHeaderScrollState_hidesOnScrollDownRevealsOnScrollUpAndResetsAtTop() {
-        var topScrollPx = 0f
+    fun homeHeaderScrollState_movesEdgeToEdgeWithFeedAndSnapsCleanly() {
         val state = HomeHeaderScrollState(
-            initialHeaderHeightPx = 180f,
-            hideThresholdPx = 30f,
-            showThresholdPx = 24f,
+            initialHeaderHeightPx = 300f,
             nearTopThresholdPx = 8f
-        ).apply {
-            bindTopScrollProvider { topScrollPx }
-        }
+        )
 
-        // Initial state: visible with 0 translation
-        assertTrue(state.isHeaderVisible)
-        assertEquals(0f, state.currentTranslationY(), 0.01f)
+        // Initial state: header at 0, content directly below header at +300
+        assertEquals(0f, state.headerTranslationY(), 0.01f)
+        assertEquals(300f, state.contentTranslationY(), 0.01f)
 
-        // Small noisy scroll down (< hideThresholdPx) must not hide
-        topScrollPx = 20f
-        state.onScrollConsumed(-20f)
-        assertTrue(state.isHeaderVisible)
+        // Scrolling down consumes up to header height 1:1 and keeps content joined edge-to-edge
+        val consumed1 = state.consumePreScroll(-120f)
+        assertEquals(-120f, consumed1.y, 0.01f)
+        assertEquals(-120f, state.headerTranslationY(), 0.01f)
+        assertEquals(180f, state.contentTranslationY(), 0.01f)
 
-        // Small noisy reversal (< showThresholdPx) followed by real scroll down hides header
-        topScrollPx = 15f
-        state.onScrollConsumed(5f)
-        assertTrue(state.isHeaderVisible)
+        // Scrolling past header height consumes only the remaining 180px and leaves rest for feed
+        val consumed2 = state.consumePreScroll(-300f)
+        assertEquals(-180f, consumed2.y, 0.01f)
+        assertEquals(-300f, state.headerTranslationY(), 0.01f)
+        assertEquals(0f, state.contentTranslationY(), 0.01f)
 
-        topScrollPx = 60f
-        state.onScrollConsumed(-45f)
-        assertFalse(state.isHeaderVisible)
+        // Scrolling up mid-feed reveals 1:1 without overlapping feed (content shifts down together)
+        val consumedUp = state.consumePreScroll(120f)
+        assertEquals(120f, consumedUp.y, 0.01f)
+        assertEquals(-180f, state.headerTranslationY(), 0.01f)
+        assertEquals(120f, state.contentTranslationY(), 0.01f)
 
-        // Noisy tiny upward jitter (< showThresholdPx) while scrolled down must not flicker
-        topScrollPx = 500f
-        state.onScrollConsumed(10f)
-        assertFalse(state.isHeaderVisible)
+        // Releasing after >25% upward reveal snaps cleanly open
+        state.settleSnapIfNeeded()
+        assertEquals(0f, state.headerTranslationY(), 0.01f)
+        assertEquals(300f, state.contentTranslationY(), 0.01f)
 
-        // Meaningful upward scroll reveals immediately without needing to reach top
-        topScrollPx = 470f
-        state.onScrollConsumed(30f)
-        assertTrue(state.isHeaderVisible)
+        // Scrolling down >25% and releasing snaps cleanly hidden
+        state.consumePreScroll(-100f)
+        assertEquals(-100f, state.headerTranslationY(), 0.01f)
+        state.settleSnapIfNeeded()
+        assertEquals(-300f, state.headerTranslationY(), 0.01f)
+        assertEquals(0f, state.contentTranslationY(), 0.01f)
 
-        // Reversing again hides again
-        topScrollPx = 510f
-        state.onScrollConsumed(-40f)
-        assertFalse(state.isHeaderVisible)
-
-        // Returning near top (<= nearTopThresholdPx) always restores visibility
-        topScrollPx = 4f
-        state.onListStateChanged(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 4, isScrollInProgress = false)
-        assertTrue(state.isHeaderVisible)
-        assertEquals(0f, state.currentTranslationY(), 0.01f)
-
-        // Idle stop inside header height (< headerHeightPx) avoids leaving a half-clipped header
-        topScrollPx = 500f
-        state.onScrollConsumed(-40f)
-        assertFalse(state.isHeaderVisible)
-        topScrollPx = 90f
-        state.onListStateChanged(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 90, isScrollInProgress = false)
-        assertTrue(state.isHeaderVisible)
+        // Near-top reset restores visibility
+        state.ensureVisibleNearTop()
+        assertEquals(0f, state.headerTranslationY(), 0.01f)
+        assertEquals(300f, state.contentTranslationY(), 0.01f)
     }
 }

@@ -202,7 +202,6 @@ fun HomeScreen(
     portalController: SpatialPortalController? = null,
     onPortalNavigate: (PortalDestination) -> Unit = {},
     headerScrollState: HomeHeaderScrollState? = null,
-    topContentPadding: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     val isEn = state.isEnglish
@@ -298,22 +297,19 @@ fun HomeScreen(
     DisposableEffect(headerScrollState, listState) {
         headerScrollState?.bindListState(listState)
         onDispose {
-            headerScrollState?.unbindTopScrollProvider()
+            headerScrollState?.unbindListState()
         }
     }
     LaunchedEffect(headerScrollState, listState) {
         if (headerScrollState != null) {
             snapshotFlow {
-                val atVeryTop = listState.firstVisibleItemIndex == 0 &&
-                    listState.firstVisibleItemScrollOffset <= headerScrollState.nearTopThresholdPx
-                val restingInsideHeader = !listState.isScrollInProgress &&
+                !listState.isScrollInProgress &&
                     listState.firstVisibleItemIndex == 0 &&
-                    listState.firstVisibleItemScrollOffset < headerScrollState.headerHeightPx
-                atVeryTop || restingInsideHeader
+                    listState.firstVisibleItemScrollOffset <= headerScrollState.nearTopThresholdPx
             }
                 .distinctUntilChanged()
-                .collect { shouldEnsureVisible ->
-                    if (shouldEnsureVisible) {
+                .collect { atTopIdle ->
+                    if (atTopIdle) {
                         headerScrollState.ensureVisibleNearTop()
                     }
                 }
@@ -341,7 +337,7 @@ fun HomeScreen(
                 }
             )
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(top = topContentPadding, bottom = 96.dp)
+        contentPadding = PaddingValues(bottom = 96.dp)
     ) {
         // 1. Top Chronological Stream (User Feed Posts + Today's Journal Entries, newest first)
         if (topStreamItems.isNotEmpty()) {
@@ -1285,9 +1281,9 @@ private fun FeedPostContainer(
                         color = DaySpaceTheme.colors.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.weight(1f))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Box {
                         IconButton(
                             onClick = { menuExpanded = true },

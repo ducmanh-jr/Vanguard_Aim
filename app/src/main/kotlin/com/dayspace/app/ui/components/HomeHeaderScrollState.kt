@@ -1,220 +1,207 @@
 package com.dayspace.app.ui.components
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 /**
- * Scroll-aware state holder for the Home screen's Facebook-style auto-hiding top header.
+ * Scroll-aware state holder for the Home screen's Facebook-style collapsible header + tab bar.
  *
- * Tracks actual vertical scroll deltas via [nestedScrollConnection] with directional hysteresis
- * so small jitters never flicker, enforces visibility when near the top of the feed, and drives
- * GPU translation via [currentTranslationY] without triggering layout passes.
+ * Uses [NestedScrollConnection.onPreScroll] so the header block and the feed below it move
+ * together edge-to-edge (at the exact 1:1 finger speed, never overlapping feed posts) before
+ * handing off seamlessly to [LazyListState], and settles any partial remainder with a soft
+ * non-bouncing spring in [onPostFling].
  */
 @Stable
 class HomeHeaderScrollState(
     initialHeaderHeightPx: Float,
-    private val hideThresholdPx: Float,
-    private val showThresholdPx: Float,
-    internal val nearTopThresholdPx: Float
+    internal val nearTopThresholdPx: Float,
+    private val coroutineScope: CoroutineScope? = null
 ) {
     var headerHeightPx by mutableFloatStateOf(initialHeaderHeightPx.coerceAtLeast(1f))
         private set
 
-    var isHeaderVisible by mutableStateOf(true)
+    /**
+     * Vertical translation offset in pixels, always within `[-headerHeightPx, 0f]`.
+     * `0f` = fully visible, `-headerHeightPx` = fully hidden.
+     */
+    var heightOffsetPx by mutableFloatStateOf(0f)
         private set
 
-    private var accumulatedDeltaPx: Float = 0f
-    private var topScrollPxProvider: () -> Float = { 0f }
-    private val offsetAnimatable = Animatable(0f)
+    private var lastScrollDeltaY: Float = 0f
+    private var canScrollForwardProvider: () -> Boolean = { true }
+    private var snapJob: Job? = null
 
     val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
-        override fun onPostScroll(
-            consumed: Offset,
-            available: Offset,
-            source: NestedScrollSource
-        ): Offset {
-            onScrollConsumed(consumed.y)
-            return Offset.Zero
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            return consumePreScroll(available.y)
+        }
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+            settleSnapIfNeeded(velocityY = available.y)
+            return Velocity.Zero
         }
     }
 
     fun updateHeaderHeightPx(heightPx: Float) {
         if (heightPx > 0f && heightPx != headerHeightPx) {
+            val wasFullyHidden = heightOffsetPx <= -headerHeightPx + 0.5f
             headerHeightPx = heightPx
+            heightOffsetPx = if (wasFullyHidden) {
+                -heightPx
+            } else {
+                heightOffsetPx.coerceIn(-heightPx, 0f)
+            }
         }
-    }
-
-    fun bindTopScrollProvider(provider: () -> Float) {
-        topScrollPxProvider = provider
-    }
-
-    fun unbindTopScrollProvider() {
-        topScrollPxProvider = { 0f }
     }
 
     fun bindListState(listState: LazyListState) {
-        bindTopScrollProvider {
-            if (listState.firstVisibleItemIndex == 0) {
-                listState.firstVisibleItemScrollOffset.toFloat()
-            } else {
-                Float.MAX_VALUE
-            }
-        }
+        canScrollForwardProvider = { listState.canScrollForward }
+    }
+
+    fun unbindListState() {
+        canScrollForwardProvider = { true }
     }
 
     /**
-     * Processes actual consumed vertical scroll delta (negative = scrolling down, positive = scrolling up).
+     * Consumes vertical scroll delta 1:1 before the feed scrolls so the header and feed
+     * move continuously together as one unit without overlapping feed items.
      */
-    fun onScrollConsumed(consumedY: Float) {
-        if (consumedY == 0f) return
+    internal fun consumePreScroll(availableY: Float): Offset {
+        if (availableY == 0f) return Offset.Zero
+        snapJob?.cancel()
 
-        val topScrollPx = topScrollPxProvider()
-        if (topScrollPx <= nearTopThresholdPx) {
-            if (!isHeaderVisible) {
-                isHeaderVisible = true
-            }
-            accumulatedDeltaPx = 0f
+        if (availableY < 0f && !canScrollForwardProvider() && heightOffsetPx >= -0.5f) {
+            return Offset.Zero
+        }
+
+        val next = (heightOffsetPx + availableY).coerceIn(-headerHeightPx, 0f)
+        val consumedY = next - heightOffsetPx
+        if (consumedY != 0f) {
+            heightOffsetPx = next
+            lastScrollDeltaY = consumedY
+        }
+        return Offset(0f, consumedY)
+    }
+
+    /**
+     * Computes the snap target (`0f` or `-headerHeightPx`) when a scroll/fling ends
+     * with the header partially visible, or `null` if already settled at an edge.
+     */
+    internal fun computeSnapTarget(velocityY: Float = 0f): Float? {
+        val current = heightOffsetPx
+        if (current >= -0.5f) return if (current == 0f) null else 0f
+        if (current <= -headerHeightPx + 0.5f) {
+            return if (abs(current + headerHeightPx) < 0.01f) null else -headerHeightPx
+        }
+
+        return when {
+            velocityY > 300f -> 0f
+            velocityY < -300f -> -headerHeightPx
+            lastScrollDeltaY < 0f && current < -headerHeightPx * 0.25f -> -headerHeightPx
+            lastScrollDeltaY > 0f && current > -headerHeightPx * 0.75f -> 0f
+            abs(current) < headerHeightPx * 0.5f -> 0f
+            else -> -headerHeightPx
+        }
+    }
+
+    internal fun settleSnapIfNeeded(velocityY: Float = 0f) {
+        val target = computeSnapTarget(velocityY) ?: return
+        val scope = coroutineScope
+        if (scope == null) {
+            heightOffsetPx = target
             return
         }
-
-        if (consumedY < 0f) {
-            // Scrolling down: reset opposite accumulator on direction reversal
-            if (accumulatedDeltaPx > 0f) {
-                accumulatedDeltaPx = 0f
+        snapJob?.cancel()
+        snapJob = scope.launch {
+            animate(
+                initialValue = heightOffsetPx,
+                targetValue = target,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ) { value, _ ->
+                heightOffsetPx = value.coerceIn(-headerHeightPx, 0f)
             }
-            accumulatedDeltaPx += consumedY
-            if (isHeaderVisible &&
-                accumulatedDeltaPx <= -hideThresholdPx &&
-                topScrollPx > hideThresholdPx
-            ) {
-                isHeaderVisible = false
-                accumulatedDeltaPx = 0f
-            }
-        } else {
-            // Scrolling up: reveal immediately once upward threshold is crossed
-            if (accumulatedDeltaPx < 0f) {
-                accumulatedDeltaPx = 0f
-            }
-            accumulatedDeltaPx += consumedY
-            if (!isHeaderVisible && accumulatedDeltaPx >= showThresholdPx) {
-                isHeaderVisible = true
-                accumulatedDeltaPx = 0f
-            }
-        }
-    }
-
-    /**
-     * Keeps header state consistent with programmatic scroll-to-top or idle rests near the top.
-     */
-    fun onListStateChanged(
-        firstVisibleItemIndex: Int,
-        firstVisibleItemScrollOffset: Int,
-        isScrollInProgress: Boolean
-    ) {
-        val effectiveTopPx = if (firstVisibleItemIndex == 0) {
-            firstVisibleItemScrollOffset.toFloat()
-        } else {
-            Float.MAX_VALUE
-        }
-        if (effectiveTopPx <= nearTopThresholdPx) {
-            isHeaderVisible = true
-            accumulatedDeltaPx = 0f
-        } else if (!isScrollInProgress && effectiveTopPx < headerHeightPx && !isHeaderVisible) {
-            // Do not leave the header half-clipped if the user stops scrolling near the top
-            isHeaderVisible = true
-            accumulatedDeltaPx = 0f
         }
     }
 
     fun resetVisible() {
-        isHeaderVisible = true
-        accumulatedDeltaPx = 0f
+        snapJob?.cancel()
+        heightOffsetPx = 0f
+        lastScrollDeltaY = 0f
     }
 
     fun ensureVisibleNearTop() {
-        if (!isHeaderVisible) {
-            isHeaderVisible = true
+        if (heightOffsetPx == 0f) return
+        val scope = coroutineScope
+        if (scope == null) {
+            heightOffsetPx = 0f
+            return
         }
-        accumulatedDeltaPx = 0f
+        if (snapJob?.isActive == true) return
+        snapJob = scope.launch {
+            animate(
+                initialValue = heightOffsetPx,
+                targetValue = 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ) { value, _ ->
+                heightOffsetPx = value.coerceIn(-headerHeightPx, 0f)
+            }
+        }
     }
 
     /**
-     * Returns the current vertical translation in pixels (0f when visible, -headerHeightPx when hidden).
-     * Clamped against the live top scroll offset so no blank gap ever opens above the first feed card.
+     * Translation for the `[OneDriveTopBar + OneDriveBottomNav]` overlay block (`0f` .. `-headerHeightPx`).
      */
-    fun currentTranslationY(homeTabWeight: Float = 1f): Float {
-        val topScrollPx = topScrollPxProvider()
-        val clamped = max(offsetAnimatable.value, -topScrollPx)
-            .coerceIn(-headerHeightPx, 0f)
-        return clamped * homeTabWeight.coerceIn(0f, 1f)
+    fun headerTranslationY(homeTabWeight: Float = 1f): Float {
+        return heightOffsetPx.coerceIn(-headerHeightPx, 0f) * homeTabWeight.coerceIn(0f, 1f)
     }
 
-    internal suspend fun syncAnimation() {
-        val target = if (isHeaderVisible) 0f else -headerHeightPx
-        if (isHeaderVisible) {
-            val visibleFloor = max(offsetAnimatable.value, -topScrollPxProvider())
-                .coerceIn(-headerHeightPx, 0f)
-            if (offsetAnimatable.value < visibleFloor) {
-                offsetAnimatable.snapTo(visibleFloor)
-            }
-        }
-        val distance = abs(target - offsetAnimatable.value)
-        if (distance > 0.5f) {
-            val baseDuration = if (isHeaderVisible) 210 else 230
-            val fraction = (distance / headerHeightPx.coerceAtLeast(1f)).coerceIn(0.25f, 1f)
-            val durationMillis = (baseDuration * fraction).roundToInt().coerceAtLeast(80)
-            offsetAnimatable.animateTo(
-                targetValue = target,
-                animationSpec = tween(
-                    durationMillis = durationMillis,
-                    easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-                )
-            )
-        } else if (offsetAnimatable.value != target) {
-            offsetAnimatable.snapTo(target)
-        }
+    /**
+     * Translation for the Home feed container so its top edge stays joined 1:1 with the
+     * bottom divider of `OneDriveBottomNav` (`headerHeightPx` .. `0f`).
+     */
+    fun contentTranslationY(homeTabWeight: Float = 1f): Float {
+        return headerHeightPx + headerTranslationY(homeTabWeight)
     }
 }
 
 @Composable
 fun rememberHomeHeaderScrollState(): HomeHeaderScrollState {
     val density = LocalDensity.current
+    val coroutineScope = rememberCoroutineScope()
     // Combined height of OneDriveTopBar content (68.dp) + OneDriveBottomNav (58.5.dp)
     val initialHeightPx = with(density) { 126.5.dp.toPx() }
-    val hideThresholdPx = with(density) { 12.dp.toPx() }
-    val showThresholdPx = with(density) { 10.dp.toPx() }
     val nearTopThresholdPx = with(density) { 4.dp.toPx() }
 
-    val state = remember(density) {
+    return remember(density, coroutineScope) {
         HomeHeaderScrollState(
             initialHeaderHeightPx = initialHeightPx,
-            hideThresholdPx = hideThresholdPx,
-            showThresholdPx = showThresholdPx,
-            nearTopThresholdPx = nearTopThresholdPx
+            nearTopThresholdPx = nearTopThresholdPx,
+            coroutineScope = coroutineScope
         )
     }
-
-    LaunchedEffect(state, state.isHeaderVisible, state.headerHeightPx) {
-        state.syncAnimation()
-    }
-
-    return state
 }

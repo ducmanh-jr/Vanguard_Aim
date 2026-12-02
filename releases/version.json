@@ -1,6 +1,6 @@
 {
-  "versionCode": 30,
-  "versionName": "1.0.29",
+  "versionCode": 31,
+  "versionName": "1.0.30",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Tự động ẩn toàn bộ thanh tiêu đề \"Trang chủ\" và thanh tab khi cuộn xuống trên Trang chủ (kiểu Facebook) và hiện lại mượt mà ngay khi cuộn lên\n• Tối ưu chuyển động GPU và bộ lọc chống rung lắc khi đảo chiều cuộn"
+  "changelog": "• Cải tiến cơ chế cuộn Trang chủ nối sát mép (edge-to-edge) 1:1 theo tay: khối tiêu đề và tab trượt liền mạch cùng danh sách bài đăng, không đè lên bài viết khi cuộn lên/xuống\n• Căn nút tùy chọn 3 chấm trên các thẻ bài đăng Trang chủ thẳng hàng sát mép phải"
 }
