@@ -80,6 +80,7 @@ data class GoalEntity(
     val status: String = TaskStatus.IN_PROGRESS.name,
     val imagePath: String? = null,
     val isStarred: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
 
@@ -127,7 +128,8 @@ data class CalendarEventEntity(
     val location: String = "",
     val colorHex: Long = 0xFF0F6CBD,
     val reminderMinutesBefore: Int = 15,
-    val isAllDay: Boolean = false
+    val isAllDay: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "collections")
@@ -176,6 +178,7 @@ data class NoteEntity(
     val tags: String = "",
     val isStarred: Boolean = false,
     val isTrashed: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
 
@@ -190,7 +193,8 @@ data class ExpenseEntity(
     val isIncome: Boolean = false,
     val category: String = "Ăn uống",
     val note: String = "",
-    val dateMillis: Long = System.currentTimeMillis()
+    val dateMillis: Long = System.currentTimeMillis(),
+    val createdAt: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "app_settings")

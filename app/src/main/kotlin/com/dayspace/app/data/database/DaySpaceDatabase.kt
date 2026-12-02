@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExpenseEntity::class,
         AppSettingsEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class DaySpaceDatabase : RoomDatabase() {
@@ -97,6 +97,22 @@ abstract class DaySpaceDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `goals` ADD COLUMN `createdAt` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `goals` SET `createdAt` = `updatedAt` WHERE `createdAt` = 0")
+
+                db.execSQL("ALTER TABLE `calendar_events` ADD COLUMN `createdAt` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `calendar_events` SET `createdAt` = `startMillis` WHERE `createdAt` = 0")
+
+                db.execSQL("ALTER TABLE `notes` ADD COLUMN `createdAt` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `notes` SET `createdAt` = `updatedAt` WHERE `createdAt` = 0")
+
+                db.execSQL("ALTER TABLE `expenses` ADD COLUMN `createdAt` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `expenses` SET `createdAt` = `dateMillis` WHERE `createdAt` = 0")
+            }
+        }
+
         fun getInstance(context: Context): DaySpaceDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -104,7 +120,7 @@ abstract class DaySpaceDatabase : RoomDatabase() {
                     DaySpaceDatabase::class.java,
                     "dayspace.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

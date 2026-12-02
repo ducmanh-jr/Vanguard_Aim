@@ -2,12 +2,16 @@ package com.dayspace.app
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import com.dayspace.app.data.database.CalendarEventEntity
+import com.dayspace.app.data.database.CollectionEntity
+import com.dayspace.app.data.database.CollectionImageEntity
 import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.ExpenseEntity
 import com.dayspace.app.data.database.FeedPostEntity
 import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.HabitRecordEntity
+import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.notification.DailyNotificationManager
 import com.dayspace.app.data.storage.ImageCropSpec
@@ -29,10 +33,10 @@ import com.dayspace.app.presentation.components.PortalPreviewItem
 import com.dayspace.app.presentation.components.SpatialPortalController
 import com.dayspace.app.presentation.components.SpatialPortalPayload
 import com.dayspace.app.presentation.components.SpatialPortalPhase
-import com.dayspace.app.presentation.screens.HomeTopStreamItem
+import com.dayspace.app.presentation.screens.HomeFeedItem
 import com.dayspace.app.presentation.screens.buildCalendarDaySummaries
+import com.dayspace.app.presentation.screens.buildHomeFeedEntries
 import com.dayspace.app.presentation.screens.buildMonthCalendarCells
-import com.dayspace.app.presentation.screens.buildTopHomeStreamEntries
 import com.dayspace.app.ui.components.DailyMissionType
 import com.dayspace.app.ui.components.FeedMediaLayoutStyle
 import com.dayspace.app.ui.components.HomeHeaderScrollState
@@ -391,40 +395,110 @@ class DaySpaceUnitTest {
     }
 
     @Test
-    fun homeTopStream_placesNewestTodayJournalAtTopAndExcludesPastDays() {
-        val today = "2026-12-02"
-        val yesterday = "2026-12-01"
-        val olderPost = FeedPostEntity(id = 1L, content = "Morning update", createdAt = 1_000L)
-        val earlierJournal = DailyJournalEntity(id = 2L, dateKey = today, freeNotes = "First entry", createdAt = 1_500L)
-        val newestJournal = DailyJournalEntity(id = 3L, dateKey = today, freeNotes = "Just written", createdAt = 3_000L)
-        val yesterdayJournal = DailyJournalEntity(id = 4L, dateKey = yesterday, freeNotes = "Yesterday", createdAt = 9_999L)
-        val midPost = FeedPostEntity(id = 5L, content = "Noon update", createdAt = 2_000L)
+    fun homeFeed_sortsAllCreatableItemsChronologicallyAndPreservesStarredOrder() {
+        val post = FeedPostEntity(id = 1L, content = "Old post", createdAt = 1_000L)
+        val starredOlderNote = NoteEntity(
+            id = 2L,
+            title = "Starred older note",
+            isStarred = true,
+            createdAt = 2_000L,
+            updatedAt = 2_000L
+        )
+        val pastJournal = DailyJournalEntity(
+            id = 3L,
+            dateKey = "2026-12-01",
+            freeNotes = "Past journal",
+            createdAt = 3_000L
+        )
+        val task = TaskEntity(id = 4L, title = "Newest task", createdAt = 8_000L)
+        val todayJournal = DailyJournalEntity(
+            id = 5L,
+            dateKey = "2026-12-02",
+            freeNotes = "Today journal",
+            createdAt = 9_000L
+        )
+        val newerNote = NoteEntity(
+            id = 6L,
+            title = "Fresh quick note",
+            isStarred = false,
+            createdAt = 7_000L,
+            updatedAt = 7_000L
+        )
+        val goal = GoalEntity(
+            id = 7L,
+            title = "Goal",
+            isStarred = true,
+            createdAt = 6_000L,
+            updatedAt = 6_000L
+        )
+        val expense1 = ExpenseEntity(
+            id = 8L,
+            title = "Lunch",
+            amount = 50_000.0,
+            createdAt = 5_000L
+        )
+        val expense2 = ExpenseEntity(
+            id = 9L,
+            title = "Coffee",
+            amount = 30_000.0,
+            createdAt = 10_000L
+        )
+        val habit = HabitEntity(id = 10L, title = "Read", createdAt = 4_000L)
+        val event = CalendarEventEntity(
+            id = 11L,
+            title = "Sync",
+            startMillis = 50_000L,
+            endMillis = 53_600L,
+            createdAt = 3_500L
+        )
+        val board = CollectionEntity(id = 12L, name = "Travel")
+        val photo = CollectionImageEntity(
+            id = 13L,
+            collectionId = 12L,
+            localFilePath = "/tmp/a.jpg",
+            createdAt = 2_500L
+        )
 
-        val stream = buildTopHomeStreamEntries(
-            feedPosts = listOf(olderPost, midPost),
-            journals = listOf(earlierJournal, yesterdayJournal, newestJournal),
-            todayKey = today,
-            includeJournals = true
+        val feed = buildHomeFeedEntries(
+            feedPosts = listOf(post),
+            journals = listOf(pastJournal, todayJournal),
+            tasks = listOf(task),
+            notes = listOf(starredOlderNote, newerNote),
+            goals = listOf(goal),
+            expenses = listOf(expense1, expense2),
+            habits = listOf(habit),
+            events = listOf(event),
+            collections = listOf(board),
+            collectionImages = listOf(photo)
         )
 
         assertEquals(
             listOf(
-                "feed_today_journal_3",
-                "feed_post_5",
-                "feed_today_journal_2",
+                "feed_expense_9",
+                "feed_journal_5",
+                "feed_task_4",
+                "feed_note_6",
+                "feed_goal_7",
+                "feed_expense_8",
+                "feed_habit_10",
+                "feed_event_11",
+                "feed_journal_3",
+                "feed_photos_12",
+                "feed_note_2",
                 "feed_post_1"
             ),
-            stream.map { it.stableKey }
+            feed.map { it.stableKey }
         )
-        assertTrue(stream.first() is HomeTopStreamItem.Journal)
+        assertTrue(feed.first() is HomeFeedItem.Expense)
 
-        val withoutJournals = buildTopHomeStreamEntries(
-            feedPosts = listOf(olderPost, midPost),
-            journals = listOf(earlierJournal, newestJournal),
-            todayKey = today,
-            includeJournals = false
+        val filtered = buildHomeFeedEntries(
+            feedPosts = listOf(post),
+            journals = listOf(todayJournal),
+            tasks = listOf(task),
+            enabledWidgets = setOf("TASKS"),
+            hiddenKeys = setOf("feed_task_4")
         )
-        assertEquals(listOf("feed_post_5", "feed_post_1"), withoutJournals.map { it.stableKey })
+        assertEquals(listOf("feed_post_1"), filtered.map { it.stableKey })
     }
 
     @Test

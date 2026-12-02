@@ -14,9 +14,15 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dayspace.app.MainActivity
+import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.DaySpaceDatabase
+import com.dayspace.app.data.database.ExpenseEntity
 import com.dayspace.app.data.database.FeedPostEntity
+import com.dayspace.app.data.database.GoalEntity
+import com.dayspace.app.data.database.NoteEntity
+import com.dayspace.app.data.database.TaskEntity
 import kotlinx.coroutines.runBlocking
+import java.time.LocalDate
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -180,6 +186,123 @@ class MainScreenTest {
         } finally {
             runBlocking {
                 insertedPosts.forEach { db.feedPostDao().delete(it) }
+            }
+        }
+    }
+
+    @Test
+    fun homeFeed_placesAllNewlyCreatedItemsAtTopInChronologicalOrder() {
+        waitForHomeReady()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = DaySpaceDatabase.getInstance(context)
+        val now = System.currentTimeMillis()
+        val todayKey = LocalDate.now().toString()
+
+        lateinit var olderPost: FeedPostEntity
+        lateinit var olderStarredNote: NoteEntity
+        lateinit var newestTask: TaskEntity
+        lateinit var newestJournal: DailyJournalEntity
+        lateinit var newestGoal: GoalEntity
+        lateinit var newestNote: NoteEntity
+        lateinit var newestExpense: ExpenseEntity
+
+        runBlocking {
+            val postEntity = FeedPostEntity(
+                content = "Bai dang cu 2 gio truoc",
+                createdAt = now - 7_200_000L,
+                updatedAt = now - 7_200_000L
+            )
+            olderPost = postEntity.copy(id = db.feedPostDao().upsert(postEntity))
+
+            val starredNoteEntity = NoteEntity(
+                title = "Ghi chu gan sao cu",
+                content = "Van phai dung sau muc moi tao",
+                isStarred = true,
+                createdAt = now - 3_600_000L,
+                updatedAt = now - 3_600_000L
+            )
+            olderStarredNote = starredNoteEntity.copy(id = db.noteDao().upsert(starredNoteEntity))
+
+            val taskEntity = TaskEntity(
+                title = "Cong viec moi tao",
+                createdAt = now - 40_000L,
+                updatedAt = now - 40_000L
+            )
+            newestTask = taskEntity.copy(id = db.taskDao().upsert(taskEntity))
+
+            val journalEntity = DailyJournalEntity(
+                dateKey = todayKey,
+                freeNotes = "Nhat ky vua viet xong",
+                createdAt = now - 30_000L,
+                updatedAt = now - 30_000L
+            )
+            newestJournal = journalEntity.copy(id = db.dailyJournalDao().upsert(journalEntity))
+
+            val goalEntity = GoalEntity(
+                title = "Muc tieu moi tao",
+                createdAt = now - 20_000L,
+                updatedAt = now - 20_000L
+            )
+            newestGoal = goalEntity.copy(id = db.goalDao().upsert(goalEntity))
+
+            val noteEntity = NoteEntity(
+                title = "Ghi chu nhanh moi tao",
+                content = "Noi dung ghi chu nhanh",
+                createdAt = now - 10_000L,
+                updatedAt = now - 10_000L
+            )
+            newestNote = noteEntity.copy(id = db.noteDao().upsert(noteEntity))
+
+            val expenseEntity = ExpenseEntity(
+                title = "Chi tieu vua ghi nhan",
+                amount = 45_000.0,
+                isIncome = false,
+                dateMillis = now - 5_000L,
+                createdAt = now - 5_000L
+            )
+            newestExpense = expenseEntity.copy(id = db.expenseDao().upsert(expenseEntity))
+        }
+
+        try {
+            composeTestRule.waitUntil(timeoutMillis = 6_000) {
+                runCatching {
+                    composeTestRule.onAllNodesWithText("Chi tieu vua ghi nhan")
+                        .fetchSemanticsNodes().isNotEmpty() &&
+                        composeTestRule.onAllNodesWithText("Cong viec moi tao")
+                            .fetchSemanticsNodes().isNotEmpty()
+                }.getOrDefault(false)
+            }
+            composeTestRule.waitForIdle()
+
+            // Verify consistent relative timestamp formatting across newly created cards
+            composeTestRule.onNodeWithText("Chi tiêu · Vừa xong").assertIsDisplayed()
+            composeTestRule.onNodeWithText("Nhật ký · Vừa xong").assertIsDisplayed()
+            composeTestRule.onNodeWithText("Công việc · Vừa xong").assertIsDisplayed()
+
+            val expenseTop = composeTestRule.onNodeWithText("Chi tieu vua ghi nhan")
+                .fetchSemanticsNode().boundsInRoot.top
+            val noteTop = composeTestRule.onNodeWithText("Ghi chu nhanh moi tao")
+                .fetchSemanticsNode().boundsInRoot.top
+            val goalTop = composeTestRule.onNodeWithText("Muc tieu moi tao")
+                .fetchSemanticsNode().boundsInRoot.top
+            val journalTop = composeTestRule.onNodeWithText("Nhat ky vua viet xong")
+                .fetchSemanticsNode().boundsInRoot.top
+            val taskTop = composeTestRule.onNodeWithText("Cong viec moi tao")
+                .fetchSemanticsNode().boundsInRoot.top
+
+            assertTrue(
+                "Expected expense ($expenseTop) < note ($noteTop) < goal ($goalTop) < journal ($journalTop) < task ($taskTop)",
+                expenseTop < noteTop && noteTop < goalTop && goalTop < journalTop && journalTop < taskTop
+            )
+        } finally {
+            runBlocking {
+                db.expenseDao().delete(newestExpense)
+                db.noteDao().delete(newestNote)
+                db.noteDao().delete(olderStarredNote)
+                db.goalDao().delete(newestGoal)
+                db.dailyJournalDao().delete(newestJournal)
+                db.taskDao().delete(newestTask)
+                db.feedPostDao().delete(olderPost)
             }
         }
     }

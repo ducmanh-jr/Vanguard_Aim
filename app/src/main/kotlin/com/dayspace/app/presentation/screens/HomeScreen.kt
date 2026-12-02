@@ -89,11 +89,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.dayspace.app.data.database.CalendarEventEntity
+import com.dayspace.app.data.database.CollectionEntity
 import com.dayspace.app.data.database.CollectionImageEntity
 import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.ExpenseEntity
 import com.dayspace.app.data.database.FeedPostEntity
 import com.dayspace.app.data.database.GoalEntity
+import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.storage.ImageCropSpec
@@ -136,38 +138,143 @@ private data class ShortHoldSummarySheetData(
     val onOpen: () -> Unit
 )
 
-internal sealed interface HomeTopStreamItem {
+internal sealed interface HomeFeedItem {
     val stableKey: String
     val sortTimestamp: Long
     val tieBreakerId: Long
 
-    data class Post(val post: FeedPostEntity) : HomeTopStreamItem {
+    data class Post(val post: FeedPostEntity) : HomeFeedItem {
         override val stableKey: String = "feed_post_${post.id}"
         override val sortTimestamp: Long = post.createdAt
         override val tieBreakerId: Long = post.id
     }
 
-    data class Journal(val entry: DailyJournalEntity) : HomeTopStreamItem {
-        override val stableKey: String = "feed_today_journal_${entry.id}"
+    data class Journal(val entry: DailyJournalEntity) : HomeFeedItem {
+        override val stableKey: String = "feed_journal_${entry.id}"
         override val sortTimestamp: Long = entry.createdAt
         override val tieBreakerId: Long = entry.id
     }
+
+    data class Task(val task: TaskEntity) : HomeFeedItem {
+        override val stableKey: String = "feed_task_${task.id}"
+        override val sortTimestamp: Long = task.createdAt
+        override val tieBreakerId: Long = task.id
+    }
+
+    data class Note(val note: NoteEntity) : HomeFeedItem {
+        override val stableKey: String = "feed_note_${note.id}"
+        override val sortTimestamp: Long = note.createdAt
+        override val tieBreakerId: Long = note.id
+    }
+
+    data class Goal(val goal: GoalEntity) : HomeFeedItem {
+        override val stableKey: String = "feed_goal_${goal.id}"
+        override val sortTimestamp: Long = goal.createdAt
+        override val tieBreakerId: Long = goal.id
+    }
+
+    data class Expense(val expense: ExpenseEntity) : HomeFeedItem {
+        override val stableKey: String = "feed_expense_${expense.id}"
+        override val sortTimestamp: Long = expense.createdAt
+        override val tieBreakerId: Long = expense.id
+    }
+
+    data class Habit(val habit: HabitEntity) : HomeFeedItem {
+        override val stableKey: String = "feed_habit_${habit.id}"
+        override val sortTimestamp: Long = habit.createdAt
+        override val tieBreakerId: Long = habit.id
+    }
+
+    data class Event(val event: CalendarEventEntity) : HomeFeedItem {
+        override val stableKey: String = "feed_event_${event.id}"
+        override val sortTimestamp: Long = event.createdAt
+        override val tieBreakerId: Long = event.id
+    }
+
+    data class Photos(
+        val boardId: Long?,
+        val boardName: String?,
+        val images: List<CollectionImageEntity>,
+        override val sortTimestamp: Long
+    ) : HomeFeedItem {
+        override val stableKey: String = "feed_photos_${boardId ?: "loose"}"
+        override val tieBreakerId: Long = boardId ?: 0L
+    }
 }
 
-internal fun buildTopHomeStreamEntries(
-    feedPosts: List<FeedPostEntity>,
-    journals: List<DailyJournalEntity>,
-    todayKey: String,
-    includeJournals: Boolean = true
-): List<HomeTopStreamItem> {
-    val postItems = feedPosts.map { HomeTopStreamItem.Post(it) }
-    val journalItems = if (includeJournals) {
-        journals.filter { it.dateKey == todayKey }.map { HomeTopStreamItem.Journal(it) }
-    } else {
-        emptyList()
+internal fun buildHomeFeedEntries(
+    feedPosts: List<FeedPostEntity> = emptyList(),
+    journals: List<DailyJournalEntity> = emptyList(),
+    tasks: List<TaskEntity> = emptyList(),
+    notes: List<NoteEntity> = emptyList(),
+    goals: List<GoalEntity> = emptyList(),
+    expenses: List<ExpenseEntity> = emptyList(),
+    habits: List<HabitEntity> = emptyList(),
+    events: List<CalendarEventEntity> = emptyList(),
+    collections: List<CollectionEntity> = emptyList(),
+    collectionImages: List<CollectionImageEntity> = emptyList(),
+    enabledWidgets: Set<String> = setOf("JOURNAL", "RECENT", "TASKS", "PHOTOS"),
+    hiddenKeys: Set<String> = emptySet()
+): List<HomeFeedItem> {
+    val entries = mutableListOf<HomeFeedItem>()
+
+    feedPosts.forEach { post ->
+        val item = HomeFeedItem.Post(post)
+        if (item.stableKey !in hiddenKeys) entries += item
     }
-    return (postItems + journalItems).sortedWith(
-        compareByDescending<HomeTopStreamItem> { it.sortTimestamp }
+    if ("JOURNAL" in enabledWidgets) {
+        journals.forEach { journal ->
+            val item = HomeFeedItem.Journal(journal)
+            if (item.stableKey !in hiddenKeys) entries += item
+        }
+    }
+    if ("TASKS" in enabledWidgets) {
+        tasks.forEach { task ->
+            val item = HomeFeedItem.Task(task)
+            if (item.stableKey !in hiddenKeys) entries += item
+        }
+    }
+    if ("RECENT" in enabledWidgets) {
+        notes.forEach { note ->
+            val item = HomeFeedItem.Note(note)
+            if (item.stableKey !in hiddenKeys) entries += item
+        }
+        goals.forEach { goal ->
+            val item = HomeFeedItem.Goal(goal)
+            if (item.stableKey !in hiddenKeys) entries += item
+        }
+    }
+    expenses.forEach { expense ->
+        val item = HomeFeedItem.Expense(expense)
+        if (item.stableKey !in hiddenKeys) entries += item
+    }
+    habits.forEach { habit ->
+        val item = HomeFeedItem.Habit(habit)
+        if (item.stableKey !in hiddenKeys) entries += item
+    }
+    events.forEach { event ->
+        val item = HomeFeedItem.Event(event)
+        if (item.stableKey !in hiddenKeys) entries += item
+    }
+    if ("PHOTOS" in enabledWidgets && collectionImages.isNotEmpty()) {
+        val boardById = collections.associateBy { it.id }
+        collectionImages
+            .groupBy { it.collectionId }
+            .forEach { (colId, imgs) ->
+                val sortedImgs = imgs.sortedByDescending { it.createdAt }
+                val latestTime = sortedImgs.firstOrNull()?.createdAt ?: 0L
+                val item = HomeFeedItem.Photos(
+                    boardId = colId,
+                    boardName = colId?.let { boardById[it]?.name },
+                    images = sortedImgs,
+                    sortTimestamp = latestTime
+                )
+                if (item.stableKey !in hiddenKeys) entries += item
+            }
+    }
+
+    return entries.sortedWith(
+        compareByDescending<HomeFeedItem> { it.sortTimestamp }
             .thenByDescending { it.tieBreakerId }
     )
 }
@@ -194,6 +301,8 @@ fun HomeScreen(
     onDeleteEvent: (CalendarEventEntity) -> Unit = {},
     onSaveNote: (NoteEntity) -> Unit = {},
     onDeleteNote: (NoteEntity) -> Unit = {},
+    onDeleteHabit: (HabitEntity) -> Unit = {},
+    onDeleteExpense: (ExpenseEntity) -> Unit = {},
     onOpenFolder: (UtilityFolderType) -> Unit,
     onSelectTab: (MainTab) -> Unit,
     onOpenCreateSheet: () -> Unit = {},
@@ -213,12 +322,33 @@ fun HomeScreen(
         .filter { it.isNotEmpty() }
         .toSet()
 
-    val topStreamItems = remember(state.feedPosts, state.journals, todayKey, enabledWidgets) {
-        buildTopHomeStreamEntries(
+    val homeFeedItems = remember(
+        state.feedPosts,
+        state.journals,
+        state.tasks,
+        state.notes,
+        state.goals,
+        state.expenses,
+        state.habits,
+        state.calendarEvents,
+        state.collections,
+        state.collectionImages,
+        enabledWidgets,
+        state.hiddenHomeFeedKeys
+    ) {
+        buildHomeFeedEntries(
             feedPosts = state.feedPosts,
             journals = state.journals,
-            todayKey = todayKey,
-            includeJournals = "JOURNAL" in enabledWidgets
+            tasks = state.tasks,
+            notes = state.notes,
+            goals = state.goals,
+            expenses = state.expenses,
+            habits = state.habits,
+            events = state.calendarEvents,
+            collections = state.collections,
+            collectionImages = state.collectionImages,
+            enabledWidgets = enabledWidgets,
+            hiddenKeys = state.hiddenHomeFeedKeys
         )
     }
 
@@ -233,50 +363,11 @@ fun HomeScreen(
             .ifBlank { "DS" }
     }
 
-    val doneCount = state.tasks.count { it.status == TaskStatus.DONE.name }
-    val totalCount = state.tasks.size
-    val taskProgress = if (totalCount == 0) 0f else doneCount.toFloat() / totalCount.toFloat()
-
-    val sortedTasks = remember(state.tasks) {
-        state.tasks.sortedWith(
-            compareBy<TaskEntity> { it.status == TaskStatus.DONE.name }
-                .thenByDescending { it.isImportant }
-                .thenByDescending { priorityWeight(it.priority) }
-                .thenBy { it.dueDate ?: Long.MAX_VALUE }
-                .thenByDescending { it.updatedAt }
-        )
-    }
-
-    val todayStartMillis = remember(todayKey) {
-        today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    }
-    val upcomingEvents = remember(state.calendarEvents, todayStartMillis) {
-        state.calendarEvents
-            .filter { it.endMillis >= todayStartMillis }
-            .sortedBy { it.startMillis }
-            .take(3)
-    }
-
     val todayHabitDoneIds = remember(state.habitRecords, todayKey) {
         state.habitRecords
             .filter { it.dateKey == todayKey && it.completed }
             .map { it.habitId }
             .toSet()
-    }
-
-    val sortedGoals = remember(state.goals) {
-        state.goals.sortedWith(
-            compareBy<GoalEntity> { it.status == TaskStatus.DONE.name || it.progressPercent >= 100 }
-                .thenByDescending { it.isStarred }
-                .thenByDescending { it.updatedAt }
-        )
-    }
-
-    val recentNotes = remember(state.notes) {
-        state.notes.sortedWith(
-            compareByDescending<NoteEntity> { it.isStarred }
-                .thenByDescending { it.updatedAt }
-        ).take(3)
     }
 
     var editingPost by remember { mutableStateOf<FeedPostEntity?>(null) }
@@ -315,10 +406,11 @@ fun HomeScreen(
                 }
         }
     }
-    val latestTopKey = topStreamItems.firstOrNull()?.stableKey
+    val latestTopKey = homeFeedItems.firstOrNull()?.stableKey
     var previousTopKey by remember { mutableStateOf(latestTopKey) }
     LaunchedEffect(latestTopKey) {
         if (latestTopKey != null && latestTopKey != previousTopKey) {
+            headerScrollState?.ensureVisibleNearTop()
             listState.animateScrollToItem(0)
         }
         previousTopKey = latestTopKey
@@ -339,12 +431,46 @@ fun HomeScreen(
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(bottom = 96.dp)
     ) {
-        // 1. Top Chronological Stream (User Feed Posts + Today's Journal Entries, newest first)
-        if (topStreamItems.isNotEmpty()) {
-            items(topStreamItems, key = { it.stableKey }) { streamItem ->
-                when (streamItem) {
-                    is HomeTopStreamItem.Post -> {
-                        val post = streamItem.post
+        if (homeFeedItems.isEmpty()) {
+            item(key = "feed_empty_home") {
+                FeedPostContainer(
+                    displayName = displayName,
+                    initials = initials,
+                    avatarPath = avatarPath,
+                    metaLabel = if (isEn) "Home" else "Trang chủ",
+                    showThreadLine = false,
+                    menuContent = { dismiss ->
+                        DropdownMenuItem(
+                            text = { Text(if (isEn) "Create new" else "Tạo mới") },
+                            leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                            onClick = {
+                                dismiss()
+                                onOpenCreateSheet()
+                            }
+                        )
+                    }
+                ) {
+                    Text(
+                        text = if (isEn) {
+                            "Nothing here yet. Tap + to share a post, task, journal, note, or goal."
+                        } else {
+                            "Chưa có nội dung nào. Nhấn + để đăng tin, thêm việc cần làm, viết nhật ký, ghi chú hoặc mục tiêu mới."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DaySpaceTheme.colors.textSecondary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    FeedActionPill(
+                        label = if (isEn) "+ Create new" else "+ Tạo mới ngay",
+                        onClick = onOpenCreateSheet
+                    )
+                }
+            }
+        } else {
+            items(homeFeedItems, key = { it.stableKey }) { feedItem ->
+                when (feedItem) {
+                    is HomeFeedItem.Post -> {
+                        val post = feedItem.post
                         UserFeedPostCard(
                             displayName = displayName,
                             initials = initials,
@@ -358,18 +484,25 @@ fun HomeScreen(
                         )
                     }
 
-                    is HomeTopStreamItem.Journal -> {
-                        val entry = streamItem.entry
-                        val timeStr = remember(entry.createdAt) {
-                            formatClockTime(entry.createdAt)
+                    is HomeFeedItem.Journal -> {
+                        val entry = feedItem.entry
+                        val relTime = formatRelativeTime(entry.createdAt, isEn)
+                        val isTodayEntry = entry.dateKey == todayKey
+                        val dateLabel = if (isTodayEntry) {
+                            if (isEn) "Journal · $relTime" else "Nhật ký · $relTime"
+                        } else {
+                            val shortDate = entry.dateKey.takeIf { it.length >= 10 }
+                                ?.let { "${it.substring(8, 10)}/${it.substring(5, 7)}" }
+                                ?: entry.dateKey
+                            if (isEn) "Journal · $shortDate · $relTime" else "Nhật ký · $shortDate · $relTime"
                         }
                         JournalFeedPost(
                             displayName = displayName,
                             initials = initials,
                             avatarPath = avatarPath,
                             journal = entry,
-                            dateLabel = if (isEn) "Journal · Today · $timeStr" else "Nhật ký · Hôm nay · $timeStr",
-                            isToday = true,
+                            dateLabel = dateLabel,
+                            isToday = isTodayEntry,
                             isEnglish = isEn,
                             onEditJournal = { onOpenJournal(entry) },
                             onLongClick = { longPressedJournal = entry },
@@ -377,419 +510,166 @@ fun HomeScreen(
                             onDeleteJournal = { onDeleteJournal(entry) }
                         )
                     }
-                }
-            }
-        }
 
-        // 2. To-do Tasks Feed Post
-        if ("TASKS" in enabledWidgets && "feed_tasks" !in state.hiddenHomeFeedKeys) {
-            item(key = "feed_tasks") {
-                val visibleTasks = sortedTasks.take(5)
-                val tasksTitle = if (isEn) "To-do · $doneCount/$totalCount" else "Việc cần làm · $doneCount/$totalCount"
-                FeedPostContainer(
-                    displayName = displayName,
-                    initials = initials,
-                    avatarPath = avatarPath,
-                    metaLabel = if (totalCount == 0) {
-                        if (isEn) "To-do" else "Việc cần làm"
-                    } else tasksTitle,
-                    showThreadLine = visibleTasks.isNotEmpty(),
-                    cardKey = "feed_tasks",
-                    portalController = portalController,
-                    onPortalNavigate = onPortalNavigate,
-                    buildPortalPayload = { rect ->
-                        SpatialPortalPayload(
-                            cardKey = "feed_tasks",
-                            title = tasksTitle,
-                            subtitle = visibleTasks.firstOrNull()?.title ?: (if (isEn) "All tasks" else "Danh sách công việc"),
-                            progressPercent = (taskProgress * 100).toInt(),
-                            sourceRectInRoot = rect,
-                            destination = PortalDestination.FilesFolder(UtilityFolderType.TASKS),
-                            previewItems = visibleTasks.take(3).map { task ->
-                                PortalPreviewItem(label = task.title, isDone = task.status == TaskStatus.DONE.name)
+                    is HomeFeedItem.Task -> {
+                        val task = feedItem.task
+                        TaskItemFeedPost(
+                            displayName = displayName,
+                            initials = initials,
+                            avatarPath = avatarPath,
+                            task = task,
+                            isEnglish = isEn,
+                            portalController = portalController,
+                            onPortalNavigate = onPortalNavigate,
+                            onToggle = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleTaskDone(task)
                             },
-                            onShortHoldRelease = {
+                            onEdit = { editingTask = task },
+                            onOpenAllTasks = { onOpenFolder(UtilityFolderType.TASKS) },
+                            onHide = { onHideFeedCard(feedItem.stableKey) },
+                            onDelete = { onDeleteTask(task) },
+                            onShortHold = {
                                 shortHoldSummary = ShortHoldSummarySheetData(
-                                    title = tasksTitle,
+                                    title = task.title,
                                     openLabel = if (isEn) "Open all tasks" else "Mở tất cả việc cần làm",
-                                    cardKey = "feed_tasks",
+                                    cardKey = feedItem.stableKey,
                                     onOpen = { onOpenFolder(UtilityFolderType.TASKS) }
                                 )
                             }
                         )
-                    },
-                    menuContent = { dismiss ->
-                        DropdownMenuItem(
-                            text = { Text(if (isEn) "Add new task" else "Thêm việc mới") },
-                            leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                            onClick = {
-                                dismiss()
-                                onOpenCreateSheet()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (isEn) "Open all tasks" else "Mở tất cả việc cần làm") },
-                            leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
-                            onClick = {
-                                dismiss()
-                                onOpenFolder(UtilityFolderType.TASKS)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (isEn) "Remove from Home" else "Xóa khỏi Trang chủ") },
-                            leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
-                            onClick = {
-                                dismiss()
-                                onHideFeedCard("feed_tasks")
-                            }
+                    }
+
+                    is HomeFeedItem.Note -> {
+                        val note = feedItem.note
+                        NoteFeedPost(
+                            displayName = displayName,
+                            initials = initials,
+                            avatarPath = avatarPath,
+                            note = note,
+                            isEnglish = isEn,
+                            portalController = portalController,
+                            onPortalNavigate = onPortalNavigate,
+                            onClick = { onOpenFolder(UtilityFolderType.NOTES) },
+                            onLongClick = { longPressedNote = note },
+                            onEdit = { editingNote = note },
+                            onDelete = { onDeleteNote(note) }
                         )
                     }
-                ) {
-                    if (visibleTasks.isEmpty()) {
-                        Text(
-                            text = if (isEn) {
-                                "No tasks yet. Add what you want to finish today."
-                            } else {
-                                "Chưa có việc cần làm nào. Thêm đầu việc bạn muốn hoàn thành hôm nay."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = DaySpaceTheme.colors.textSecondary
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        FeedActionPill(
-                            label = if (isEn) "+ New task" else "+ Thêm việc cần làm",
-                            onClick = onOpenCreateSheet
-                        )
-                    } else {
-                        visibleTasks.forEachIndexed { idx, task ->
-                            val isDone = task.status == TaskStatus.DONE.name
-                            FeedTaskRow(
-                                task = task,
-                                isDone = isDone,
-                                isEnglish = isEn,
-                                onToggle = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onToggleTaskDone(task)
-                                },
-                                onEdit = { editingTask = task },
-                                onDelete = { onDeleteTask(task) }
-                            )
-                            if (idx < visibleTasks.lastIndex) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                            }
-                        }
 
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = if (isEn) {
-                                    "${(taskProgress * 100).toInt()}% completed"
-                                } else {
-                                    "Hoàn thành ${(taskProgress * 100).toInt()}%"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            if (totalCount > visibleTasks.size) {
-                                Text(
-                                    text = if (isEn) "See all ($totalCount)" else "Xem tất cả ($totalCount)",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = DaySpaceTheme.colors.textSecondary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable { onOpenFolder(UtilityFolderType.TASKS) }
-                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                    is HomeFeedItem.Goal -> {
+                        val goal = feedItem.goal
+                        GoalFeedPost(
+                            displayName = displayName,
+                            initials = initials,
+                            avatarPath = avatarPath,
+                            goal = goal,
+                            isEnglish = isEn,
+                            portalController = portalController,
+                            onPortalNavigate = onPortalNavigate,
+                            onClick = { onSelectTab(MainTab.PLANS) },
+                            onLongClick = { longPressedGoal = goal },
+                            onEdit = { editingGoal = goal },
+                            onDelete = { onDeleteGoal(goal) }
+                        )
+                    }
+
+                    is HomeFeedItem.Expense -> {
+                        val expense = feedItem.expense
+                        ExpenseItemFeedPost(
+                            displayName = displayName,
+                            initials = initials,
+                            avatarPath = avatarPath,
+                            expense = expense,
+                            isEnglish = isEn,
+                            portalController = portalController,
+                            onPortalNavigate = onPortalNavigate,
+                            onOpenExpenses = { onOpenFolder(UtilityFolderType.EXPENSES) },
+                            onHide = { onHideFeedCard(feedItem.stableKey) },
+                            onDelete = { onDeleteExpense(expense) },
+                            onShortHold = {
+                                shortHoldSummary = ShortHoldSummarySheetData(
+                                    title = expense.title,
+                                    openLabel = if (isEn) "View & edit expenses" else "Xem & sửa chi tiêu",
+                                    cardKey = feedItem.stableKey,
+                                    onOpen = { onOpenFolder(UtilityFolderType.EXPENSES) }
                                 )
                             }
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        OneDriveProgressBar(progress = taskProgress)
+                        )
                     }
-                }
-            }
-        }
 
-        // 3. Today's Habits Feed Post
-        if (state.habits.isNotEmpty() && "feed_habits" !in state.hiddenHomeFeedKeys) {
-            item(key = "feed_habits") {
-                val habitDoneCount = state.habits.count { it.id in todayHabitDoneIds }
-                val habitMeta = if (isEn) {
-                    "Habits · $habitDoneCount/${state.habits.size}"
-                } else {
-                    "Thói quen · $habitDoneCount/${state.habits.size}"
-                }
-                FeedPostContainer(
-                    displayName = displayName,
-                    initials = initials,
-                    avatarPath = avatarPath,
-                    metaLabel = habitMeta,
-                    showThreadLine = false,
-                    cardKey = "feed_habits",
-                    portalController = portalController,
-                    onPortalNavigate = onPortalNavigate,
-                    buildPortalPayload = { rect ->
-                        SpatialPortalPayload(
-                            cardKey = "feed_habits",
-                            title = habitMeta,
-                            subtitle = state.habits.joinToString(" · ") { it.title },
-                            progressPercent = if (state.habits.isEmpty()) 0 else (habitDoneCount * 100 / state.habits.size),
-                            sourceRectInRoot = rect,
-                            destination = PortalDestination.PlanHabit(state.habits.first().id),
-                            previewItems = state.habits.take(3).map { habit ->
-                                PortalPreviewItem(label = habit.title, isDone = habit.id in todayHabitDoneIds)
+                    is HomeFeedItem.Habit -> {
+                        val habit = feedItem.habit
+                        HabitItemFeedPost(
+                            displayName = displayName,
+                            initials = initials,
+                            avatarPath = avatarPath,
+                            habit = habit,
+                            isDoneToday = habit.id in todayHabitDoneIds,
+                            isEnglish = isEn,
+                            portalController = portalController,
+                            onPortalNavigate = onPortalNavigate,
+                            onToggleToday = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleHabitToday(habit.id, todayKey, habit.id in todayHabitDoneIds)
                             },
-                            onShortHoldRelease = {
+                            onOpenPlans = { onSelectTab(MainTab.PLANS) },
+                            onHide = { onHideFeedCard(feedItem.stableKey) },
+                            onDelete = { onDeleteHabit(habit) },
+                            onShortHold = {
                                 shortHoldSummary = ShortHoldSummarySheetData(
-                                    title = habitMeta,
+                                    title = habit.title,
                                     openLabel = if (isEn) "Open Habits in Plans" else "Mở Thói quen trong Kế hoạch",
-                                    cardKey = "feed_habits",
+                                    cardKey = feedItem.stableKey,
                                     onOpen = { onSelectTab(MainTab.PLANS) }
                                 )
                             }
                         )
-                    },
-                    menuContent = { dismiss ->
-                        DropdownMenuItem(
-                            text = { Text(if (isEn) "Edit & manage habits" else "Sửa & quản lý thói quen") },
-                            leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                            onClick = {
-                                dismiss()
-                                onSelectTab(MainTab.PLANS)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (isEn) "Remove from Home" else "Xóa khỏi Trang chủ") },
-                            leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
-                            onClick = {
-                                dismiss()
-                                onHideFeedCard("feed_habits")
-                            }
-                        )
                     }
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        state.habits.forEach { habit ->
-                            val isDone = habit.id in todayHabitDoneIds
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = if (isDone) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    DaySpaceTheme.colors.surfaceSubtle
-                                },
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .border(
-                                        width = 0.75.dp,
-                                        color = if (isDone) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.divider,
-                                        shape = RoundedCornerShape(20.dp)
-                                    )
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onToggleHabitToday(habit.id, todayKey, isDone)
-                                    }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (isDone) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(5.dp))
-                                    }
-                                    Text(
-                                        text = habit.title,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = if (isDone) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = if (isDone) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
 
-        // 4. Upcoming Calendar Events Feed Post
-        val visibleEvents = upcomingEvents
-        if (visibleEvents.isNotEmpty() && "feed_events" !in state.hiddenHomeFeedKeys) {
-            item(key = "feed_events") {
-                val firstEv = visibleEvents.first()
-                FeedPostContainer(
-                    displayName = displayName,
-                    initials = initials,
-                    avatarPath = avatarPath,
-                    metaLabel = if (isEn) "Schedule · Upcoming" else "Lịch trình · Sắp tới",
-                    showThreadLine = visibleEvents.size > 1,
-                    cardKey = "feed_events",
-                    portalController = portalController,
-                    onPortalNavigate = onPortalNavigate,
-                    buildPortalPayload = { rect ->
-                        SpatialPortalPayload(
-                            cardKey = "feed_events",
-                            title = firstEv.title,
-                            subtitle = if (visibleEvents.size > 1) {
-                                "${firstEv.category} · +${visibleEvents.size - 1} lịch khác"
-                            } else firstEv.category,
-                            sourceRectInRoot = rect,
-                            destination = PortalDestination.PlanEvent(firstEv.id),
-                            onShortHoldRelease = { longPressedEvent = firstEv }
-                        )
-                    },
-                    menuContent = { dismiss ->
-                        DropdownMenuItem(
-                            text = { Text(if (isEn) "View & edit schedule" else "Xem & sửa lịch trình") },
-                            leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                            onClick = {
-                                dismiss()
-                                onSelectTab(MainTab.PLANS)
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (isEn) "Remove from Home" else "Xóa khỏi Trang chủ") },
-                            leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
-                            onClick = {
-                                dismiss()
-                                onHideFeedCard("feed_events")
-                            }
-                        )
-                    }
-                ) {
-                    visibleEvents.forEachIndexed { idx, event ->
-                        EventFeedRow(
+                    is HomeFeedItem.Event -> {
+                        val event = feedItem.event
+                        EventItemFeedPost(
+                            displayName = displayName,
+                            initials = initials,
+                            avatarPath = avatarPath,
                             event = event,
                             isEnglish = isEn,
-                            onClick = { onSelectTab(MainTab.PLANS) }
+                            portalController = portalController,
+                            onPortalNavigate = onPortalNavigate,
+                            onOpenPlans = { onSelectTab(MainTab.PLANS) },
+                            onEdit = { editingEvent = event },
+                            onLongClick = { longPressedEvent = event },
+                            onHide = { onHideFeedCard(feedItem.stableKey) },
+                            onDelete = { onDeleteEvent(event) }
                         )
-                        if (idx < visibleEvents.lastIndex) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                        }
+                    }
+
+                    is HomeFeedItem.Photos -> {
+                        PhotosFeedPost(
+                            displayName = displayName,
+                            initials = initials,
+                            avatarPath = avatarPath,
+                            cardKey = feedItem.stableKey,
+                            boardId = feedItem.boardId,
+                            boardName = feedItem.boardName,
+                            images = feedItem.images,
+                            isEnglish = isEn,
+                            portalController = portalController,
+                            onPortalNavigate = onPortalNavigate,
+                            onShortHold = {
+                                shortHoldSummary = ShortHoldSummarySheetData(
+                                    title = feedItem.boardName ?: (if (isEn) "Gallery" else "Bộ sưu tập ảnh"),
+                                    openLabel = if (isEn) "Open in Gallery" else "Mở trong Bộ sưu tập",
+                                    cardKey = feedItem.stableKey,
+                                    onOpen = { onSelectTab(MainTab.PHOTOS) }
+                                )
+                            },
+                            onHide = { onHideFeedCard(feedItem.stableKey) },
+                            onPhotoClick = { onSelectTab(MainTab.PHOTOS) }
+                        )
                     }
                 }
-            }
-        }
-
-        // 5. Goals / Plans Feed Posts (slim summary on Home; tap to view details in Plans, short-hold for quick menu, long-hold to fly to Plans)
-        val visibleGoals = sortedGoals.take(5)
-        if ("RECENT" in enabledWidgets && visibleGoals.isNotEmpty()) {
-            items(visibleGoals, key = { "feed_goal_${it.id}" }) { goal ->
-                GoalFeedPost(
-                    displayName = displayName,
-                    initials = initials,
-                    avatarPath = avatarPath,
-                    goal = goal,
-                    isEnglish = isEn,
-                    portalController = portalController,
-                    onPortalNavigate = onPortalNavigate,
-                    onClick = { onSelectTab(MainTab.PLANS) },
-                    onLongClick = { longPressedGoal = goal },
-                    onEdit = { editingGoal = goal },
-                    onDelete = { onDeleteGoal(goal) }
-                )
-            }
-        }
-
-        // 6. Recent Notes Feed Posts
-        if ("RECENT" in enabledWidgets && recentNotes.isNotEmpty()) {
-            items(recentNotes, key = { "feed_note_${it.id}" }) { note ->
-                NoteFeedPost(
-                    displayName = displayName,
-                    initials = initials,
-                    avatarPath = avatarPath,
-                    note = note,
-                    isEnglish = isEn,
-                    portalController = portalController,
-                    onPortalNavigate = onPortalNavigate,
-                    onClick = { onOpenFolder(UtilityFolderType.NOTES) },
-                    onLongClick = { longPressedNote = note },
-                    onEdit = { editingNote = note },
-                    onDelete = { onDeleteNote(note) }
-                )
-            }
-        }
-
-        // 7. Expenses Summary Feed Post
-        if (state.expenses.isNotEmpty() && "feed_expenses" !in state.hiddenHomeFeedKeys) {
-            item(key = "feed_expenses") {
-                ExpenseFeedPost(
-                    displayName = displayName,
-                    initials = initials,
-                    avatarPath = avatarPath,
-                    expenses = state.expenses,
-                    isEnglish = isEn,
-                    portalController = portalController,
-                    onPortalNavigate = onPortalNavigate,
-                    onShortHold = {
-                        shortHoldSummary = ShortHoldSummarySheetData(
-                            title = if (isEn) "Personal Expenses" else "Chi tiêu cá nhân",
-                            openLabel = if (isEn) "View & edit expenses" else "Xem & sửa chi tiêu",
-                            cardKey = "feed_expenses",
-                            onOpen = { onOpenFolder(UtilityFolderType.EXPENSES) }
-                        )
-                    },
-                    onHide = { onHideFeedCard("feed_expenses") },
-                    onClick = { onOpenFolder(UtilityFolderType.EXPENSES) }
-                )
-            }
-        }
-
-        // 8. Photos Feed Posts (each uploaded folder/board & loose photo batch as its own post)
-        if ("PHOTOS" in enabledWidgets && state.collectionImages.isNotEmpty()) {
-            val boardById = state.collections.associateBy { it.id }
-            val photoPosts = state.collectionImages
-                .groupBy { it.collectionId }
-                .entries
-                .filter { (colId, _) -> "feed_photos_${colId ?: "loose"}" !in state.hiddenHomeFeedKeys }
-                .map { (colId, imgs) ->
-                    val sortedImgs = imgs.sortedByDescending { it.createdAt }
-                    val boardName = colId?.let { boardById[it]?.name }
-                    val latestTime = sortedImgs.firstOrNull()?.createdAt ?: 0L
-                    Triple(colId, boardName, sortedImgs) to latestTime
-                }
-                .sortedByDescending { it.second }
-                .map { it.first }
-                .take(10)
-
-            items(photoPosts, key = { (colId, _, _) -> "feed_photos_${colId ?: "loose"}" }) { (colId, boardName, imgs) ->
-                val feedKey = "feed_photos_${colId ?: "loose"}"
-                PhotosFeedPost(
-                    displayName = displayName,
-                    initials = initials,
-                    avatarPath = avatarPath,
-                    cardKey = feedKey,
-                    boardId = colId,
-                    boardName = boardName,
-                    images = imgs,
-                    isEnglish = isEn,
-                    portalController = portalController,
-                    onPortalNavigate = onPortalNavigate,
-                    onShortHold = {
-                        shortHoldSummary = ShortHoldSummarySheetData(
-                            title = boardName ?: (if (isEn) "Gallery" else "Bộ sưu tập ảnh"),
-                            openLabel = if (isEn) "Open in Gallery" else "Mở trong Bộ sưu tập",
-                            cardKey = feedKey,
-                            onOpen = { onSelectTab(MainTab.PHOTOS) }
-                        )
-                    },
-                    onHide = { onHideFeedCard(feedKey) },
-                    onPhotoClick = { onSelectTab(MainTab.PHOTOS) }
-                )
             }
         }
     }
@@ -1398,107 +1278,6 @@ private fun FeedActionPill(
 }
 
 @Composable
-private fun FeedTaskRow(
-    task: TaskEntity,
-    isDone: Boolean,
-    isEnglish: Boolean,
-    onToggle: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    var rowMenuExpanded by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onToggle)
-            .padding(start = 4.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = if (isDone) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-            contentDescription = null,
-            tint = if (isDone) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = task.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (isDone) FontWeight.Normal else FontWeight.Medium,
-                color = if (isDone) DaySpaceTheme.colors.textSecondary else DaySpaceTheme.colors.textPrimary,
-                textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            val metaParts = buildList {
-                add(task.category)
-                if (task.priority == TaskPriority.HIGH.name && !isDone) {
-                    add(if (isEnglish) "High priority" else "Ưu tiên cao")
-                }
-                task.dueDate?.let { due ->
-                    val d = Instant.ofEpochMilli(due).atZone(ZoneId.systemDefault()).toLocalDate()
-                    add(d.format(DateTimeFormatter.ofPattern("dd/MM")))
-                }
-            }
-            Text(
-                text = metaParts.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = DaySpaceTheme.colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (task.isImportant) {
-            Icon(
-                imageVector = Icons.Filled.Star,
-                contentDescription = null,
-                tint = DaySpaceTheme.colors.folderAmber,
-                modifier = Modifier
-                    .padding(horizontal = 2.dp)
-                    .size(16.dp)
-            )
-        }
-        Box {
-            IconButton(
-                onClick = { rowMenuExpanded = true },
-                modifier = Modifier.size(28.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.MoreVert,
-                    contentDescription = "Task options",
-                    tint = DaySpaceTheme.colors.textSecondary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            DropdownMenu(
-                expanded = rowMenuExpanded,
-                onDismissRequest = { rowMenuExpanded = false }
-            ) {
-                DropdownMenuItem(
-                    text = { Text(if (isEnglish) "Edit" else "Sửa") },
-                    leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                    onClick = {
-                        rowMenuExpanded = false
-                        onEdit()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text(if (isEnglish) "Delete" else "Xóa") },
-                    leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
-                    onClick = {
-                        rowMenuExpanded = false
-                        onDelete()
-                    }
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun JournalFeedPost(
     displayName: String,
     initials: String,
@@ -1723,9 +1502,10 @@ private fun GoalFeedPost(
     val deadlineStr = remember(goal.endDate, goal.progressPercent, goal.status, isEnglish) {
         goal.deadlineLabel(isEnglish)
     }
-    val metaText = buildString {
-        append(if (isEnglish) "Goal · $scopeLabel" else "Kế hoạch · $scopeLabel")
-        if (deadlineStr != null) append(" · $deadlineStr")
+    val metaText = if (isEnglish) {
+        "Goal · $scopeLabel · ${formatRelativeTime(goal.createdAt, isEnglish)}"
+    } else {
+        "Kế hoạch · $scopeLabel · ${formatRelativeTime(goal.createdAt, isEnglish)}"
     }
 
     FeedPostContainer(
@@ -1814,6 +1594,14 @@ private fun GoalFeedPost(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            if (deadlineStr != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = deadlineStr,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             if (hasImage) {
                 Spacer(modifier = Modifier.height(8.dp))
                 DaySpaceSafeImage(
@@ -1880,7 +1668,7 @@ private fun NoteFeedPost(
         displayName = displayName,
         initials = initials,
         avatarPath = avatarPath,
-        metaLabel = "${note.folderName} · ${formatRelativeTime(note.updatedAt, isEnglish)}",
+        metaLabel = "${note.folderName} · ${formatRelativeTime(note.createdAt, isEnglish)}",
         showThreadLine = false,
         cardKey = "feed_note_${note.id}",
         portalController = portalController,
@@ -1960,56 +1748,97 @@ private fun NoteFeedPost(
 }
 
 @Composable
-private fun ExpenseFeedPost(
+private fun TaskItemFeedPost(
     displayName: String,
     initials: String,
     avatarPath: String,
-    expenses: List<ExpenseEntity>,
+    task: TaskEntity,
     isEnglish: Boolean,
     portalController: SpatialPortalController? = null,
     onPortalNavigate: (PortalDestination) -> Unit = {},
-    onShortHold: () -> Unit = {},
-    onHide: () -> Unit = {},
-    onClick: () -> Unit
+    onToggle: () -> Unit,
+    onEdit: () -> Unit,
+    onOpenAllTasks: () -> Unit,
+    onHide: () -> Unit,
+    onDelete: () -> Unit,
+    onShortHold: () -> Unit = {}
 ) {
-    val totalExpense = remember(expenses) { expenses.filter { !it.isIncome }.sumOf { it.amount } }
-    val totalIncome = remember(expenses) { expenses.filter { it.isIncome }.sumOf { it.amount } }
-    val formatter = remember { NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")) }
+    val isDone = task.status == TaskStatus.DONE.name
+    val relTime = formatRelativeTime(task.createdAt, isEnglish)
+    val metaText = if (isEnglish) "Task · $relTime" else "Công việc · $relTime"
 
     FeedPostContainer(
         displayName = displayName,
         initials = initials,
         avatarPath = avatarPath,
-        metaLabel = if (isEnglish) "Expenses" else "Chi tiêu cá nhân",
+        metaLabel = metaText,
         showThreadLine = false,
-        cardKey = "feed_expenses",
+        cardKey = "feed_task_${task.id}",
         portalController = portalController,
         onPortalNavigate = onPortalNavigate,
         buildPortalPayload = { rect ->
             SpatialPortalPayload(
-                cardKey = "feed_expenses",
-                title = if (isEnglish) "Personal Expenses" else "Chi tiêu cá nhân",
-                subtitle = "-${formatter.format(totalExpense)} đ · +${formatter.format(totalIncome)} đ",
+                cardKey = "feed_task_${task.id}",
+                title = task.title,
+                subtitle = metaText,
                 sourceRectInRoot = rect,
-                destination = PortalDestination.FilesFolder(UtilityFolderType.EXPENSES),
+                destination = PortalDestination.FilesFolder(UtilityFolderType.TASKS),
                 onShortHoldRelease = onShortHold
             )
         },
+        onLongClick = onShortHold,
         menuContent = { dismiss ->
             DropdownMenuItem(
-                text = { Text(if (isEnglish) "View & edit expenses" else "Xem & sửa chi tiêu") },
-                leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
+                text = {
+                    Text(
+                        if (isDone) {
+                            if (isEnglish) "Mark incomplete" else "Đánh dấu chưa xong"
+                        } else {
+                            if (isEnglish) "Mark done" else "Đánh dấu hoàn thành"
+                        }
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        if (isDone) Icons.Filled.RadioButtonUnchecked else Icons.Filled.CheckCircle,
+                        contentDescription = null
+                    )
+                },
                 onClick = {
                     dismiss()
-                    onClick()
+                    onToggle()
                 }
             )
             DropdownMenuItem(
-                text = { Text(if (isEnglish) "Remove from Home" else "Xóa khỏi Trang chủ") },
+                text = { Text(if (isEnglish) "Edit task" else "Sửa công việc") },
+                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onEdit()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Open all tasks" else "Mở tất cả việc cần làm") },
+                leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onOpenAllTasks()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Remove from Home" else "Ẩn khỏi Trang chủ") },
                 leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
                 onClick = {
                     dismiss()
                     onHide()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Delete task" else "Xóa công việc") },
+                leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onDelete()
                 }
             )
         }
@@ -2020,40 +1849,394 @@ private fun ExpenseFeedPost(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onClick)
+                .clickable(onClick = onToggle)
         ) {
             Row(
-                modifier = Modifier.padding(12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Icon(
+                    imageVector = if (isDone) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = if (isDone) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isEnglish) "Spent" else "Đã chi",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DaySpaceTheme.colors.textSecondary
+                        text = task.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (isDone) FontWeight.Normal else FontWeight.SemiBold,
+                        color = if (isDone) DaySpaceTheme.colors.textSecondary else DaySpaceTheme.colors.textPrimary,
+                        textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    val metaParts = buildList {
+                        add(task.category)
+                        if (task.priority == TaskPriority.HIGH.name && !isDone) {
+                            add(if (isEnglish) "High priority" else "Ưu tiên cao")
+                        }
+                        task.dueDate?.let { due ->
+                            val d = Instant.ofEpochMilli(due).atZone(ZoneId.systemDefault()).toLocalDate()
+                            add(d.format(DateTimeFormatter.ofPattern("dd/MM")))
+                        }
+                    }
                     Text(
-                        text = "-${formatter.format(totalExpense)} đ",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.error
+                        text = metaParts.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DaySpaceTheme.colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = if (isEnglish) "Income" else "Thu nhập",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DaySpaceTheme.colors.textSecondary
-                    )
-                    Text(
-                        text = "+${formatter.format(totalIncome)} đ",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = DaySpaceTheme.colors.success
+                if (task.isImportant) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = null,
+                        tint = DaySpaceTheme.colors.folderAmber,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ExpenseItemFeedPost(
+    displayName: String,
+    initials: String,
+    avatarPath: String,
+    expense: ExpenseEntity,
+    isEnglish: Boolean,
+    portalController: SpatialPortalController? = null,
+    onPortalNavigate: (PortalDestination) -> Unit = {},
+    onOpenExpenses: () -> Unit,
+    onHide: () -> Unit = {},
+    onDelete: () -> Unit = {},
+    onShortHold: () -> Unit = {}
+) {
+    val formatter = remember { NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")) }
+    val amountPrefix = if (expense.isIncome) "+" else "-"
+    val amountText = "$amountPrefix${formatter.format(expense.amount)} đ"
+    val typeLabel = if (expense.isIncome) {
+        if (isEnglish) "Income" else "Thu nhập"
+    } else {
+        if (isEnglish) "Expense" else "Chi tiêu"
+    }
+    val metaText = "$typeLabel · ${formatRelativeTime(expense.createdAt, isEnglish)}"
+
+    FeedPostContainer(
+        displayName = displayName,
+        initials = initials,
+        avatarPath = avatarPath,
+        metaLabel = metaText,
+        showThreadLine = false,
+        cardKey = "feed_expense_${expense.id}",
+        portalController = portalController,
+        onPortalNavigate = onPortalNavigate,
+        buildPortalPayload = { rect ->
+            SpatialPortalPayload(
+                cardKey = "feed_expense_${expense.id}",
+                title = expense.title,
+                subtitle = "$amountText · ${expense.category}",
+                sourceRectInRoot = rect,
+                destination = PortalDestination.FilesFolder(UtilityFolderType.EXPENSES),
+                onShortHoldRelease = onShortHold
+            )
+        },
+        onLongClick = onShortHold,
+        menuContent = { dismiss ->
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "View & edit expenses" else "Xem & sửa chi tiêu") },
+                leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onOpenExpenses()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Remove from Home" else "Ẩn khỏi Trang chủ") },
+                leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onHide()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Delete record" else "Xóa ghi nhận") },
+                leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onDelete()
+                }
+            )
+        }
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = DaySpaceTheme.colors.surfaceSubtle,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenExpenses)
+        ) {
+            Row(
+                modifier = Modifier.padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = expense.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val sub = if (expense.note.isNotBlank()) {
+                        "${expense.category} · ${expense.note}"
+                    } else {
+                        expense.category
+                    }
+                    Text(
+                        text = sub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DaySpaceTheme.colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = amountText,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (expense.isIncome) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.error
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HabitItemFeedPost(
+    displayName: String,
+    initials: String,
+    avatarPath: String,
+    habit: HabitEntity,
+    isDoneToday: Boolean,
+    isEnglish: Boolean,
+    portalController: SpatialPortalController? = null,
+    onPortalNavigate: (PortalDestination) -> Unit = {},
+    onToggleToday: () -> Unit,
+    onOpenPlans: () -> Unit,
+    onHide: () -> Unit = {},
+    onDelete: () -> Unit = {},
+    onShortHold: () -> Unit = {}
+) {
+    val metaText = if (isEnglish) {
+        "Habit · ${formatRelativeTime(habit.createdAt, isEnglish)}"
+    } else {
+        "Thói quen · ${formatRelativeTime(habit.createdAt, isEnglish)}"
+    }
+
+    FeedPostContainer(
+        displayName = displayName,
+        initials = initials,
+        avatarPath = avatarPath,
+        metaLabel = metaText,
+        showThreadLine = false,
+        cardKey = "feed_habit_${habit.id}",
+        portalController = portalController,
+        onPortalNavigate = onPortalNavigate,
+        buildPortalPayload = { rect ->
+            SpatialPortalPayload(
+                cardKey = "feed_habit_${habit.id}",
+                title = habit.title,
+                subtitle = metaText,
+                sourceRectInRoot = rect,
+                destination = PortalDestination.PlanHabit(habit.id),
+                onShortHoldRelease = onShortHold
+            )
+        },
+        onLongClick = onShortHold,
+        menuContent = { dismiss ->
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        if (isDoneToday) {
+                            if (isEnglish) "Unmark today" else "Bỏ hoàn thành hôm nay"
+                        } else {
+                            if (isEnglish) "Mark done today" else "Hoàn thành hôm nay"
+                        }
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        if (isDoneToday) Icons.Filled.RadioButtonUnchecked else Icons.Filled.CheckCircle,
+                        contentDescription = null
+                    )
+                },
+                onClick = {
+                    dismiss()
+                    onToggleToday()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Open in Plans" else "Mở trong Kế hoạch") },
+                leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onOpenPlans()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Remove from Home" else "Ẩn khỏi Trang chủ") },
+                leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onHide()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Delete habit" else "Xóa thói quen") },
+                leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onDelete()
+                }
+            )
+        }
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = DaySpaceTheme.colors.surfaceSubtle,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onToggleToday)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (isDoneToday) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = if (isDoneToday) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = habit.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (isDoneToday) FontWeight.Normal else FontWeight.SemiBold,
+                        color = if (isDoneToday) DaySpaceTheme.colors.textSecondary else DaySpaceTheme.colors.textPrimary,
+                        textDecoration = if (isDoneToday) TextDecoration.LineThrough else TextDecoration.None,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (habit.description.isNotBlank()) {
+                        Text(
+                            text = habit.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DaySpaceTheme.colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventItemFeedPost(
+    displayName: String,
+    initials: String,
+    avatarPath: String,
+    event: CalendarEventEntity,
+    isEnglish: Boolean,
+    portalController: SpatialPortalController? = null,
+    onPortalNavigate: (PortalDestination) -> Unit = {},
+    onOpenPlans: () -> Unit,
+    onEdit: () -> Unit,
+    onLongClick: () -> Unit = {},
+    onHide: () -> Unit = {},
+    onDelete: () -> Unit = {}
+) {
+    val metaText = if (isEnglish) {
+        "Event · ${formatRelativeTime(event.createdAt, isEnglish)}"
+    } else {
+        "Sự kiện · ${formatRelativeTime(event.createdAt, isEnglish)}"
+    }
+
+    FeedPostContainer(
+        displayName = displayName,
+        initials = initials,
+        avatarPath = avatarPath,
+        metaLabel = metaText,
+        showThreadLine = false,
+        cardKey = "feed_event_${event.id}",
+        portalController = portalController,
+        onPortalNavigate = onPortalNavigate,
+        buildPortalPayload = { rect ->
+            SpatialPortalPayload(
+                cardKey = "feed_event_${event.id}",
+                title = event.title,
+                subtitle = metaText,
+                sourceRectInRoot = rect,
+                destination = PortalDestination.PlanEvent(event.id),
+                onShortHoldRelease = onLongClick
+            )
+        },
+        onLongClick = onLongClick,
+        menuContent = { dismiss ->
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Edit event" else "Sửa sự kiện") },
+                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onEdit()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Open in Plans" else "Mở trong Kế hoạch") },
+                leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onOpenPlans()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Remove from Home" else "Ẩn khỏi Trang chủ") },
+                leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onHide()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text(if (isEnglish) "Delete event" else "Xóa sự kiện") },
+                leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                onClick = {
+                    dismiss()
+                    onDelete()
+                }
+            )
+        }
+    ) {
+        EventFeedRow(
+            event = event,
+            isEnglish = isEnglish,
+            onClick = onOpenPlans
+        )
     }
 }
 
@@ -2363,12 +2546,6 @@ private fun EditFeedNoteDialog(
             }
         }
     )
-}
-
-private fun priorityWeight(priority: String): Int = when (priority) {
-    TaskPriority.HIGH.name -> 3
-    TaskPriority.MEDIUM.name -> 2
-    else -> 1
 }
 
 private fun formatClockTime(timestampMillis: Long): String {

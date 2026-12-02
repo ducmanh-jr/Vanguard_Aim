@@ -1,6 +1,6 @@
 {
-  "versionCode": 31,
-  "versionName": "1.0.30",
+  "versionCode": 32,
+  "versionName": "1.0.31",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Cải tiến cơ chế cuộn Trang chủ nối sát mép (edge-to-edge) 1:1 theo tay: khối tiêu đề và tab trượt liền mạch cùng danh sách bài đăng, không đè lên bài viết khi cuộn lên/xuống\n• Căn nút tùy chọn 3 chấm trên các thẻ bài đăng Trang chủ thẳng hàng sát mép phải"
+  "changelog": "• Đồng bộ toàn bộ mục tạo mới trên Trang chủ (Công việc mới, Nhật ký mới, Ghi chú nhanh, Ghi nhận thu/chi, Mục tiêu, Đăng tin, Thói quen, Sự kiện, Ảnh) vào một dòng thời gian duy nhất sắp xếp chính xác theo thời gian tạo mới nhất\n• Mỗi công việc mới và ghi nhận thu/chi hiển thị thành một thẻ riêng biệt trên dòng thời gian với thời gian tương đối đồng nhất (Vừa xong / X phút / X giờ)"
 }

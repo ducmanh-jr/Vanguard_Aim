@@ -445,6 +445,8 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                                     onDeleteEvent = { viewModel.deleteEvent(it) },
                                     onSaveNote = { viewModel.saveNote(it) },
                                     onDeleteNote = { viewModel.moveNoteToTrash(it) },
+                                    onDeleteHabit = { viewModel.deleteHabit(it) },
+                                    onDeleteExpense = { viewModel.deleteExpense(it) },
                                     onOpenFolder = { viewModel.openFolder(it) },
                                     onSelectTab = { viewModel.selectTab(it) },
                                     onOpenCreateSheet = { viewModel.setCreateSheetOpen(true) },

@@ -191,7 +191,7 @@ fun DailyJournalScreen(
     var lastPersistedSignature by remember { mutableStateOf("") }
     val buildSnapshot: () -> DailyJournalEntity = {
         val base = allJournals.find { it.id == editingJournalId }
-            ?: DailyJournalEntity(dateKey = selectedDateKey, createdAt = createdAtMillis)
+            ?: DailyJournalEntity(dateKey = selectedDateKey, createdAt = 0L)
         base.copy(
             id = editingJournalId,
             dateKey = selectedDateKey,
@@ -200,7 +200,7 @@ fun DailyJournalScreen(
             tomorrowGoal1 = tomorrowGoal,
             attachedImagePaths = attachedPaths.joinToString("|"),
             rating = rating,
-            createdAt = if (editingJournalId == 0L) createdAtMillis else base.createdAt
+            createdAt = if (editingJournalId == 0L) 0L else base.createdAt
         )
     }
     val currentSignature = "$selectedDateKey|$editingJournalId|$journalContent|$lessonsLearned|$tomorrowGoal|${attachedPaths.joinToString("|")}|$rating"

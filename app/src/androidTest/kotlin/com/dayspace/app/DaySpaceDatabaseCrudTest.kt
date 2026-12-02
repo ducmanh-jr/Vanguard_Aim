@@ -4,6 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.dayspace.app.data.repository.DaySpaceRepository
@@ -162,5 +165,64 @@ class DaySpaceDatabaseCrudTest {
         tmp1.delete()
         tmp2.delete()
         repo.clearAllPersonalData()
+    }
+
+    @Test
+    fun migration2To3_backfillsCreatedAtFromExistingTimestamps() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_2_3_test.db"
+        context.deleteDatabase(dbName)
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : SupportSQLiteOpenHelper.Callback(2) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            "CREATE TABLE `goals` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL)"
+                        )
+                        db.execSQL(
+                            "CREATE TABLE `calendar_events` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `startMillis` INTEGER NOT NULL)"
+                        )
+                        db.execSQL(
+                            "CREATE TABLE `notes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL)"
+                        )
+                        db.execSQL(
+                            "CREATE TABLE `expenses` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `dateMillis` INTEGER NOT NULL)"
+                        )
+                    }
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build()
+        )
+        try {
+            val sdb = helper.writableDatabase
+            sdb.execSQL("INSERT INTO `goals` (`id`, `title`, `updatedAt`) VALUES (1, 'Legacy Goal', 111000)")
+            sdb.execSQL("INSERT INTO `calendar_events` (`id`, `title`, `startMillis`) VALUES (2, 'Legacy Event', 222000)")
+            sdb.execSQL("INSERT INTO `notes` (`id`, `title`, `updatedAt`) VALUES (3, 'Legacy Note', 333000)")
+            sdb.execSQL("INSERT INTO `expenses` (`id`, `title`, `dateMillis`) VALUES (4, 'Legacy Expense', 444000)")
+
+            DaySpaceDatabase.MIGRATION_2_3.migrate(sdb)
+
+            sdb.query("SELECT `createdAt` FROM `goals` WHERE `id` = 1").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(111_000L, c.getLong(0))
+            }
+            sdb.query("SELECT `createdAt` FROM `calendar_events` WHERE `id` = 2").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(222_000L, c.getLong(0))
+            }
+            sdb.query("SELECT `createdAt` FROM `notes` WHERE `id` = 3").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(333_000L, c.getLong(0))
+            }
+            sdb.query("SELECT `createdAt` FROM `expenses` WHERE `id` = 4").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(444_000L, c.getLong(0))
+            }
+        } finally {
+            helper.close()
+            context.deleteDatabase(dbName)
+        }
     }
 }

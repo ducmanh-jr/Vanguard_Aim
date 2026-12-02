@@ -70,7 +70,15 @@ class DaySpaceRepository(private val context: Context) {
     }
 
     // Tasks
-    suspend fun upsertTask(task: TaskEntity): Long = db.taskDao().upsert(task.copy(updatedAt = System.currentTimeMillis()))
+    suspend fun upsertTask(task: TaskEntity): Long {
+        val now = System.currentTimeMillis()
+        val target = if (task.id == 0L) {
+            task.copy(createdAt = if (task.createdAt > 0L) task.createdAt else now, updatedAt = now)
+        } else {
+            task.copy(updatedAt = now)
+        }
+        return db.taskDao().upsert(target)
+    }
     suspend fun deleteTask(task: TaskEntity) = db.taskDao().delete(task)
 
     // Journals
@@ -109,11 +117,27 @@ class DaySpaceRepository(private val context: Context) {
     }
 
     // Goals
-    suspend fun upsertGoal(goal: GoalEntity): Long = db.goalDao().upsert(goal.copy(updatedAt = System.currentTimeMillis()))
+    suspend fun upsertGoal(goal: GoalEntity): Long {
+        val now = System.currentTimeMillis()
+        val target = if (goal.id == 0L) {
+            goal.copy(createdAt = if (goal.createdAt > 0L) goal.createdAt else now, updatedAt = now)
+        } else {
+            goal.copy(updatedAt = now)
+        }
+        return db.goalDao().upsert(target)
+    }
     suspend fun deleteGoal(goal: GoalEntity) = db.goalDao().delete(goal)
 
     // Habits
-    suspend fun upsertHabit(habit: HabitEntity): Long = db.habitDao().upsertHabit(habit)
+    suspend fun upsertHabit(habit: HabitEntity): Long {
+        val now = System.currentTimeMillis()
+        val target = if (habit.id == 0L) {
+            habit.copy(createdAt = if (habit.createdAt > 0L) habit.createdAt else now)
+        } else {
+            habit
+        }
+        return db.habitDao().upsertHabit(target)
+    }
     suspend fun deleteHabit(habit: HabitEntity) = db.habitDao().deleteHabit(habit)
     suspend fun toggleHabitRecord(habitId: Long, dateKey: String, isCurrentlyDone: Boolean) {
         if (isCurrentlyDone) {
@@ -124,7 +148,15 @@ class DaySpaceRepository(private val context: Context) {
     }
 
     // Calendar
-    suspend fun upsertEvent(event: CalendarEventEntity): Long = db.calendarEventDao().upsert(event)
+    suspend fun upsertEvent(event: CalendarEventEntity): Long {
+        val now = System.currentTimeMillis()
+        val target = if (event.id == 0L) {
+            event.copy(createdAt = if (event.createdAt > 0L) event.createdAt else now)
+        } else {
+            event
+        }
+        return db.calendarEventDao().upsert(target)
+    }
     suspend fun deleteEvent(event: CalendarEventEntity) = db.calendarEventDao().delete(event)
 
     // Collections & Images
@@ -422,13 +454,29 @@ class DaySpaceRepository(private val context: Context) {
     }
 
     // Notes & Utilities
-    suspend fun upsertNote(note: NoteEntity): Long = db.noteDao().upsert(note.copy(updatedAt = System.currentTimeMillis()))
+    suspend fun upsertNote(note: NoteEntity): Long {
+        val now = System.currentTimeMillis()
+        val target = if (note.id == 0L) {
+            note.copy(createdAt = if (note.createdAt > 0L) note.createdAt else now, updatedAt = now)
+        } else {
+            note.copy(updatedAt = now)
+        }
+        return db.noteDao().upsert(target)
+    }
     suspend fun moveNoteToTrash(note: NoteEntity) = db.noteDao().upsert(note.copy(isTrashed = true, updatedAt = System.currentTimeMillis()))
     suspend fun restoreNote(note: NoteEntity) = db.noteDao().upsert(note.copy(isTrashed = false, updatedAt = System.currentTimeMillis()))
     suspend fun deleteNotePermanently(note: NoteEntity) = db.noteDao().delete(note)
 
     // Expenses
-    suspend fun upsertExpense(expense: ExpenseEntity): Long = db.expenseDao().upsert(expense)
+    suspend fun upsertExpense(expense: ExpenseEntity): Long {
+        val now = System.currentTimeMillis()
+        val target = if (expense.id == 0L) {
+            expense.copy(createdAt = if (expense.createdAt > 0L) expense.createdAt else now)
+        } else {
+            expense
+        }
+        return db.expenseDao().upsert(target)
+    }
     suspend fun deleteExpense(expense: ExpenseEntity) = db.expenseDao().delete(expense)
 
     fun getImageStorageBytes(): Long = imageStorage.calculateStorageBytes()
@@ -469,6 +517,7 @@ class DaySpaceRepository(private val context: Context) {
                 put("category", t.category)
                 put("tags", t.tags)
                 put("isImportant", t.isImportant)
+                put("createdAt", t.createdAt)
             })
         }
         root.put("tasks", tasksArr)
@@ -520,6 +569,7 @@ class DaySpaceRepository(private val context: Context) {
                 put("status", g.status)
                 put("imageFile", g.imagePath?.takeIf { it.isNotBlank() }?.let { File(it).name } ?: "")
                 put("isStarred", g.isStarred)
+                put("createdAt", g.createdAt)
             })
         }
         root.put("goals", goalsArr)
@@ -534,6 +584,7 @@ class DaySpaceRepository(private val context: Context) {
                 put("description", h.description)
                 put("frequencyDays", h.frequencyDays)
                 put("colorHex", h.colorHex)
+                put("createdAt", h.createdAt)
                 put("completedDates", datesArr)
             })
         }
@@ -551,6 +602,7 @@ class DaySpaceRepository(private val context: Context) {
                 put("colorHex", ev.colorHex)
                 put("reminderMinutesBefore", ev.reminderMinutesBefore)
                 put("isAllDay", ev.isAllDay)
+                put("createdAt", ev.createdAt)
             })
         }
         root.put("calendarEvents", eventsArr)
@@ -591,6 +643,7 @@ class DaySpaceRepository(private val context: Context) {
                 put("tags", n.tags)
                 put("isStarred", n.isStarred)
                 put("isTrashed", n.isTrashed)
+                put("createdAt", n.createdAt)
             })
         }
         root.put("notes", notesArr)
@@ -604,6 +657,7 @@ class DaySpaceRepository(private val context: Context) {
                 put("category", e.category)
                 put("note", e.note)
                 put("dateMillis", e.dateMillis)
+                put("createdAt", e.createdAt)
             })
         }
         root.put("expenses", expensesArr)
@@ -704,7 +758,8 @@ class DaySpaceRepository(private val context: Context) {
                         status = obj.optString("status", TaskStatus.TODO.name),
                         category = obj.optString("category", "Cá nhân"),
                         tags = obj.optString("tags", ""),
-                        isImportant = obj.optBoolean("isImportant", false)
+                        isImportant = obj.optBoolean("isImportant", false),
+                        createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                     )
                 )
                 importedCount++
@@ -772,7 +827,8 @@ class DaySpaceRepository(private val context: Context) {
                         stepsJson = obj.optString("stepsJson", "[]"),
                         status = obj.optString("status", TaskStatus.IN_PROGRESS.name),
                         imagePath = restoredGoalImage,
-                        isStarred = obj.optBoolean("isStarred", false)
+                        isStarred = obj.optBoolean("isStarred", false),
+                        createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                     )
                 )
                 importedCount++
@@ -787,7 +843,8 @@ class DaySpaceRepository(private val context: Context) {
                         title = obj.getString("title"),
                         description = obj.optString("description", ""),
                         frequencyDays = obj.optString("frequencyDays", "1,2,3,4,5,6,7"),
-                        colorHex = obj.optLong("colorHex", 0xFF0F6CBD)
+                        colorHex = obj.optLong("colorHex", 0xFF0F6CBD),
+                        createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                     )
                 )
                 val dates = obj.optJSONArray("completedDates")
@@ -813,7 +870,8 @@ class DaySpaceRepository(private val context: Context) {
                         location = obj.optString("location", ""),
                         colorHex = obj.optLong("colorHex", 0xFF0F6CBD),
                         reminderMinutesBefore = obj.optInt("reminderMinutesBefore", 15),
-                        isAllDay = obj.optBoolean("isAllDay", false)
+                        isAllDay = obj.optBoolean("isAllDay", false),
+                        createdAt = obj.optLong("createdAt", obj.optLong("startMillis", System.currentTimeMillis()))
                     )
                 )
                 importedCount++
@@ -874,7 +932,8 @@ class DaySpaceRepository(private val context: Context) {
                         folderName = obj.optString("folderName", "Ghi chú"),
                         tags = obj.optString("tags", ""),
                         isStarred = obj.optBoolean("isStarred", false),
-                        isTrashed = obj.optBoolean("isTrashed", false)
+                        isTrashed = obj.optBoolean("isTrashed", false),
+                        createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                     )
                 )
                 importedCount++
@@ -891,7 +950,8 @@ class DaySpaceRepository(private val context: Context) {
                         isIncome = obj.optBoolean("isIncome", false),
                         category = obj.optString("category", "Ăn uống"),
                         note = obj.optString("note", ""),
-                        dateMillis = obj.optLong("dateMillis", System.currentTimeMillis())
+                        dateMillis = obj.optLong("dateMillis", System.currentTimeMillis()),
+                        createdAt = obj.optLong("createdAt", obj.optLong("dateMillis", System.currentTimeMillis()))
                     )
                 )
                 importedCount++
