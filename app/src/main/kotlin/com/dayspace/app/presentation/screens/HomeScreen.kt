@@ -60,11 +60,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,10 +75,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,9 +116,11 @@ import com.dayspace.app.presentation.components.longPressSheetGesture
 import com.dayspace.app.presentation.components.portalHoldGesture
 import com.dayspace.app.ui.components.DaySpaceSafeImage
 import com.dayspace.app.ui.components.FeedMediaRenderer
+import com.dayspace.app.ui.components.HomeHeaderScrollState
 import com.dayspace.app.ui.components.OneDriveProgressBar
 import com.dayspace.app.ui.components.decodeFeedMediaPaths
 import com.dayspace.app.ui.theme.DaySpaceTheme
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.io.File
 import java.text.NumberFormat
 import java.time.Instant
@@ -195,6 +201,8 @@ fun HomeScreen(
     onHideFeedCard: (String) -> Unit = {},
     portalController: SpatialPortalController? = null,
     onPortalNavigate: (PortalDestination) -> Unit = {},
+    headerScrollState: HomeHeaderScrollState? = null,
+    topContentPadding: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     val isEn = state.isEnglish
@@ -287,6 +295,30 @@ fun HomeScreen(
 
     val haptic = LocalHapticFeedback.current
     val listState = rememberLazyListState()
+    DisposableEffect(headerScrollState, listState) {
+        headerScrollState?.bindListState(listState)
+        onDispose {
+            headerScrollState?.unbindTopScrollProvider()
+        }
+    }
+    LaunchedEffect(headerScrollState, listState) {
+        if (headerScrollState != null) {
+            snapshotFlow {
+                val atVeryTop = listState.firstVisibleItemIndex == 0 &&
+                    listState.firstVisibleItemScrollOffset <= headerScrollState.nearTopThresholdPx
+                val restingInsideHeader = !listState.isScrollInProgress &&
+                    listState.firstVisibleItemIndex == 0 &&
+                    listState.firstVisibleItemScrollOffset < headerScrollState.headerHeightPx
+                atVeryTop || restingInsideHeader
+            }
+                .distinctUntilChanged()
+                .collect { shouldEnsureVisible ->
+                    if (shouldEnsureVisible) {
+                        headerScrollState.ensureVisibleNearTop()
+                    }
+                }
+        }
+    }
     val latestTopKey = topStreamItems.firstOrNull()?.stableKey
     var previousTopKey by remember { mutableStateOf(latestTopKey) }
     LaunchedEffect(latestTopKey) {
@@ -300,8 +332,16 @@ fun HomeScreen(
         state = listState,
         modifier = modifier
             .fillMaxSize()
+            .testTag("home_feed_list")
+            .then(
+                if (headerScrollState != null) {
+                    Modifier.nestedScroll(headerScrollState.nestedScrollConnection)
+                } else {
+                    Modifier
+                }
+            )
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(bottom = 96.dp)
+        contentPadding = PaddingValues(top = topContentPadding, bottom = 96.dp)
     ) {
         // 1. Top Chronological Stream (User Feed Posts + Today's Journal Entries, newest first)
         if (topStreamItems.isNotEmpty()) {

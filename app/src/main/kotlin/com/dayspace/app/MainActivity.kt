@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,9 +63,13 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -95,6 +101,7 @@ import com.dayspace.app.ui.components.OneDriveBottomNav
 import com.dayspace.app.ui.components.OneDriveFloatingSearchAndFab
 import com.dayspace.app.ui.components.OneDriveTopBar
 import com.dayspace.app.ui.components.buildDailyNotificationMissions
+import com.dayspace.app.ui.components.rememberHomeHeaderScrollState
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import java.time.LocalDate
 import java.time.ZoneId
@@ -356,187 +363,272 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
         derivedStateOf { mainTabs[mainPagerState.targetPage] }
     }
     val pageUiState = remember(state) { state.copy(selectedTab = MainTab.HOME) }
+    val layoutDirection = LocalLayoutDirection.current
+    val homeHeaderScrollState = rememberHomeHeaderScrollState()
+    val headerHeightDp by remember(density) {
+        derivedStateOf { with(density) { homeHeaderScrollState.headerHeightPx.toDp() } }
+    }
+    val homeTabWeight by remember {
+        derivedStateOf {
+            val pageFraction = mainPagerState.currentPage + mainPagerState.currentPageOffsetFraction
+            (1f - pageFraction).coerceIn(0f, 1f)
+        }
+    }
+    LaunchedEffect(mainPagerState.currentPage, mainPagerState.isScrollInProgress) {
+        if (!mainPagerState.isScrollInProgress && mainPagerState.currentPage != MainTab.HOME.ordinal) {
+            homeHeaderScrollState.resetVisible()
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            topBar = {
-                Column(
-                    modifier = Modifier.graphicsLayer {
-                        val manualShift = if (portalController.phase == SpatialPortalPhase.LIFTED && !portalController.isCancelZone) {
-                            -maxChromeScrubPx * portalController.manualScrubProgress
-                        } else 0f
-                        translationX = chromeParallaxState.value + manualShift
-                        alpha = chromeAlphaState.value
-                    }
-                ) {
-                    OneDriveTopBar(
-                        userInitials = initials,
-                        avatarPath = state.settings.avatarPath,
-                        selectedTab = displayTab,
-                        isEnglish = state.isEnglish,
-                        onAvatarClick = { navigateToTab(MainTab.ME) },
-                        onQuickSwitchTab = { navigateToTab(it) },
-                        onNotificationClick = { showNotificationSheet = true },
-                        pendingNotificationCount = pendingNotificationCount,
-                        allMissionsCompleted = allMissionsCompleted
-                    )
-                    OneDriveBottomNav(
-                        selectedTab = displayTab,
-                        isEnglish = state.isEnglish,
-                        selectedTabFractionProvider = {
-                            mainPagerState.currentPage + mainPagerState.currentPageOffsetFraction
-                        },
-                        onSelectTab = { navigateToTab(it) }
-                    )
-                }
-            }
+            snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .graphicsLayer {
-                        val s = worldRecedeScaleState.value
-                        scaleX = s
-                        scaleY = s
-                        translationX = if (portalController.phase == SpatialPortalPhase.LIFTED && !portalController.isCancelZone) {
-                            -maxWorldScrubPx * portalController.manualScrubProgress
-                        } else {
-                            worldScrubSettleState.value
+            val statusBarTopPadding = innerPadding.calculateTopPadding()
+            val bottomInsetPadding = innerPadding.calculateBottomPadding()
+            val startInsetPadding = innerPadding.calculateStartPadding(layoutDirection)
+            val endInsetPadding = innerPadding.calculateEndPadding(layoutDirection)
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            top = statusBarTopPadding,
+                            bottom = bottomInsetPadding,
+                            start = startInsetPadding,
+                            end = endInsetPadding
+                        )
+                        .graphicsLayer {
+                            val s = worldRecedeScaleState.value
+                            scaleX = s
+                            scaleY = s
+                            translationX = if (portalController.phase == SpatialPortalPhase.LIFTED && !portalController.isCancelZone) {
+                                -maxWorldScrubPx * portalController.manualScrubProgress
+                            } else {
+                                worldScrubSettleState.value
+                            }
+                        }
+                ) {
+                    HorizontalPager(
+                        state = mainPagerState,
+                        beyondViewportPageCount = 4,
+                        userScrollEnabled = !portalController.isLiftedOrFlying && !blockMainTabSwipe,
+                        modifier = Modifier.fillMaxSize()
+                    ) { page ->
+                        val currentTab = mainTabs[page]
+                        when (currentTab) {
+                            MainTab.HOME -> HomeScreen(
+                                state = pageUiState,
+                                onOpenJournalToday = { viewModel.openNewJournal(LocalDate.now().toString()) },
+                                onOpenJournal = { viewModel.openExistingJournal(it) },
+                                onDeleteJournal = { viewModel.deleteJournal(it) },
+                                onSaveFeedPost = { viewModel.saveFeedPost(it) },
+                                onDeleteFeedPost = { viewModel.deleteFeedPost(it) },
+                                onImportRawImage = { uri -> viewModel.importRawImagePath(uri) },
+                                onImportCroppedRawImage = { uri, spec -> viewModel.importRawImagePath(uri, spec) },
+                                onCropSavedRawImage = { path, spec -> viewModel.cropExistingRawImage(path, spec) },
+                                onToggleTaskDone = { viewModel.toggleTaskDone(it) },
+                                onSaveTask = { viewModel.saveTask(it) },
+                                onDeleteTask = { viewModel.deleteTask(it) },
+                                onTaskMoreClick = { viewModel.openFolder(com.dayspace.app.domain.model.UtilityFolderType.TASKS) },
+                                onSaveGoal = { viewModel.saveGoal(it) },
+                                onDeleteGoal = { viewModel.deleteGoal(it) },
+                                onSaveEvent = { viewModel.saveEvent(it) },
+                                onDeleteEvent = { viewModel.deleteEvent(it) },
+                                onSaveNote = { viewModel.saveNote(it) },
+                                onDeleteNote = { viewModel.moveNoteToTrash(it) },
+                                onOpenFolder = { viewModel.openFolder(it) },
+                                onSelectTab = { viewModel.selectTab(it) },
+                                onOpenCreateSheet = { viewModel.setCreateSheetOpen(true) },
+                                onToggleHabitToday = { id, d, done -> viewModel.toggleHabitToday(id, d, done) },
+                                onHideFeedCard = { viewModel.hideHomeFeedCard(it) },
+                                portalController = portalController,
+                                onPortalNavigate = { dest ->
+                                    when (dest) {
+                                        is PortalDestination.FilesFolder -> viewModel.openFolder(dest.folder)
+                                        else -> viewModel.selectTab(dest.targetTab)
+                                    }
+                                },
+                                headerScrollState = homeHeaderScrollState,
+                                topContentPadding = headerHeightDp
+                            )
+
+                            MainTab.FILES -> Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(top = headerHeightDp)
+                            ) {
+                                FilesScreen(
+                                    state = pageUiState,
+                                    onOpenFolder = { viewModel.openFolder(it) },
+                                    onOpenJournalToday = { viewModel.openNewJournal(LocalDate.now().toString()) },
+                                    onOpenJournal = { viewModel.openExistingJournal(it) },
+                                    onDeleteJournal = { viewModel.deleteJournal(it) },
+                                    onNavigatePlans = { viewModel.selectTab(MainTab.PLANS) },
+                                    onSaveTask = { viewModel.saveTask(it) },
+                                    onToggleTaskDone = { viewModel.toggleTaskDone(it) },
+                                    onToggleTaskImportant = { viewModel.toggleTaskImportant(it) },
+                                    onDeleteTask = { viewModel.deleteTask(it) },
+                                    onSaveNote = { viewModel.saveNote(it) },
+                                    onTrashNote = { viewModel.moveNoteToTrash(it) },
+                                    onSaveExpense = { viewModel.saveExpense(it) },
+                                    onDeleteExpense = { viewModel.deleteExpense(it) }
+                                )
+                            }
+
+                            MainTab.PLANS -> Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(top = headerHeightDp)
+                            ) {
+                                PlansScreen(
+                                    state = pageUiState,
+                                    onSaveGoal = { viewModel.saveGoal(it) },
+                                    onDeleteGoal = { viewModel.deleteGoal(it) },
+                                    onSaveHabit = { viewModel.saveHabit(it) },
+                                    onToggleHabitToday = { id, d, done -> viewModel.toggleHabitToday(id, d, done) },
+                                    onDeleteHabit = { viewModel.deleteHabit(it) },
+                                    onSaveEvent = { viewModel.saveEvent(it) },
+                                    onDeleteEvent = { viewModel.deleteEvent(it) },
+                                    onToggleTaskDone = { viewModel.toggleTaskDone(it) },
+                                    onSaveTask = { viewModel.saveTask(it) },
+                                    onOpenFolder = { viewModel.openFolder(it) },
+                                    onSetCalendarMonthView = { viewModel.setPlansCalendarMonthView(it) },
+                                    onSwitchAdjacentTab = { delta ->
+                                        if (!mainPagerState.isScrollInProgress) {
+                                            val next = (mainTabs.indexOf(MainTab.PLANS) + delta).coerceIn(0, mainTabs.lastIndex)
+                                            viewModel.selectTab(mainTabs[next])
+                                        }
+                                    },
+                                    portalFocusTarget = portalController.activeFocusDestination,
+                                    highlightedPortalTarget = portalController.highlightedDestination,
+                                    onReportTargetRect = { dest, rect -> portalController.reportDestinationRect(dest, rect) }
+                                )
+                            }
+
+                            MainTab.PHOTOS -> Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(top = headerHeightDp)
+                            ) {
+                                PhotosScreen(
+                                    state = pageUiState,
+                                    onAddPhotoClick = { viewModel.setCreateSheetOpen(true) },
+                                    onImportMultipleImages = { uris, colId -> viewModel.importMultipleImages(uris, colId) },
+                                    onImportFolderAsBoard = { treeUri -> viewModel.importFolderAsBoard(treeUri) },
+                                    onSetGridColumns = { cols -> viewModel.setPhotoGridColumns(cols) },
+                                    onOverlayActiveChange = { blockMainTabSwipe = it },
+                                    onCreateCollection = { viewModel.saveCollection(it) },
+                                    onDeleteCollection = { viewModel.deleteCollection(it) },
+                                    onUpdateImage = { viewModel.updateImage(it) },
+                                    onDeleteImage = { viewModel.deleteImage(it) }
+                                )
+                            }
+
+                            MainTab.ME -> Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(top = headerHeightDp)
+                            ) {
+                                MeScreen(
+                                    state = pageUiState,
+                                    onUpdateSettings = { viewModel.updateSettings(it) },
+                                    onUpdateAvatar = { uri -> viewModel.updateAvatarFromUri(uri) },
+                                    onClearAvatar = { viewModel.clearAvatar() },
+                                    onSeedStarterData = { viewModel.seedStarterData() },
+                                    onExportBackup = { viewModel.exportBackupJson() },
+                                    onImportBackup = { viewModel.importBackupJson(it) },
+                                    onExportZipBackup = { viewModel.exportFullBackupToZip(it) },
+                                    onImportZipBackup = { uri, replace -> viewModel.importFullBackupFromZip(uri, replace) },
+                                    onRestoreNote = { viewModel.restoreNote(it) },
+                                    onDeleteNotePermanently = { viewModel.deleteNotePermanently(it) },
+                                    onClearAllData = { viewModel.clearAllPersonalData() },
+                                    onCheckUpdate = { viewModel.checkForAppUpdate(manual = true) }
+                                )
+                            }
                         }
                     }
-            ) {
-                HorizontalPager(
-                    state = mainPagerState,
-                    beyondViewportPageCount = 4,
-                    userScrollEnabled = !portalController.isLiftedOrFlying && !blockMainTabSwipe,
-                    modifier = Modifier.fillMaxSize()
-                ) { page ->
-                    val currentTab = mainTabs[page]
-                    when (currentTab) {
-                        MainTab.HOME -> HomeScreen(
-                            state = pageUiState,
-                            onOpenJournalToday = { viewModel.openNewJournal(LocalDate.now().toString()) },
-                            onOpenJournal = { viewModel.openExistingJournal(it) },
-                            onDeleteJournal = { viewModel.deleteJournal(it) },
-                            onSaveFeedPost = { viewModel.saveFeedPost(it) },
-                            onDeleteFeedPost = { viewModel.deleteFeedPost(it) },
-                            onImportRawImage = { uri -> viewModel.importRawImagePath(uri) },
-                            onImportCroppedRawImage = { uri, spec -> viewModel.importRawImagePath(uri, spec) },
-                            onCropSavedRawImage = { path, spec -> viewModel.cropExistingRawImage(path, spec) },
-                            onToggleTaskDone = { viewModel.toggleTaskDone(it) },
-                            onSaveTask = { viewModel.saveTask(it) },
-                            onDeleteTask = { viewModel.deleteTask(it) },
-                            onTaskMoreClick = { viewModel.openFolder(com.dayspace.app.domain.model.UtilityFolderType.TASKS) },
-                            onSaveGoal = { viewModel.saveGoal(it) },
-                            onDeleteGoal = { viewModel.deleteGoal(it) },
-                            onSaveEvent = { viewModel.saveEvent(it) },
-                            onDeleteEvent = { viewModel.deleteEvent(it) },
-                            onSaveNote = { viewModel.saveNote(it) },
-                            onDeleteNote = { viewModel.moveNoteToTrash(it) },
-                            onOpenFolder = { viewModel.openFolder(it) },
-                            onSelectTab = { viewModel.selectTab(it) },
-                            onOpenCreateSheet = { viewModel.setCreateSheetOpen(true) },
-                            onToggleHabitToday = { id, d, done -> viewModel.toggleHabitToday(id, d, done) },
-                            onHideFeedCard = { viewModel.hideHomeFeedCard(it) },
-                            portalController = portalController,
-                            onPortalNavigate = { dest ->
-                                when (dest) {
-                                    is PortalDestination.FilesFolder -> viewModel.openFolder(dest.folder)
-                                    else -> viewModel.selectTab(dest.targetTab)
-                                }
-                            }
-                        )
 
-                        MainTab.FILES -> FilesScreen(
-                            state = pageUiState,
-                            onOpenFolder = { viewModel.openFolder(it) },
-                            onOpenJournalToday = { viewModel.openNewJournal(LocalDate.now().toString()) },
-                            onOpenJournal = { viewModel.openExistingJournal(it) },
-                            onDeleteJournal = { viewModel.deleteJournal(it) },
-                            onNavigatePlans = { viewModel.selectTab(MainTab.PLANS) },
-                            onSaveTask = { viewModel.saveTask(it) },
-                            onToggleTaskDone = { viewModel.toggleTaskDone(it) },
-                            onToggleTaskImportant = { viewModel.toggleTaskImportant(it) },
-                            onDeleteTask = { viewModel.deleteTask(it) },
-                            onSaveNote = { viewModel.saveNote(it) },
-                            onTrashNote = { viewModel.moveNoteToTrash(it) },
-                            onSaveExpense = { viewModel.saveExpense(it) },
-                            onDeleteExpense = { viewModel.deleteExpense(it) }
-                        )
-
-                        MainTab.PLANS -> PlansScreen(
-                            state = pageUiState,
-                            onSaveGoal = { viewModel.saveGoal(it) },
-                            onDeleteGoal = { viewModel.deleteGoal(it) },
-                            onSaveHabit = { viewModel.saveHabit(it) },
-                            onToggleHabitToday = { id, d, done -> viewModel.toggleHabitToday(id, d, done) },
-                            onDeleteHabit = { viewModel.deleteHabit(it) },
-                            onSaveEvent = { viewModel.saveEvent(it) },
-                            onDeleteEvent = { viewModel.deleteEvent(it) },
-                            onToggleTaskDone = { viewModel.toggleTaskDone(it) },
-                            onSaveTask = { viewModel.saveTask(it) },
-                            onOpenFolder = { viewModel.openFolder(it) },
-                            onSetCalendarMonthView = { viewModel.setPlansCalendarMonthView(it) },
-                            onSwitchAdjacentTab = { delta ->
-                                if (!mainPagerState.isScrollInProgress) {
-                                    val next = (mainTabs.indexOf(MainTab.PLANS) + delta).coerceIn(0, mainTabs.lastIndex)
-                                    viewModel.selectTab(mainTabs[next])
-                                }
+                    AnimatedVisibility(
+                        visible = displayTab != MainTab.ME && !portalController.isLiftedOrFlying,
+                        enter = slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
+                        exit = slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                    ) {
+                        OneDriveFloatingSearchAndFab(
+                            searchPlaceholder = when {
+                                displayTab == MainTab.PHOTOS && !state.isEnglish -> "Tìm kiếm ảnh của bạn"
+                                state.isEnglish -> "Search DaySpace"
+                                else -> "Tìm kiếm trong DaySpace"
                             },
-                            portalFocusTarget = portalController.activeFocusDestination,
-                            highlightedPortalTarget = portalController.highlightedDestination,
-                            onReportTargetRect = { dest, rect -> portalController.reportDestinationRect(dest, rect) }
-                        )
-
-                        MainTab.PHOTOS -> PhotosScreen(
-                            state = pageUiState,
-                            onAddPhotoClick = { viewModel.setCreateSheetOpen(true) },
-                            onImportMultipleImages = { uris, colId -> viewModel.importMultipleImages(uris, colId) },
-                            onImportFolderAsBoard = { treeUri -> viewModel.importFolderAsBoard(treeUri) },
-                            onSetGridColumns = { cols -> viewModel.setPhotoGridColumns(cols) },
-                            onOverlayActiveChange = { blockMainTabSwipe = it },
-                            onCreateCollection = { viewModel.saveCollection(it) },
-                            onDeleteCollection = { viewModel.deleteCollection(it) },
-                            onUpdateImage = { viewModel.updateImage(it) },
-                            onDeleteImage = { viewModel.deleteImage(it) }
-                        )
-
-                        MainTab.ME -> MeScreen(
-                            state = pageUiState,
-                            onUpdateSettings = { viewModel.updateSettings(it) },
-                            onUpdateAvatar = { uri -> viewModel.updateAvatarFromUri(uri) },
-                            onClearAvatar = { viewModel.clearAvatar() },
-                            onSeedStarterData = { viewModel.seedStarterData() },
-                            onExportBackup = { viewModel.exportBackupJson() },
-                            onImportBackup = { viewModel.importBackupJson(it) },
-                            onExportZipBackup = { viewModel.exportFullBackupToZip(it) },
-                            onImportZipBackup = { uri, replace -> viewModel.importFullBackupFromZip(uri, replace) },
-                            onRestoreNote = { viewModel.restoreNote(it) },
-                            onDeleteNotePermanently = { viewModel.deleteNotePermanently(it) },
-                            onClearAllData = { viewModel.clearAllPersonalData() },
-                            onCheckUpdate = { viewModel.checkForAppUpdate(manual = true) }
+                            onSearchClick = { viewModel.setSearchActive(true) },
+                            onFabClick = { viewModel.setCreateSheetOpen(true) }
                         )
                     }
                 }
 
-                AnimatedVisibility(
-                    visible = displayTab != MainTab.ME && !portalController.isLiftedOrFlying,
-                    enter = slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
-                    exit = slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
-                    modifier = Modifier.align(Alignment.BottomEnd)
+                // Header + Tab Navigation overlay clipped cleanly below the system status bar
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            top = statusBarTopPadding,
+                            start = startInsetPadding,
+                            end = endInsetPadding
+                        )
+                        .clipToBounds()
+                        .graphicsLayer {
+                            val manualShift = if (portalController.phase == SpatialPortalPhase.LIFTED && !portalController.isCancelZone) {
+                                -maxChromeScrubPx * portalController.manualScrubProgress
+                            } else 0f
+                            translationX = chromeParallaxState.value + manualShift
+                            alpha = chromeAlphaState.value
+                        }
                 ) {
-                    OneDriveFloatingSearchAndFab(
-                        searchPlaceholder = when {
-                            displayTab == MainTab.PHOTOS && !state.isEnglish -> "Tìm kiếm ảnh của bạn"
-                            state.isEnglish -> "Search DaySpace"
-                            else -> "Tìm kiếm trong DaySpace"
-                        },
-                        onSearchClick = { viewModel.setSearchActive(true) },
-                        onFabClick = { viewModel.setCreateSheetOpen(true) }
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { size ->
+                                if (size.height > 0) {
+                                    homeHeaderScrollState.updateHeaderHeightPx(size.height.toFloat())
+                                }
+                            }
+                            .graphicsLayer {
+                                translationY = homeHeaderScrollState.currentTranslationY(homeTabWeight)
+                            }
+                    ) {
+                        OneDriveTopBar(
+                            userInitials = initials,
+                            avatarPath = state.settings.avatarPath,
+                            selectedTab = displayTab,
+                            isEnglish = state.isEnglish,
+                            onAvatarClick = { navigateToTab(MainTab.ME) },
+                            onQuickSwitchTab = { navigateToTab(it) },
+                            onNotificationClick = { showNotificationSheet = true },
+                            pendingNotificationCount = pendingNotificationCount,
+                            allMissionsCompleted = allMissionsCompleted,
+                            includeStatusBarPadding = false,
+                            modifier = Modifier.testTag("home_top_header")
+                        )
+                        OneDriveBottomNav(
+                            selectedTab = displayTab,
+                            isEnglish = state.isEnglish,
+                            selectedTabFractionProvider = {
+                                mainPagerState.currentPage + mainPagerState.currentPageOffsetFraction
+                            },
+                            onSelectTab = { navigateToTab(it) }
+                        )
+                    }
                 }
+
+                // Pinned status bar background so the sliding header never overlaps status bar icons
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(statusBarTopPadding)
+                        .background(MaterialTheme.colorScheme.background)
+                )
             }
         }
 

@@ -35,6 +35,7 @@ import com.dayspace.app.presentation.screens.buildMonthCalendarCells
 import com.dayspace.app.presentation.screens.buildTopHomeStreamEntries
 import com.dayspace.app.ui.components.DailyMissionType
 import com.dayspace.app.ui.components.FeedMediaLayoutStyle
+import com.dayspace.app.ui.components.HomeHeaderScrollState
 import com.dayspace.app.ui.components.buildDailyNotificationMissions
 import com.dayspace.app.ui.components.decodeFeedMediaPaths
 import com.dayspace.app.ui.components.encodeFeedMediaPaths
@@ -42,6 +43,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -423,5 +425,65 @@ class DaySpaceUnitTest {
             includeJournals = false
         )
         assertEquals(listOf("feed_post_5", "feed_post_1"), withoutJournals.map { it.stableKey })
+    }
+
+    @Test
+    fun homeHeaderScrollState_hidesOnScrollDownRevealsOnScrollUpAndResetsAtTop() {
+        var topScrollPx = 0f
+        val state = HomeHeaderScrollState(
+            initialHeaderHeightPx = 180f,
+            hideThresholdPx = 30f,
+            showThresholdPx = 24f,
+            nearTopThresholdPx = 8f
+        ).apply {
+            bindTopScrollProvider { topScrollPx }
+        }
+
+        // Initial state: visible with 0 translation
+        assertTrue(state.isHeaderVisible)
+        assertEquals(0f, state.currentTranslationY(), 0.01f)
+
+        // Small noisy scroll down (< hideThresholdPx) must not hide
+        topScrollPx = 20f
+        state.onScrollConsumed(-20f)
+        assertTrue(state.isHeaderVisible)
+
+        // Small noisy reversal (< showThresholdPx) followed by real scroll down hides header
+        topScrollPx = 15f
+        state.onScrollConsumed(5f)
+        assertTrue(state.isHeaderVisible)
+
+        topScrollPx = 60f
+        state.onScrollConsumed(-45f)
+        assertFalse(state.isHeaderVisible)
+
+        // Noisy tiny upward jitter (< showThresholdPx) while scrolled down must not flicker
+        topScrollPx = 500f
+        state.onScrollConsumed(10f)
+        assertFalse(state.isHeaderVisible)
+
+        // Meaningful upward scroll reveals immediately without needing to reach top
+        topScrollPx = 470f
+        state.onScrollConsumed(30f)
+        assertTrue(state.isHeaderVisible)
+
+        // Reversing again hides again
+        topScrollPx = 510f
+        state.onScrollConsumed(-40f)
+        assertFalse(state.isHeaderVisible)
+
+        // Returning near top (<= nearTopThresholdPx) always restores visibility
+        topScrollPx = 4f
+        state.onListStateChanged(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 4, isScrollInProgress = false)
+        assertTrue(state.isHeaderVisible)
+        assertEquals(0f, state.currentTranslationY(), 0.01f)
+
+        // Idle stop inside header height (< headerHeightPx) avoids leaving a half-clipped header
+        topScrollPx = 500f
+        state.onScrollConsumed(-40f)
+        assertFalse(state.isHeaderVisible)
+        topScrollPx = 90f
+        state.onListStateChanged(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 90, isScrollInProgress = false)
+        assertTrue(state.isHeaderVisible)
     }
 }

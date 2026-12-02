@@ -1,6 +1,6 @@
 {
-  "versionCode": 29,
-  "versionName": "1.0.28",
+  "versionCode": 30,
+  "versionName": "1.0.29",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Đưa nhật ký mới tạo lên đầu dòng thời gian Trang chủ (sắp xếp chung cùng bài đăng mới nhất) và tự động cuộn về đầu khi có bài mới\n• Gỡ bỏ thanh chip lọc đầu Trang chủ để giao diện gọn thoáng hơn"
+  "changelog": "• Tự động ẩn toàn bộ thanh tiêu đề \"Trang chủ\" và thanh tab khi cuộn xuống trên Trang chủ (kiểu Facebook) và hiện lại mượt mà ngay khi cuộn lên\n• Tối ưu chuyển động GPU và bộ lọc chống rung lắc khi đảo chiều cuộn"
 }

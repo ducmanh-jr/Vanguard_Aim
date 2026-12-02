@@ -85,6 +85,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -112,13 +113,14 @@ fun OneDriveTopBar(
     onNotificationClick: () -> Unit,
     pendingNotificationCount: Int = 0,
     allMissionsCompleted: Boolean = false,
+    includeStatusBarPadding: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
+            .then(if (includeStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -525,6 +527,7 @@ fun OneDriveBottomNav(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
+                                .testTag("tab_${tab.route}")
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable { onSelectTab(tab) }
                                 .padding(top = 5.dp, bottom = 7.dp),
