@@ -9,7 +9,8 @@ enum class TaskPriority(val labelVi: String, val labelEn: String, val level: Int
 enum class TaskStatus(val labelVi: String, val labelEn: String) {
     TODO("Chưa làm", "To do"),
     IN_PROGRESS("Đang làm", "In progress"),
-    DONE("Hoàn thành", "Completed")
+    DONE("Hoàn thành", "Completed"),
+    FAILED("Thất bại", "Failed")
 }
 
 enum class GoalScope(val labelVi: String, val labelEn: String) {

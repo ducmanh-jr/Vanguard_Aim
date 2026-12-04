@@ -1,6 +1,6 @@
 {
-  "versionCode": 32,
-  "versionName": "1.0.31",
+  "versionCode": 33,
+  "versionName": "1.0.32",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Đồng bộ toàn bộ mục tạo mới trên Trang chủ (Công việc mới, Nhật ký mới, Ghi chú nhanh, Ghi nhận thu/chi, Mục tiêu, Đăng tin, Thói quen, Sự kiện, Ảnh) vào một dòng thời gian duy nhất sắp xếp chính xác theo thời gian tạo mới nhất\n• Mỗi công việc mới và ghi nhận thu/chi hiển thị thành một thẻ riêng biệt trên dòng thời gian với thời gian tương đối đồng nhất (Vừa xong / X phút / X giờ)"
+  "changelog": "• Thời gian trên Trang chủ: sau 2 ngày hiển thị ngày/tháng (dd/MM) trong năm hiện tại và ngày/tháng/năm (dd/MM/yyyy) khi khác năm\n• Công việc: nhấn giữ để chọn trạng thái Thất bại (thay dấu tích bằng dấu X đỏ) bên cạnh Hoàn thành / Chưa làm\n• Bộ sưu tập: thêm tab Cá nhân ở giữa Khám phá và Bảng để hiển thị các ảnh đã ghim"
 }

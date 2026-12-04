@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -524,6 +525,10 @@ fun HomeScreen(
                             onToggle = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onToggleTaskDone(task)
+                            },
+                            onSetStatus = { status ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onSaveTask(task.copy(status = status.name))
                             },
                             onEdit = { editingTask = task },
                             onOpenAllTasks = { onOpenFolder(UtilityFolderType.TASKS) },
@@ -1757,6 +1762,7 @@ private fun TaskItemFeedPost(
     portalController: SpatialPortalController? = null,
     onPortalNavigate: (PortalDestination) -> Unit = {},
     onToggle: () -> Unit,
+    onSetStatus: (TaskStatus) -> Unit = {},
     onEdit: () -> Unit,
     onOpenAllTasks: () -> Unit,
     onHide: () -> Unit,
@@ -1764,6 +1770,8 @@ private fun TaskItemFeedPost(
     onShortHold: () -> Unit = {}
 ) {
     val isDone = task.status == TaskStatus.DONE.name
+    val isFailed = task.status == TaskStatus.FAILED.name
+    var showStatusMenu by remember { mutableStateOf(false) }
     val relTime = formatRelativeTime(task.createdAt, isEnglish)
     val metaText = if (isEnglish) "Task · $relTime" else "Công việc · $relTime"
 
@@ -1809,6 +1817,22 @@ private fun TaskItemFeedPost(
                     onToggle()
                 }
             )
+            if (!isFailed) {
+                DropdownMenuItem(
+                    text = { Text(if (isEnglish) "Mark failed" else "Đánh dấu thất bại") },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.Cancel,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    onClick = {
+                        dismiss()
+                        onSetStatus(TaskStatus.FAILED)
+                    }
+                )
+            }
             DropdownMenuItem(
                 text = { Text(if (isEnglish) "Edit task" else "Sửa công việc") },
                 leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
@@ -1843,25 +1867,37 @@ private fun TaskItemFeedPost(
             )
         }
     ) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = DaySpaceTheme.colors.surfaceSubtle,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onToggle)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = DaySpaceTheme.colors.surfaceSubtle,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .combinedClickable(
+                        onClick = onToggle,
+                        onLongClick = { showStatusMenu = true }
+                    )
             ) {
-                Icon(
-                    imageVector = if (isDone) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                    contentDescription = null,
-                    tint = if (isDone) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = when {
+                            isDone -> Icons.Filled.CheckCircle
+                            isFailed -> Icons.Filled.Cancel
+                            else -> Icons.Filled.RadioButtonUnchecked
+                        },
+                        contentDescription = null,
+                        tint = when {
+                            isDone -> DaySpaceTheme.colors.success
+                            isFailed -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.primary
+                        },
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = task.title,
@@ -1899,6 +1935,54 @@ private fun TaskItemFeedPost(
                         modifier = Modifier.size(16.dp)
                     )
                 }
+            }
+        }
+            DropdownMenu(
+                expanded = showStatusMenu,
+                onDismissRequest = { showStatusMenu = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text(if (isEnglish) "Completed" else "Hoàn thành") },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = DaySpaceTheme.colors.success
+                        )
+                    },
+                    onClick = {
+                        showStatusMenu = false
+                        onSetStatus(TaskStatus.DONE)
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(if (isEnglish) "Failed" else "Thất bại", color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.Cancel,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    onClick = {
+                        showStatusMenu = false
+                        onSetStatus(TaskStatus.FAILED)
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text(if (isEnglish) "To do" else "Chưa làm") },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.RadioButtonUnchecked,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    onClick = {
+                        showStatusMenu = false
+                        onSetStatus(TaskStatus.TODO)
+                    }
+                )
             }
         }
     }
@@ -2556,18 +2640,28 @@ private fun formatClockTime(timestampMillis: Long): String {
         .format(formatter)
 }
 
-private fun formatRelativeTime(timestampMillis: Long, isEnglish: Boolean): String {
-    val diffMinutes = ((System.currentTimeMillis() - timestampMillis) / 60_000L).coerceAtLeast(0L)
-    return when {
-        diffMinutes < 1 -> if (isEnglish) "Just now" else "Vừa xong"
-        diffMinutes < 60 -> if (isEnglish) "${diffMinutes}m" else "${diffMinutes} phút"
-        diffMinutes < 1440 -> {
-            val hours = diffMinutes / 60
-            if (isEnglish) "${hours}h" else "${hours} giờ"
-        }
-        else -> {
-            val days = diffMinutes / 1440
-            if (isEnglish) "${days}d" else "${days} ngày"
-        }
+private fun formatRelativeTime(timestampMillis: Long, isEnglish: Boolean): String =
+    formatHomeRelativeTime(timestampMillis, isEnglish)
+
+internal fun formatHomeRelativeTime(
+    timestampMillis: Long,
+    isEnglish: Boolean,
+    nowMillis: Long = System.currentTimeMillis()
+): String {
+    val diffMinutes = ((nowMillis - timestampMillis) / 60_000L).coerceAtLeast(0L)
+    if (diffMinutes < 1) return if (isEnglish) "Just now" else "Vừa xong"
+    if (diffMinutes < 60) return if (isEnglish) "${diffMinutes}m" else "${diffMinutes} phút"
+    if (diffMinutes < 1440) {
+        val hours = diffMinutes / 60
+        return if (isEnglish) "${hours}h" else "${hours} giờ"
     }
+    val days = diffMinutes / 1440
+    if (days < 2) {
+        return if (isEnglish) "${days}d" else "${days} ngày"
+    }
+    val zone = ZoneId.systemDefault()
+    val targetDate = Instant.ofEpochMilli(timestampMillis).atZone(zone).toLocalDate()
+    val nowDate = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+    val pattern = if (targetDate.year == nowDate.year) "dd/MM" else "dd/MM/yyyy"
+    return targetDate.format(DateTimeFormatter.ofPattern(pattern))
 }

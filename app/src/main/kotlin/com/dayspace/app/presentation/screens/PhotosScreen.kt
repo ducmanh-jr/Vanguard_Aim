@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -116,7 +117,7 @@ fun PhotosScreen(
     val isEn = state.isEnglish
     val context = LocalContext.current
 
-    var selectedSubTab by remember { mutableIntStateOf(0) } // 0: Khám phá, 1: Bảng, 2: Yêu thích
+    var selectedSubTab by remember { mutableIntStateOf(0) } // 0: Khám phá, 1: Cá nhân, 2: Bảng, 3: Yêu thích
     var openBoardId by remember { mutableStateOf<Long?>(null) }
     var selectedTag by remember { mutableStateOf<String?>(null) }
     var timeFilter by remember { mutableStateOf(PhotoTimeFilter.ALL) }
@@ -195,7 +196,11 @@ fun PhotosScreen(
             PhotoTimeFilter.MONTH -> today.withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli()
         }
         val base = state.collectionImages.filter { img ->
-            val matchesTab = if (selectedSubTab == 2) img.isFavorite else true
+            val matchesTab = when (selectedSubTab) {
+                1 -> img.isPinned
+                3 -> img.isFavorite
+                else -> true
+            }
             val matchesTag = selectedTag == null || img.parsedTags().any { it.equals(selectedTag, ignoreCase = true) }
             val matchesTime = timeFilter == PhotoTimeFilter.ALL || img.createdAt >= cutoffMillis
             matchesTab && matchesTag && matchesTime
@@ -205,8 +210,9 @@ fun PhotosScreen(
 
     val subTabs = listOf(
         Triple(0, Icons.Filled.Explore, if (isEn) "Explore" else "Khám phá"),
-        Triple(1, Icons.Filled.PhotoAlbum, if (isEn) "Boards" else "Bảng"),
-        Triple(2, Icons.Filled.Favorite, if (isEn) "Favorites" else "Yêu thích")
+        Triple(1, Icons.Filled.Person, if (isEn) "Personal" else "Cá nhân"),
+        Triple(2, Icons.Filled.PhotoAlbum, if (isEn) "Boards" else "Bảng"),
+        Triple(3, Icons.Filled.Favorite, if (isEn) "Favorites" else "Yêu thích")
     )
 
     Box(
@@ -254,6 +260,7 @@ fun PhotosScreen(
                 },
                 onSaveToBoard = { img -> saveToBoardTargets = listOf(img) },
                 onToggleFavorite = { img -> onUpdateImage(img.copy(isFavorite = !img.isFavorite)) },
+                onTogglePin = { img -> onUpdateImage(img.copy(isPinned = !img.isPinned)) },
                 onSharePin = { img -> shareImageFile(context, img.localFilePath, img.title) },
                 onEditPin = { img -> activePinId = img.id },
                 onDeletePin = { img -> deleteConfirmImages = listOf(img) },
@@ -261,7 +268,7 @@ fun PhotosScreen(
             )
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Sub-navigation row (Khám phá | Bảng | Yêu thích)
+                // Sub-navigation row (Khám phá | Cá nhân | Bảng | Yêu thích)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -306,7 +313,7 @@ fun PhotosScreen(
                 }
                 HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
 
-                if (selectedSubTab == 1) {
+                if (selectedSubTab == 2) {
                     BoardsGridView(
                         collections = state.collections,
                         allImages = state.collectionImages,
@@ -542,10 +549,10 @@ fun PhotosScreen(
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
-                                    text = if (selectedSubTab == 2) {
-                                        if (isEn) "No favorite pins yet" else "Chưa có ảnh yêu thích nào"
-                                    } else {
-                                        if (isEn) "Your gallery is empty" else "Chưa có ảnh nào trong Bộ sưu tập"
+                                    text = when (selectedSubTab) {
+                                        1 -> if (isEn) "No pinned photos yet" else "Chưa có ảnh nào được ghim"
+                                        3 -> if (isEn) "No favorite pins yet" else "Chưa có ảnh yêu thích nào"
+                                        else -> if (isEn) "Your gallery is empty" else "Chưa có ảnh nào trong Bộ sưu tập"
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                     color = DaySpaceTheme.colors.textPrimary
@@ -645,6 +652,7 @@ fun PhotosScreen(
                                         onLongClick = { selectedIds = selectedIds + image.id },
                                         onSaveToBoard = { saveToBoardTargets = listOf(image) },
                                         onToggleFavorite = { onUpdateImage(image.copy(isFavorite = !image.isFavorite)) },
+                                        onTogglePin = { onUpdateImage(image.copy(isPinned = !image.isPinned)) },
                                         onShare = { shareImageFile(context, image.localFilePath, image.title) },
                                         onEdit = { activePinId = image.id },
                                         onDelete = { deleteConfirmImages = listOf(image) },

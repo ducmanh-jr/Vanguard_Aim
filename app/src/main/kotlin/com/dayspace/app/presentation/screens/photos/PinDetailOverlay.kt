@@ -41,7 +41,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -465,6 +467,16 @@ fun PinDetailOverlay(
                         )
                     }
                     IconButton(
+                        onClick = { onUpdateImage(pin.copy(isPinned = !pin.isPinned)) }
+                    ) {
+                        Icon(
+                            imageVector = if (pin.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = if (isEnglish) "Pin to Personal" else "Ghim vào Cá nhân",
+                            tint = if (pin.isPinned) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.textPrimary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    IconButton(
                         onClick = { shareImageFile(context, pin.localFilePath, pin.title) }
                     ) {
                         Icon(
@@ -603,6 +615,7 @@ fun PinDetailOverlay(
                                     onLongClick = { onOpenSaveToBoard(related) },
                                     onSaveToBoard = { onOpenSaveToBoard(related) },
                                     onToggleFavorite = { onUpdateImage(related.copy(isFavorite = !related.isFavorite)) },
+                                    onTogglePin = { onUpdateImage(related.copy(isPinned = !related.isPinned)) },
                                     onShare = { shareImageFile(context, related.localFilePath, related.title) },
                                     onEdit = { onSelectRelatedPin(related) },
                                     onDelete = { onDeleteImage(related) }
@@ -623,6 +636,7 @@ fun PinDetailOverlay(
                                     onLongClick = { onOpenSaveToBoard(related) },
                                     onSaveToBoard = { onOpenSaveToBoard(related) },
                                     onToggleFavorite = { onUpdateImage(related.copy(isFavorite = !related.isFavorite)) },
+                                    onTogglePin = { onUpdateImage(related.copy(isPinned = !related.isPinned)) },
                                     onShare = { shareImageFile(context, related.localFilePath, related.title) },
                                     onEdit = { onSelectRelatedPin(related) },
                                     onDelete = { onDeleteImage(related) }

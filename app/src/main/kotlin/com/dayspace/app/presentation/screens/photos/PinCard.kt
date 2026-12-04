@@ -23,8 +23,10 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -65,6 +67,7 @@ fun PinterestPinCard(
     onLongClick: () -> Unit,
     onSaveToBoard: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onTogglePin: () -> Unit = {},
     onShare: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -134,22 +137,42 @@ fun PinterestPinCard(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-            } else if (image.isFavorite) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.45f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Favorite,
-                        contentDescription = null,
-                        tint = Color(0xFFFF4D6D),
-                        modifier = Modifier.size(14.dp)
-                    )
+            } else {
+                if (image.isPinned) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.45f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PushPin,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+                if (image.isFavorite) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.45f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Favorite,
+                            contentDescription = null,
+                            tint = Color(0xFFFF4D6D),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
 
@@ -176,10 +199,12 @@ fun PinterestPinCard(
                     PinContextMenu(
                         expanded = menuExpanded,
                         isFavorite = image.isFavorite,
+                        isPinned = image.isPinned,
                         isEnglish = isEnglish,
                         onDismiss = { menuExpanded = false },
                         onSaveToBoard = onSaveToBoard,
                         onToggleFavorite = onToggleFavorite,
+                        onTogglePin = onTogglePin,
                         onShare = onShare,
                         onEdit = onEdit,
                         onDelete = onDelete
@@ -221,10 +246,12 @@ fun PinterestPinCard(
                         PinContextMenu(
                             expanded = menuExpanded,
                             isFavorite = image.isFavorite,
+                            isPinned = image.isPinned,
                             isEnglish = isEnglish,
                             onDismiss = { menuExpanded = false },
                             onSaveToBoard = onSaveToBoard,
                             onToggleFavorite = onToggleFavorite,
+                            onTogglePin = onTogglePin,
                             onShare = onShare,
                             onEdit = onEdit,
                             onDelete = onDelete
@@ -242,15 +269,32 @@ fun PinterestPinCard(
 private fun PinContextMenu(
     expanded: Boolean,
     isFavorite: Boolean,
+    isPinned: Boolean,
     isEnglish: Boolean,
     onDismiss: () -> Unit,
     onSaveToBoard: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onTogglePin: () -> Unit,
     onShare: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = {
+                Text(
+                    if (isPinned) (if (isEnglish) "Unpin from Personal" else "Bỏ ghim khỏi Cá nhân")
+                    else (if (isEnglish) "Pin to Personal" else "Ghim vào Cá nhân")
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                    contentDescription = null
+                )
+            },
+            onClick = { onDismiss(); onTogglePin() }
+        )
         DropdownMenuItem(
             text = { Text(if (isEnglish) "Save to board" else "Lưu vào Bảng") },
             leadingIcon = { Icon(Icons.Filled.BookmarkBorder, contentDescription = null) },

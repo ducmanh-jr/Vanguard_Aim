@@ -162,6 +162,7 @@ data class CollectionImageEntity(
     val tags: String = "",
     val aspectRatio: Float = 0.8f,
     val isFavorite: Boolean = false,
+    val isPinned: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )
 

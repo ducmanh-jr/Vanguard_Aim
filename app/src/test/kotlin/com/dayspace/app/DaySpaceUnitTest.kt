@@ -37,6 +37,7 @@ import com.dayspace.app.presentation.screens.HomeFeedItem
 import com.dayspace.app.presentation.screens.buildCalendarDaySummaries
 import com.dayspace.app.presentation.screens.buildHomeFeedEntries
 import com.dayspace.app.presentation.screens.buildMonthCalendarCells
+import com.dayspace.app.presentation.screens.formatHomeRelativeTime
 import com.dayspace.app.ui.components.DailyMissionType
 import com.dayspace.app.ui.components.FeedMediaLayoutStyle
 import com.dayspace.app.ui.components.HomeHeaderScrollState
@@ -73,7 +74,7 @@ class DaySpaceUnitTest {
     @Test
     fun domainEnums_coverAllRequiredScopesAndPriorities() {
         assertEquals(3, TaskPriority.entries.size)
-        assertEquals(3, TaskStatus.entries.size)
+        assertEquals(4, TaskStatus.entries.size)
         assertEquals(5, GoalScope.entries.size)
     }
 
@@ -546,5 +547,29 @@ class DaySpaceUnitTest {
         state.ensureVisibleNearTop()
         assertEquals(0f, state.headerTranslationY(), 0.01f)
         assertEquals(300f, state.contentTranslationY(), 0.01f)
+    }
+
+    @Test
+    fun homeRelativeTime_showsDateAfterTwoDaysAndYearAfterOneYear() {
+        val zone = ZoneId.systemDefault()
+        val now = LocalDate.of(2026, 12, 4).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+
+        val oneDayAgo = LocalDate.of(2026, 12, 3).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        assertEquals("1 ngày", formatHomeRelativeTime(oneDayAgo, isEnglish = false, nowMillis = now))
+        assertEquals("1d", formatHomeRelativeTime(oneDayAgo, isEnglish = true, nowMillis = now))
+
+        val twoDaysAgo = LocalDate.of(2026, 12, 2).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        assertEquals("02/12", formatHomeRelativeTime(twoDaysAgo, isEnglish = false, nowMillis = now))
+
+        val lastYear = LocalDate.of(2025, 11, 20).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        assertEquals("20/11/2025", formatHomeRelativeTime(lastYear, isEnglish = false, nowMillis = now))
+    }
+
+    @Test
+    fun collectionImage_pinningDefaultsToFalseAndTogglesCleanly() {
+        val img = CollectionImageEntity(localFilePath = "/tmp/sample.jpg")
+        assertFalse(img.isPinned)
+        val pinned = img.copy(isPinned = true)
+        assertTrue(pinned.isPinned)
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -46,6 +48,8 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -504,62 +508,115 @@ fun PlansScreen(
 
                             items(dayDeadlineTasks, key = { "due_${it.id}" }) { task ->
                                 val isDone = task.status == TaskStatus.DONE.name
+                                val isFailed = task.status == TaskStatus.FAILED.name
+                                var showStatusMenu by remember(task.id) { mutableStateOf(false) }
                                 val checkScale by animateFloatAsState(
-                                    targetValue = if (isDone) 1.1f else 1f,
+                                    targetValue = if (isDone || isFailed) 1.1f else 1f,
                                     animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
                                     label = "dueCheckScale"
                                 )
-                                MinimalWhiteCard(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
-                                    cornerRadius = 14.dp,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onToggleTaskDone(task)
-                                    }
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                Box {
+                                    MinimalWhiteCard(
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
+                                        cornerRadius = 14.dp
                                     ) {
-                                        Icon(
-                                            imageVector = if (isDone) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                                            contentDescription = "Toggle task",
-                                            tint = if (isDone) DaySpaceTheme.colors.success else DaySpaceTheme.colors.warning,
+                                        Row(
                                             modifier = Modifier
-                                                .size(22.dp)
-                                                .graphicsLayer {
-                                                    scaleX = checkScale
-                                                    scaleY = checkScale
-                                                }
-                                        )
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = task.title,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Medium,
-                                                textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
-                                                color = if (isDone) DaySpaceTheme.colors.textSecondary else DaySpaceTheme.colors.textPrimary
-                                            )
-                                            Text(
-                                                text = if (isEn) "Task deadline" else "Hạn chót công việc · ${task.category}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = DaySpaceTheme.colors.warning
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { onOpenFolder(UtilityFolderType.TASKS) },
-                                            modifier = Modifier.size(28.dp)
+                                                .fillMaxWidth()
+                                                .combinedClickable(
+                                                    onClick = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onToggleTaskDone(task)
+                                                    },
+                                                    onLongClick = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        showStatusMenu = true
+                                                    }
+                                                )
+                                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
-                                                Icons.Filled.MoreVert,
-                                                contentDescription = "Tasks",
-                                                modifier = Modifier.size(18.dp),
-                                                tint = DaySpaceTheme.colors.textSecondary
+                                                imageVector = when {
+                                                    isDone -> Icons.Filled.CheckCircle
+                                                    isFailed -> Icons.Filled.Cancel
+                                                    else -> Icons.Filled.RadioButtonUnchecked
+                                                },
+                                                contentDescription = "Toggle task",
+                                                tint = when {
+                                                    isDone -> DaySpaceTheme.colors.success
+                                                    isFailed -> MaterialTheme.colorScheme.error
+                                                    else -> DaySpaceTheme.colors.warning
+                                                },
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .graphicsLayer {
+                                                        scaleX = checkScale
+                                                        scaleY = checkScale
+                                                    }
                                             )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = task.title,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
+                                                    textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
+                                                    color = if (isDone) DaySpaceTheme.colors.textSecondary else DaySpaceTheme.colors.textPrimary
+                                                )
+                                                Text(
+                                                    text = if (isEn) "Task deadline" else "Hạn chót công việc · ${task.category}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (isFailed) MaterialTheme.colorScheme.error else DaySpaceTheme.colors.warning
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { onOpenFolder(UtilityFolderType.TASKS) },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.MoreVert,
+                                                    contentDescription = "Tasks",
+                                                    modifier = Modifier.size(18.dp),
+                                                    tint = DaySpaceTheme.colors.textSecondary
+                                                )
+                                            }
                                         }
+                                    }
+                                    DropdownMenu(
+                                        expanded = showStatusMenu,
+                                        onDismissRequest = { showStatusMenu = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text(if (isEn) "Completed" else "Hoàn thành") },
+                                            leadingIcon = {
+                                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = DaySpaceTheme.colors.success)
+                                            },
+                                            onClick = {
+                                                showStatusMenu = false
+                                                onSaveTask(task.copy(status = TaskStatus.DONE.name))
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(if (isEn) "Failed" else "Thất bại", color = MaterialTheme.colorScheme.error) },
+                                            leadingIcon = {
+                                                Icon(Icons.Filled.Cancel, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                            },
+                                            onClick = {
+                                                showStatusMenu = false
+                                                onSaveTask(task.copy(status = TaskStatus.FAILED.name))
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(if (isEn) "To do" else "Chưa làm") },
+                                            leadingIcon = {
+                                                Icon(Icons.Filled.RadioButtonUnchecked, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                            },
+                                            onClick = {
+                                                showStatusMenu = false
+                                                onSaveTask(task.copy(status = TaskStatus.TODO.name))
+                                            }
+                                        )
                                     }
                                 }
                             }
@@ -1085,18 +1142,73 @@ fun PlansScreen(
                                         Column {
                                             starredTasks.forEachIndexed { i, t ->
                                                 if (i > 0) HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider.copy(alpha = 0.5f))
-                                                OneDriveFileRow(
-                                                    title = t.title,
-                                                    subtitle = "${t.category} · ${if (t.status == TaskStatus.DONE.name) (if (isEn) "Done" else "Đã xong") else (if (isEn) "Pending" else "Chưa xong")}",
-                                                    icon = Icons.Filled.Star,
-                                                    iconTint = DaySpaceTheme.colors.folderAmber,
-                                                    isStarred = true,
-                                                    onClick = {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        onToggleTaskDone(t)
-                                                    },
-                                                    onMoreClick = { onOpenFolder(UtilityFolderType.TASKS) }
-                                                )
+                                                var showStarredStatusMenu by remember(t.id) { mutableStateOf(false) }
+                                                val statusText = when (t.status) {
+                                                    TaskStatus.DONE.name -> if (isEn) "Done" else "Đã xong"
+                                                    TaskStatus.FAILED.name -> if (isEn) "Failed" else "Thất bại"
+                                                    else -> if (isEn) "Pending" else "Chưa xong"
+                                                }
+                                                Box {
+                                                    OneDriveFileRow(
+                                                        title = t.title,
+                                                        subtitle = "${t.category} · $statusText",
+                                                        icon = when (t.status) {
+                                                            TaskStatus.DONE.name -> Icons.Filled.CheckCircle
+                                                            TaskStatus.FAILED.name -> Icons.Filled.Cancel
+                                                            else -> Icons.Filled.Star
+                                                        },
+                                                        iconTint = when (t.status) {
+                                                            TaskStatus.DONE.name -> DaySpaceTheme.colors.success
+                                                            TaskStatus.FAILED.name -> MaterialTheme.colorScheme.error
+                                                            else -> DaySpaceTheme.colors.folderAmber
+                                                        },
+                                                        isStarred = true,
+                                                        onClick = {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            onToggleTaskDone(t)
+                                                        },
+                                                        onLongClick = {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            showStarredStatusMenu = true
+                                                        },
+                                                        onMoreClick = { onOpenFolder(UtilityFolderType.TASKS) }
+                                                    )
+                                                    DropdownMenu(
+                                                        expanded = showStarredStatusMenu,
+                                                        onDismissRequest = { showStarredStatusMenu = false }
+                                                    ) {
+                                                        DropdownMenuItem(
+                                                            text = { Text(if (isEn) "Completed" else "Hoàn thành") },
+                                                            leadingIcon = {
+                                                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = DaySpaceTheme.colors.success)
+                                                            },
+                                                            onClick = {
+                                                                showStarredStatusMenu = false
+                                                                onSaveTask(t.copy(status = TaskStatus.DONE.name))
+                                                            }
+                                                        )
+                                                        DropdownMenuItem(
+                                                            text = { Text(if (isEn) "Failed" else "Thất bại", color = MaterialTheme.colorScheme.error) },
+                                                            leadingIcon = {
+                                                                Icon(Icons.Filled.Cancel, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                                            },
+                                                            onClick = {
+                                                                showStarredStatusMenu = false
+                                                                onSaveTask(t.copy(status = TaskStatus.FAILED.name))
+                                                            }
+                                                        )
+                                                        DropdownMenuItem(
+                                                            text = { Text(if (isEn) "To do" else "Chưa làm") },
+                                                            leadingIcon = {
+                                                                Icon(Icons.Filled.RadioButtonUnchecked, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                                            },
+                                                            onClick = {
+                                                                showStarredStatusMenu = false
+                                                                onSaveTask(t.copy(status = TaskStatus.TODO.name))
+                                                            }
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
@@ -45,6 +46,8 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -229,8 +232,9 @@ fun FilesScreen(
                 val filteredTasks = state.tasks
                     .filter {
                         when (taskFilter) {
-                            "TODO" -> it.status != TaskStatus.DONE.name
+                            "TODO" -> it.status != TaskStatus.DONE.name && it.status != TaskStatus.FAILED.name
                             "DONE" -> it.status == TaskStatus.DONE.name
+                            "FAILED" -> it.status == TaskStatus.FAILED.name
                             "IMPORTANT" -> it.isImportant
                             else -> true
                         }
@@ -250,6 +254,7 @@ fun FilesScreen(
                                 "ALL" to (if (isEn) "All" else "Tất cả"),
                                 "TODO" to (if (isEn) "To do" else "Chưa xong"),
                                 "DONE" to (if (isEn) "Done" else "Hoàn thành"),
+                                "FAILED" to (if (isEn) "Failed" else "Thất bại"),
                                 "IMPORTANT" to (if (isEn) "Important" else "Quan trọng")
                             ).forEach { (key, label) ->
                                 FilterChip(
@@ -265,22 +270,75 @@ fun FilesScreen(
                     } else {
                         items(filteredTasks, key = { it.id }) { task ->
                             val isDone = task.status == TaskStatus.DONE.name
+                            val isFailed = task.status == TaskStatus.FAILED.name
+                            var showStatusMenu by remember(task.id) { mutableStateOf(false) }
                             val priEntry = TaskPriority.entries.find { it.name == task.priority }
                             val priLabel = if (isEn) (priEntry?.labelEn ?: "Medium") else (priEntry?.labelVi ?: "Trung bình")
-                            OneDriveFileRow(
-                                title = task.title,
-                                subtitle = if (isEn) {
-                                    "${task.category} · Priority: $priLabel · ${if (isDone) "Done" else "Pending"}"
-                                } else {
-                                    "${task.category} · Ưu tiên: $priLabel · ${if (isDone) "Đã xong" else "Chưa xong"}"
-                                },
-                                icon = if (isDone) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                                iconTint = if (isDone) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                isStarred = task.isImportant,
-                                onClick = { onToggleTaskDone(task) },
-                                onMoreClick = { overflowTask = task }
-                            )
+                            val statusLabel = when {
+                                isDone -> if (isEn) "Done" else "Đã xong"
+                                isFailed -> if (isEn) "Failed" else "Thất bại"
+                                else -> if (isEn) "Pending" else "Chưa xong"
+                            }
+                            Box {
+                                OneDriveFileRow(
+                                    title = task.title,
+                                    subtitle = if (isEn) {
+                                        "${task.category} · Priority: $priLabel · $statusLabel"
+                                    } else {
+                                        "${task.category} · Ưu tiên: $priLabel · $statusLabel"
+                                    },
+                                    icon = when {
+                                        isDone -> Icons.Filled.CheckCircle
+                                        isFailed -> Icons.Filled.Cancel
+                                        else -> Icons.Filled.RadioButtonUnchecked
+                                    },
+                                    iconTint = when {
+                                        isDone -> DaySpaceTheme.colors.success
+                                        isFailed -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.primary
+                                    },
+                                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    isStarred = task.isImportant,
+                                    onClick = { onToggleTaskDone(task) },
+                                    onLongClick = { showStatusMenu = true },
+                                    onMoreClick = { overflowTask = task }
+                                )
+                                DropdownMenu(
+                                    expanded = showStatusMenu,
+                                    onDismissRequest = { showStatusMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (isEn) "Completed" else "Hoàn thành") },
+                                        leadingIcon = {
+                                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = DaySpaceTheme.colors.success)
+                                        },
+                                        onClick = {
+                                            showStatusMenu = false
+                                            onSaveTask(task.copy(status = TaskStatus.DONE.name))
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (isEn) "Failed" else "Thất bại", color = MaterialTheme.colorScheme.error) },
+                                        leadingIcon = {
+                                            Icon(Icons.Filled.Cancel, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                        },
+                                        onClick = {
+                                            showStatusMenu = false
+                                            onSaveTask(task.copy(status = TaskStatus.FAILED.name))
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (isEn) "To do" else "Chưa làm") },
+                                        leadingIcon = {
+                                            Icon(Icons.Filled.RadioButtonUnchecked, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        },
+                                        onClick = {
+                                            showStatusMenu = false
+                                            onSaveTask(task.copy(status = TaskStatus.TODO.name))
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -426,6 +484,12 @@ fun FilesScreen(
                 SheetActionRow(Icons.Filled.CheckCircle, if (task.status == TaskStatus.DONE.name) (if (isEn) "Mark as pending" else "Đánh dấu chưa xong") else (if (isEn) "Mark as done" else "Đánh dấu hoàn thành")) {
                     onToggleTaskDone(task)
                     overflowTask = null
+                }
+                if (task.status != TaskStatus.FAILED.name) {
+                    SheetActionRow(Icons.Filled.Cancel, if (isEn) "Mark as failed" else "Đánh dấu thất bại") {
+                        onSaveTask(task.copy(status = TaskStatus.FAILED.name))
+                        overflowTask = null
+                    }
                 }
                 SheetActionRow(if (task.isImportant) Icons.Filled.StarOutline else Icons.Filled.Star, if (task.isImportant) (if (isEn) "Remove star" else "Bỏ gắn sao") else (if (isEn) "Mark important" else "Đánh dấu quan trọng")) {
                     onToggleTaskImportant(task)
