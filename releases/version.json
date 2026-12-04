@@ -1,6 +1,6 @@
 {
-  "versionCode": 33,
-  "versionName": "1.0.32",
+  "versionCode": 34,
+  "versionName": "1.0.33",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Thời gian trên Trang chủ: sau 2 ngày hiển thị ngày/tháng (dd/MM) trong năm hiện tại và ngày/tháng/năm (dd/MM/yyyy) khi khác năm\n• Công việc: nhấn giữ để chọn trạng thái Thất bại (thay dấu tích bằng dấu X đỏ) bên cạnh Hoàn thành / Chưa làm\n• Bộ sưu tập: thêm tab Cá nhân ở giữa Khám phá và Bảng để hiển thị các ảnh đã ghim"
+  "changelog": "• Bộ sưu tập: thêm nút Ghim / Bỏ ghim trực tiếp trên thanh thao tác khi nhấn giữ ảnh ở phần Khám phá để ghim nhanh vào tab Cá nhân"
 }

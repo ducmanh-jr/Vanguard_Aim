@@ -42,6 +42,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoAlbum
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -670,6 +672,7 @@ fun PhotosScreen(
         // Multi-select Batch Action Bar
         if (isSelectionMode && activePin == null) {
             val selectedItems = state.collectionImages.filter { it.id in selectedIds }
+            val allPinned = selectedItems.isNotEmpty() && selectedItems.all { it.isPinned }
             Surface(
                 tonalElevation = 6.dp,
                 shadowElevation = 8.dp,
@@ -677,44 +680,76 @@ fun PhotosScreen(
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp, vertical = 76.dp)
+                    .padding(horizontal = 12.dp, vertical = 76.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    IconButton(onClick = { selectedIds = emptySet() }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Cancel")
+                    IconButton(onClick = { selectedIds = emptySet() }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = "Cancel", modifier = Modifier.size(18.dp))
                     }
                     Text(
-                        text = if (isEn) "${selectedItems.size} selected" else "Đã chọn ${selectedItems.size}",
+                        text = if (isEn) "${selectedItems.size}" else "${selectedItems.size} ảnh",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     TextButton(
                         enabled = selectedItems.isNotEmpty(),
-                        onClick = { saveToBoardTargets = selectedItems }
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        onClick = {
+                            val targetPinned = !allPinned
+                            selectedItems.forEach { item ->
+                                if (item.isPinned != targetPinned) {
+                                    onUpdateImage(item.copy(isPinned = targetPinned))
+                                }
+                            }
+                            selectedIds = emptySet()
+                        }
                     ) {
-                        Icon(Icons.Filled.BookmarkBorder, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isEn) "Board" else "Lưu Bảng")
+                        Icon(
+                            imageVector = if (allPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = if (allPinned) {
+                                if (isEn) "Unpin" else "Bỏ ghim"
+                            } else {
+                                if (isEn) "Pin" else "Ghim"
+                            },
+                            maxLines = 1
+                        )
                     }
                     TextButton(
                         enabled = selectedItems.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        onClick = { saveToBoardTargets = selectedItems }
+                    ) {
+                        Icon(Icons.Filled.BookmarkBorder, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(if (isEn) "Board" else "Lưu Bảng", maxLines = 1)
+                    }
+                    TextButton(
+                        enabled = selectedItems.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         onClick = { deleteConfirmImages = selectedItems }
                     ) {
                         Icon(
                             Icons.Filled.DeleteOutline,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = if (isEn) "Delete" else "Xóa",
-                            color = MaterialTheme.colorScheme.error
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1
                         )
                     }
                 }
