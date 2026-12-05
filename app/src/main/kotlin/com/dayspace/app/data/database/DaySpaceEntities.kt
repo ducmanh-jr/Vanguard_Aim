@@ -25,6 +25,8 @@ data class TaskEntity(
     val category: String = "Cá nhân",
     val tags: String = "",
     val isImportant: Boolean = false,
+    val reviewRating: Int = 0,
+    val reviewComment: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

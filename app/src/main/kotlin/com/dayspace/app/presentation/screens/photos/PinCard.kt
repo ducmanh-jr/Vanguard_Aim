@@ -61,6 +61,7 @@ fun PinterestPinCard(
     isSelected: Boolean,
     isEnglish: Boolean,
     compactMode: Boolean = false,
+    showPinBadge: Boolean = false,
     cornerRadiusDp: Int = 12,
     overrideAspectRatio: Float? = null,
     onClick: () -> Unit,
@@ -138,7 +139,7 @@ fun PinterestPinCard(
                     )
                 }
             } else {
-                if (image.isPinned) {
+                if (showPinBadge && image.isPinned) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)

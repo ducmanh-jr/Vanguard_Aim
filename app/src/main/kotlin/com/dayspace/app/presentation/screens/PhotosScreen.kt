@@ -639,6 +639,7 @@ fun PhotosScreen(
                                         isSelected = image.id in selectedIds,
                                         isEnglish = isEn,
                                         compactMode = gridColumns >= 3,
+                                        showPinBadge = selectedSubTab == 0,
                                         cornerRadiusDp = cardCorner,
                                         onClick = {
                                             if (isSelectionMode) {

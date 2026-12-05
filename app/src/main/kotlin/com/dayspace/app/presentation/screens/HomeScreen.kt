@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -74,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -82,6 +84,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -373,6 +376,7 @@ fun HomeScreen(
 
     var editingPost by remember { mutableStateOf<FeedPostEntity?>(null) }
     var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
+    var reviewingTask by remember { mutableStateOf<TaskEntity?>(null) }
     var editingGoal by remember { mutableStateOf<GoalEntity?>(null) }
     var editingEvent by remember { mutableStateOf<CalendarEventEntity?>(null) }
     var editingNote by remember { mutableStateOf<NoteEntity?>(null) }
@@ -531,6 +535,7 @@ fun HomeScreen(
                                 onSaveTask(task.copy(status = status.name))
                             },
                             onEdit = { editingTask = task },
+                            onReview = { reviewingTask = task },
                             onOpenAllTasks = { onOpenFolder(UtilityFolderType.TASKS) },
                             onHide = { onHideFeedCard(feedItem.stableKey) },
                             onDelete = { onDeleteTask(task) },
@@ -960,6 +965,18 @@ fun HomeScreen(
         )
     }
 
+    reviewingTask?.let { task ->
+        TaskReviewDialog(
+            task = task,
+            isEnglish = isEn,
+            onDismiss = { reviewingTask = null },
+            onSave = { updated ->
+                onSaveTask(updated)
+                reviewingTask = null
+            }
+        )
+    }
+
     editingGoal?.let { goal ->
         PlanGoalEditorDialog(
             initialGoal = goal,
@@ -1030,11 +1047,13 @@ private fun UserFeedPostCard(
         }
     ) {
         if (post.content.isNotBlank()) {
-            Text(
+            ExpandableFeedText(
                 text = post.content,
+                collapsedMaxLines = 5,
                 style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
                 color = DaySpaceTheme.colors.textPrimary,
-                modifier = Modifier.clickable(onClick = onEdit)
+                isEnglish = isEnglish,
+                onClickWhenNotExpanded = onEdit
             )
         }
         if (images.isNotEmpty()) {
@@ -1355,13 +1374,13 @@ private fun JournalFeedPost(
                 journal.completedSummary.ifBlank { journal.achievements }
             }
             if (mainText.isNotBlank()) {
-                Text(
+                ExpandableFeedText(
                     text = mainText,
+                    collapsedMaxLines = 5,
                     style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
                     color = DaySpaceTheme.colors.textPrimary,
-                    maxLines = 5,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(onClick = onEditJournal)
+                    isEnglish = isEnglish,
+                    onClickWhenNotExpanded = onEditJournal
                 )
             }
 
@@ -1374,12 +1393,12 @@ private fun JournalFeedPost(
                         .fillMaxWidth()
                         .clickable(onClick = onEditJournal)
                 ) {
-                    Text(
+                    ExpandableFeedText(
                         text = "“${journal.lessonsLearned}”",
+                        collapsedMaxLines = 3,
                         style = MaterialTheme.typography.bodySmall,
                         color = DaySpaceTheme.colors.textSecondary,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
+                        isEnglish = isEnglish,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
@@ -1591,12 +1610,12 @@ private fun GoalFeedPost(
             }
             if (goal.description.isNotBlank()) {
                 Spacer(modifier = Modifier.height(3.dp))
-                Text(
+                ExpandableFeedText(
                     text = goal.description,
+                    collapsedMaxLines = 2,
                     style = MaterialTheme.typography.bodyMedium,
                     color = DaySpaceTheme.colors.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    isEnglish = isEnglish
                 )
             }
             if (deadlineStr != null) {
@@ -1732,12 +1751,12 @@ private fun NoteFeedPost(
             }
             if (note.content.isNotBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
+                ExpandableFeedText(
                     text = note.content,
+                    collapsedMaxLines = 4,
                     style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
                     color = DaySpaceTheme.colors.textPrimary,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis
+                    isEnglish = isEnglish
                 )
             }
             if (note.tags.isNotBlank()) {
@@ -1764,6 +1783,7 @@ private fun TaskItemFeedPost(
     onToggle: () -> Unit,
     onSetStatus: (TaskStatus) -> Unit = {},
     onEdit: () -> Unit,
+    onReview: () -> Unit = {},
     onOpenAllTasks: () -> Unit,
     onHide: () -> Unit,
     onDelete: () -> Unit,
@@ -1771,6 +1791,8 @@ private fun TaskItemFeedPost(
 ) {
     val isDone = task.status == TaskStatus.DONE.name
     val isFailed = task.status == TaskStatus.FAILED.name
+    val isFinished = isDone || isFailed
+    val hasReview = task.reviewRating > 0 || task.reviewComment.isNotBlank()
     var showStatusMenu by remember { mutableStateOf(false) }
     val relTime = formatRelativeTime(task.createdAt, isEnglish)
     val metaText = if (isEnglish) "Task · $relTime" else "Công việc · $relTime"
@@ -1833,6 +1855,30 @@ private fun TaskItemFeedPost(
                     }
                 )
             }
+            if (isFinished) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            if (hasReview) {
+                                if (isEnglish) "Edit review" else "Sửa đánh giá"
+                            } else {
+                                if (isEnglish) "Review task" else "Đánh giá công việc"
+                            }
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = DaySpaceTheme.colors.folderAmber
+                        )
+                    },
+                    onClick = {
+                        dismiss()
+                        onReview()
+                    }
+                )
+            }
             DropdownMenuItem(
                 text = { Text(if (isEnglish) "Edit task" else "Sửa công việc") },
                 leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
@@ -1879,64 +1925,127 @@ private fun TaskItemFeedPost(
                         onLongClick = { showStatusMenu = true }
                     )
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = when {
-                            isDone -> Icons.Filled.CheckCircle
-                            isFailed -> Icons.Filled.Cancel
-                            else -> Icons.Filled.RadioButtonUnchecked
-                        },
-                        contentDescription = null,
-                        tint = when {
-                            isDone -> DaySpaceTheme.colors.success
-                            isFailed -> MaterialTheme.colorScheme.error
-                            else -> MaterialTheme.colorScheme.primary
-                        },
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = task.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (isDone) FontWeight.Normal else FontWeight.SemiBold,
-                        color = if (isDone) DaySpaceTheme.colors.textSecondary else DaySpaceTheme.colors.textPrimary,
-                        textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val metaParts = buildList {
-                        add(task.category)
-                        if (task.priority == TaskPriority.HIGH.name && !isDone) {
-                            add(if (isEnglish) "High priority" else "Ưu tiên cao")
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = when {
+                                isDone -> Icons.Filled.CheckCircle
+                                isFailed -> Icons.Filled.Cancel
+                                else -> Icons.Filled.RadioButtonUnchecked
+                            },
+                            contentDescription = null,
+                            tint = when {
+                                isDone -> DaySpaceTheme.colors.success
+                                isFailed -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.primary
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = task.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isDone) FontWeight.Normal else FontWeight.SemiBold,
+                                color = if (isDone) DaySpaceTheme.colors.textSecondary else DaySpaceTheme.colors.textPrimary,
+                                textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val metaParts = buildList {
+                                add(task.category)
+                                if (task.priority == TaskPriority.HIGH.name && !isDone) {
+                                    add(if (isEnglish) "High priority" else "Ưu tiên cao")
+                                }
+                                task.dueDate?.let { due ->
+                                    val d = Instant.ofEpochMilli(due).atZone(ZoneId.systemDefault()).toLocalDate()
+                                    add(d.format(DateTimeFormatter.ofPattern("dd/MM")))
+                                }
+                            }
+                            Text(
+                                text = metaParts.joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DaySpaceTheme.colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        task.dueDate?.let { due ->
-                            val d = Instant.ofEpochMilli(due).atZone(ZoneId.systemDefault()).toLocalDate()
-                            add(d.format(DateTimeFormatter.ofPattern("dd/MM")))
+                        if (task.isImportant) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = null,
+                                tint = DaySpaceTheme.colors.folderAmber,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
-                    Text(
-                        text = metaParts.joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DaySpaceTheme.colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (task.isImportant) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = null,
-                        tint = DaySpaceTheme.colors.folderAmber,
-                        modifier = Modifier.size(16.dp)
-                    )
+
+                    if (isFinished) {
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = DaySpaceTheme.colors.divider.copy(alpha = 0.6f)
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onReview)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (hasReview) {
+                                    if (task.reviewRating > 0) {
+                                        repeat(5) { idx ->
+                                            Icon(
+                                                imageVector = if (idx < task.reviewRating) Icons.Filled.Star else Icons.Filled.StarOutline,
+                                                contentDescription = null,
+                                                tint = if (idx < task.reviewRating) DaySpaceTheme.colors.folderAmber else DaySpaceTheme.colors.textSecondary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                    }
+                                    Text(
+                                        text = if (isEnglish) "Edit review" else "Sửa đánh giá",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Filled.StarOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = if (isEnglish) "Rate & comment" else "Đánh giá",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            if (task.reviewComment.isNotBlank()) {
+                                ExpandableFeedText(
+                                    text = task.reviewComment,
+                                    collapsedMaxLines = 2,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DaySpaceTheme.colors.textSecondary,
+                                    isEnglish = isEnglish
+                                )
+                            }
+                        }
+                    }
                 }
             }
-        }
             DropdownMenu(
                 expanded = showStatusMenu,
                 onDismissRequest = { showStatusMenu = false }
@@ -2630,6 +2739,144 @@ private fun EditFeedNoteDialog(
             }
         }
     )
+}
+
+@Composable
+private fun TaskReviewDialog(
+    task: TaskEntity,
+    isEnglish: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (TaskEntity) -> Unit
+) {
+    var rating by remember(task.id) { mutableStateOf(task.reviewRating) }
+    var comment by remember(task.id) { mutableStateOf(task.reviewComment) }
+    val isFailed = task.status == TaskStatus.FAILED.name
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isEnglish) "Task Review" else "Đánh giá công việc") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = task.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = DaySpaceTheme.colors.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (isFailed) {
+                        if (isEnglish) "Status: Failed" else "Trạng thái: Thất bại"
+                    } else {
+                        if (isEnglish) "Status: Completed" else "Trạng thái: Hoàn thành"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isFailed) MaterialTheme.colorScheme.error else DaySpaceTheme.colors.success
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    (1..5).forEach { star ->
+                        IconButton(
+                            onClick = { rating = if (rating == star) 0 else star },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (star <= rating) Icons.Filled.Star else Icons.Filled.StarOutline,
+                                contentDescription = "$star",
+                                tint = if (star <= rating) DaySpaceTheme.colors.folderAmber else DaySpaceTheme.colors.textSecondary,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = comment,
+                    onValueChange = { comment = it },
+                    label = { Text(if (isEnglish) "Comment" else "Bình luận") },
+                    placeholder = {
+                        Text(if (isEnglish) "Write a short reflection..." else "Viết vài dòng đánh giá...")
+                    },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = rating > 0 || comment.isNotBlank(),
+                onClick = {
+                    onSave(
+                        task.copy(
+                            reviewRating = rating,
+                            reviewComment = comment.trim()
+                        )
+                    )
+                }
+            ) {
+                Text(if (isEnglish) "Save" else "Lưu")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isEnglish) "Cancel" else "Hủy")
+            }
+        }
+    )
+}
+
+@Composable
+private fun ExpandableFeedText(
+    text: String,
+    collapsedMaxLines: Int,
+    style: TextStyle,
+    color: Color,
+    isEnglish: Boolean,
+    modifier: Modifier = Modifier,
+    onClickWhenNotExpanded: (() -> Unit)? = null
+) {
+    var expanded by remember(text) { mutableStateOf(false) }
+    var hasOverflow by remember(text) { mutableStateOf(false) }
+
+    Column(modifier = modifier) {
+        Text(
+            text = text,
+            style = style,
+            color = color,
+            maxLines = if (expanded) Int.MAX_VALUE else collapsedMaxLines,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { result ->
+                if (!expanded) {
+                    hasOverflow = result.hasVisualOverflow
+                }
+            },
+            modifier = if (onClickWhenNotExpanded != null) {
+                Modifier.clickable(onClick = onClickWhenNotExpanded)
+            } else {
+                Modifier
+            }
+        )
+        if (hasOverflow || expanded) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = if (expanded) {
+                    if (isEnglish) "See less" else "Thu gọn"
+                } else {
+                    if (isEnglish) "See more" else "Xem thêm"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { expanded = !expanded }
+                    .padding(vertical = 2.dp, horizontal = 2.dp)
+            )
+        }
+    }
 }
 
 private fun formatClockTime(timestampMillis: Long): String {
