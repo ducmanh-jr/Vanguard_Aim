@@ -38,6 +38,8 @@ import com.dayspace.app.domain.model.withToggledStep
 import com.dayspace.app.presentation.components.PortalDestination
 import com.dayspace.app.presentation.components.PortalPreviewItem
 import com.dayspace.app.presentation.components.SpatialPortalController
+import com.dayspace.app.presentation.screens.PIN_DIGIT_HOLD_REPEAT_INTERVAL_MS
+import com.dayspace.app.presentation.screens.computeHoldRepeatCount
 import com.dayspace.app.presentation.components.SpatialPortalPayload
 import com.dayspace.app.presentation.components.SpatialPortalPhase
 import com.dayspace.app.presentation.isValidSavedPin
@@ -823,5 +825,18 @@ class DaySpaceUnitTest {
         assertTrue("lottie_success_check.json must exist", checkJson.exists())
         assertTrue(DevToolboxEngine.formatJson(emptyJson.readText()).isSuccess)
         assertTrue(DevToolboxEngine.formatJson(checkJson.readText()).isSuccess)
+    }
+
+    @Test
+    fun pinKeypadHoldRepeat_emitsOneDigitImmediatelyThenOnePerSecondUpToSixDigits() {
+        assertEquals(1_000L, PIN_DIGIT_HOLD_REPEAT_INTERVAL_MS)
+        assertEquals(1, computeHoldRepeatCount(holdDurationMillis = 0L))
+        assertEquals(1, computeHoldRepeatCount(holdDurationMillis = 999L))
+        assertEquals(2, computeHoldRepeatCount(holdDurationMillis = 1_000L))
+        assertEquals(3, computeHoldRepeatCount(holdDurationMillis = 2_500L))
+        assertEquals(6, computeHoldRepeatCount(holdDurationMillis = 5_000L))
+        assertEquals(6, computeHoldRepeatCount(holdDurationMillis = 9_000L))
+        assertEquals(2, computeHoldRepeatCount(holdDurationMillis = 5_000L, remainingSlots = 2))
+        assertEquals(0, computeHoldRepeatCount(holdDurationMillis = 5_000L, remainingSlots = 0))
     }
 }

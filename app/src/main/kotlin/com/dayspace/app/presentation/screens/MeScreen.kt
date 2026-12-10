@@ -21,14 +21,21 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -87,6 +94,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,9 +102,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -1043,6 +1056,19 @@ private fun WidgetToggleRow(label: String, checked: Boolean, onCheckedChange: (B
     }
 }
 
+internal const val PIN_DIGIT_HOLD_REPEAT_INTERVAL_MS = 1_000L
+internal const val PIN_DELETE_HOLD_REPEAT_INTERVAL_MS = 350L
+
+internal fun computeHoldRepeatCount(
+    holdDurationMillis: Long,
+    intervalMillis: Long = PIN_DIGIT_HOLD_REPEAT_INTERVAL_MS,
+    remainingSlots: Int = 6
+): Int {
+    if (remainingSlots <= 0 || intervalMillis <= 0L) return 0
+    return (1 + (holdDurationMillis.coerceAtLeast(0L) / intervalMillis).toInt())
+        .coerceAtMost(remainingSlots)
+}
+
 private val PIN_KEYPAD_ROWS = listOf(
     listOf("1", "2", "3"),
     listOf("4", "5", "6"),
@@ -1097,11 +1123,22 @@ fun OneDrivePinLockScreen(
         }
     }
 
-    fun appendDigit(d: String) {
-        if (isUnlocking || entered.length >= 6) return
+    fun appendDigit(d: String): Boolean {
+        if (isUnlocking || entered.length >= 6) return false
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         errorMsg = null
-        entered += d
+        val next = entered + d
+        entered = next
+        return next.length < 6
+    }
+
+    fun deleteLastDigit(): Boolean {
+        if (isUnlocking || entered.isEmpty()) return false
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        errorMsg = null
+        val next = entered.dropLast(1)
+        entered = next
+        return next.isNotEmpty()
     }
 
     DaySpaceTheme(darkTheme = false) {
@@ -1198,19 +1235,10 @@ fun OneDrivePinLockScreen(
                             row.forEach { key ->
                                 when (key) {
                                     "" -> Spacer(modifier = Modifier.size(72.dp))
-                                    "DEL" -> Box(
-                                        modifier = Modifier
-                                            .size(72.dp)
-                                            .bouncyPress(0.90f)
-                                            .clip(CircleShape)
-                                            .background(OneDrivePinPadLight)
-                                            .testTag("pin_key_DEL")
-                                            .clickable {
-                                                if (!isUnlocking && entered.isNotEmpty()) {
-                                                    entered = entered.dropLast(1)
-                                                }
-                                            },
-                                        contentAlignment = Alignment.Center
+                                    "DEL" -> PinKeypadButton(
+                                        testTag = "pin_key_DEL",
+                                        repeatIntervalMillis = PIN_DELETE_HOLD_REPEAT_INTERVAL_MS,
+                                        onTrigger = { deleteLastDigit() }
                                     ) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.Backspace,
@@ -1218,15 +1246,10 @@ fun OneDrivePinLockScreen(
                                             tint = OneDriveTextPrimaryLight
                                         )
                                     }
-                                    else -> Box(
-                                        modifier = Modifier
-                                            .size(72.dp)
-                                            .bouncyPress(0.90f)
-                                            .clip(CircleShape)
-                                            .background(OneDrivePinPadLight)
-                                            .testTag("pin_key_$key")
-                                            .clickable { appendDigit(key) },
-                                        contentAlignment = Alignment.Center
+                                    else -> PinKeypadButton(
+                                        testTag = "pin_key_$key",
+                                        repeatIntervalMillis = PIN_DIGIT_HOLD_REPEAT_INTERVAL_MS,
+                                        onTrigger = { appendDigit(key) }
                                     ) {
                                         Text(
                                             text = key,
@@ -1243,4 +1266,61 @@ fun OneDrivePinLockScreen(
             }
         }
     }
+}
+
+@Composable
+private fun PinKeypadButton(
+    testTag: String,
+    repeatIntervalMillis: Long,
+    onTrigger: () -> Boolean,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val scope = rememberCoroutineScope()
+    val latestOnTrigger by rememberUpdatedState(onTrigger)
+
+    Box(
+        modifier = Modifier
+            .size(72.dp)
+            .bouncyPress(0.90f)
+            .clip(CircleShape)
+            .background(OneDrivePinPadLight)
+            .indication(interactionSource, LocalIndication.current)
+            .testTag(testTag)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                onClick {
+                    latestOnTrigger()
+                    true
+                }
+            }
+            .pointerInput(testTag, repeatIntervalMillis) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val press = PressInteraction.Press(down.position)
+                    interactionSource.tryEmit(press)
+                    val shouldContinue = latestOnTrigger()
+                    val repeatJob = if (shouldContinue && repeatIntervalMillis > 0L) {
+                        scope.launch {
+                            while (true) {
+                                delay(repeatIntervalMillis)
+                                if (!latestOnTrigger()) break
+                            }
+                        }
+                    } else null
+                    var released = false
+                    try {
+                        released = waitForUpOrCancellation() != null
+                    } finally {
+                        repeatJob?.cancel()
+                        interactionSource.tryEmit(
+                            if (released) PressInteraction.Release(press)
+                            else PressInteraction.Cancel(press)
+                        )
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+        content = content
+    )
 }
