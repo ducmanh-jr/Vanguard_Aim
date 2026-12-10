@@ -38,6 +38,7 @@ import com.dayspace.app.domain.model.withToggledStep
 import com.dayspace.app.presentation.components.PortalDestination
 import com.dayspace.app.presentation.components.PortalPreviewItem
 import com.dayspace.app.presentation.components.SpatialPortalController
+import com.dayspace.app.presentation.screens.PIN_DIGIT_HOLD_INITIAL_DELAY_MS
 import com.dayspace.app.presentation.screens.PIN_DIGIT_HOLD_REPEAT_INTERVAL_MS
 import com.dayspace.app.presentation.screens.computeHoldRepeatCount
 import com.dayspace.app.presentation.components.SpatialPortalPayload
@@ -828,15 +829,19 @@ class DaySpaceUnitTest {
     }
 
     @Test
-    fun pinKeypadHoldRepeat_emitsOneDigitImmediatelyThenOnePerSecondUpToSixDigits() {
-        assertEquals(1_000L, PIN_DIGIT_HOLD_REPEAT_INTERVAL_MS)
+    fun pinKeypadHoldRepeat_usesTwoStageFastCadenceUpToSixDigits() {
+        assertEquals(300L, PIN_DIGIT_HOLD_INITIAL_DELAY_MS)
+        assertEquals(180L, PIN_DIGIT_HOLD_REPEAT_INTERVAL_MS)
         assertEquals(1, computeHoldRepeatCount(holdDurationMillis = 0L))
-        assertEquals(1, computeHoldRepeatCount(holdDurationMillis = 999L))
-        assertEquals(2, computeHoldRepeatCount(holdDurationMillis = 1_000L))
-        assertEquals(3, computeHoldRepeatCount(holdDurationMillis = 2_500L))
+        assertEquals(1, computeHoldRepeatCount(holdDurationMillis = 299L))
+        assertEquals(2, computeHoldRepeatCount(holdDurationMillis = 300L))
+        assertEquals(2, computeHoldRepeatCount(holdDurationMillis = 479L))
+        assertEquals(3, computeHoldRepeatCount(holdDurationMillis = 480L))
+        assertEquals(4, computeHoldRepeatCount(holdDurationMillis = 660L))
+        assertEquals(5, computeHoldRepeatCount(holdDurationMillis = 840L))
+        assertEquals(6, computeHoldRepeatCount(holdDurationMillis = 1_020L))
         assertEquals(6, computeHoldRepeatCount(holdDurationMillis = 5_000L))
-        assertEquals(6, computeHoldRepeatCount(holdDurationMillis = 9_000L))
-        assertEquals(2, computeHoldRepeatCount(holdDurationMillis = 5_000L, remainingSlots = 2))
-        assertEquals(0, computeHoldRepeatCount(holdDurationMillis = 5_000L, remainingSlots = 0))
+        assertEquals(2, computeHoldRepeatCount(holdDurationMillis = 2_000L, remainingSlots = 2))
+        assertEquals(0, computeHoldRepeatCount(holdDurationMillis = 2_000L, remainingSlots = 0))
     }
 }

@@ -1056,16 +1056,21 @@ private fun WidgetToggleRow(label: String, checked: Boolean, onCheckedChange: (B
     }
 }
 
-internal const val PIN_DIGIT_HOLD_REPEAT_INTERVAL_MS = 1_000L
-internal const val PIN_DELETE_HOLD_REPEAT_INTERVAL_MS = 350L
+internal const val PIN_DIGIT_HOLD_INITIAL_DELAY_MS = 300L
+internal const val PIN_DIGIT_HOLD_REPEAT_INTERVAL_MS = 180L
+internal const val PIN_DELETE_HOLD_INITIAL_DELAY_MS = 320L
+internal const val PIN_DELETE_HOLD_REPEAT_INTERVAL_MS = 140L
 
 internal fun computeHoldRepeatCount(
     holdDurationMillis: Long,
+    initialDelayMillis: Long = PIN_DIGIT_HOLD_INITIAL_DELAY_MS,
     intervalMillis: Long = PIN_DIGIT_HOLD_REPEAT_INTERVAL_MS,
     remainingSlots: Int = 6
 ): Int {
-    if (remainingSlots <= 0 || intervalMillis <= 0L) return 0
-    return (1 + (holdDurationMillis.coerceAtLeast(0L) / intervalMillis).toInt())
+    if (remainingSlots <= 0 || initialDelayMillis <= 0L || intervalMillis <= 0L) return 0
+    val clampedDuration = holdDurationMillis.coerceAtLeast(0L)
+    if (clampedDuration < initialDelayMillis) return 1
+    return (2 + ((clampedDuration - initialDelayMillis) / intervalMillis).toInt())
         .coerceAtMost(remainingSlots)
 }
 
@@ -1237,6 +1242,7 @@ fun OneDrivePinLockScreen(
                                     "" -> Spacer(modifier = Modifier.size(72.dp))
                                     "DEL" -> PinKeypadButton(
                                         testTag = "pin_key_DEL",
+                                        initialDelayMillis = PIN_DELETE_HOLD_INITIAL_DELAY_MS,
                                         repeatIntervalMillis = PIN_DELETE_HOLD_REPEAT_INTERVAL_MS,
                                         onTrigger = { deleteLastDigit() }
                                     ) {
@@ -1248,6 +1254,7 @@ fun OneDrivePinLockScreen(
                                     }
                                     else -> PinKeypadButton(
                                         testTag = "pin_key_$key",
+                                        initialDelayMillis = PIN_DIGIT_HOLD_INITIAL_DELAY_MS,
                                         repeatIntervalMillis = PIN_DIGIT_HOLD_REPEAT_INTERVAL_MS,
                                         onTrigger = { appendDigit(key) }
                                     ) {
@@ -1271,6 +1278,7 @@ fun OneDrivePinLockScreen(
 @Composable
 private fun PinKeypadButton(
     testTag: String,
+    initialDelayMillis: Long,
     repeatIntervalMillis: Long,
     onTrigger: () -> Boolean,
     content: @Composable BoxScope.() -> Unit
@@ -1294,17 +1302,17 @@ private fun PinKeypadButton(
                     true
                 }
             }
-            .pointerInput(testTag, repeatIntervalMillis) {
+            .pointerInput(testTag, initialDelayMillis, repeatIntervalMillis) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val press = PressInteraction.Press(down.position)
                     interactionSource.tryEmit(press)
                     val shouldContinue = latestOnTrigger()
-                    val repeatJob = if (shouldContinue && repeatIntervalMillis > 0L) {
+                    val repeatJob = if (shouldContinue && initialDelayMillis > 0L && repeatIntervalMillis > 0L) {
                         scope.launch {
-                            while (true) {
+                            delay(initialDelayMillis)
+                            while (latestOnTrigger()) {
                                 delay(repeatIntervalMillis)
-                                if (!latestOnTrigger()) break
                             }
                         }
                     } else null

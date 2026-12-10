@@ -1,6 +1,6 @@
 {
-  "versionCode": 39,
-  "versionName": "1.0.38",
+  "versionCode": 40,
+  "versionName": "1.0.39",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Bàn phím mã PIN: hỗ trợ nhấn giữ phím số (tự động nhập tiếp mỗi 1 giây khi có các chữ số lặp liền kề) và nhấn giữ phím Xóa để xóa nhanh\n• Tích hợp đầy đủ bộ hiệu ứng chuyển động 7 khu vực từ v1.0.37 (Lottie, Konfetti, Haze, Shimmer & Spring Physics)"
+  "changelog": "• Bàn phím mã PIN nhanh & nhạy hơn: chạm giữ 300ms rồi tự động lặp mỗi 180ms/số (nhập 6 số lặp chỉ ~1 giây), phím Xóa giữ 320ms rồi xóa liên tục mỗi 140ms\n• Kế thừa toàn bộ bộ hiệu ứng chuyển động 7 khu vực từ v1.0.37 (Lottie, Konfetti, Haze, Shimmer & Spring Physics)"
 }
