@@ -1,7 +1,7 @@
-# DaySpace — Project Agent Rules (Antigravity + pstack-derived)
+# Continental DM — Project Agent Rules (Antigravity + pstack-derived)
 
 ## 1. Mission
-Build **DaySpace — Personal Life Manager** as a real, production-grade Android native app (Kotlin, Jetpack Compose, Material 3, Room, WorkManager/AlarmManager) that achieves **1:1 visual & UX replication of Microsoft OneDrive on Android**, replacing cloud storage features with personal life management.
+Build **Continental DM — Personal Life Manager** as a real, production-grade Android native app (Kotlin, Jetpack Compose, Material 3, Room, WorkManager/AlarmManager) that achieves **1:1 visual & UX replication of Microsoft OneDrive on Android**, replacing cloud storage features with personal life management.
 
 ## 2. Non-Negotiable Principles
 1. **OneDrive 1:1 Visual Fidelity First**: Never invent a new Design System, SaaS dashboard, or generic Material layout. Every screen, header, search pill, bottom nav, folder/file row, 3-dot sheet, and FAB sheet must match OneDrive Android's structure. Only `Photos` uses a 2-column Pinterest-style Masonry grid inside OneDrive's Photos shell.

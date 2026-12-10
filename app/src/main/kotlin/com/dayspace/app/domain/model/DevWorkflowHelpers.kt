@@ -118,7 +118,7 @@ enum class DevTemplate(
             
             ```kotlin
             fun example() {
-                println("Hello DaySpace Dev")
+                println("Hello Continental DM Dev")
             }
             ```
             """.trimIndent()
@@ -128,7 +128,7 @@ enum class DevTemplate(
             
             ```kotlin
             fun example() {
-                println("Hello DaySpace Dev")
+                println("Hello Continental DM Dev")
             }
             ```
             """.trimIndent()
@@ -325,7 +325,7 @@ fun buildDailyStandupMarkdown(
         appendLine()
         appendLine(if (isEnglish) "**Today / Focus:**" else "**Hôm nay / Trọng tâm:**")
         if (todayLines.isEmpty()) {
-            appendLine(if (isEnglish) "- Plan today's tasks in DaySpace" else "- Lên danh sách công việc trong DaySpace")
+            appendLine(if (isEnglish) "- Plan today's tasks in Continental DM" else "- Lên danh sách công việc trong Continental DM")
         } else {
             todayLines.forEach { appendLine(it) }
         }
@@ -505,7 +505,7 @@ fun buildMarkdownVaultEntries(
 
     if (tasks.isNotEmpty()) {
         entries["tasks/tasks-summary.md"] = buildString {
-            appendLine("# DaySpace Tasks")
+            appendLine("# Continental DM Tasks")
             appendLine()
             tasks.forEach { t ->
                 val check = if (t.status == TaskStatus.DONE.name) "x" else " "

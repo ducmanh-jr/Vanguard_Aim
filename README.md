@@ -1,4 +1,4 @@
-# Vanguard_Aim (DaySpace — Personal Life Manager)
+# Continental DM — Personal Life Manager
 
 > *Organize Your Life, One Day at a Time.*
 
@@ -13,10 +13,10 @@
 *(Hoặc mở thư mục [`releases/Vanguard_Aim-debug.apk`](https://github.com/ducmanh-jr/Vanguard_Aim/blob/main/releases/Vanguard_Aim-debug.apk) và nhấn **Download raw file**.)*
 
 ### Hướng dẫn cài đặt nhanh
-1. Nhấn vào liên kết tải `Vanguard_Aim-debug.apk` ở trên bằng trình duyệt trên điện thoại Android.
+1. Nhấn vào liên kết tải `Vanguard_Aim-debug.apk` *(tệp phát hành chính thức của Continental DM trên GitHub)* ở trên bằng trình duyệt trên điện thoại Android.
 2. Mở tệp `.apk` vừa tải về → chọn **Cài đặt** *(bật "Cho phép cài đặt ứng dụng không rõ nguồn gốc" nếu hệ thống hỏi)*.
 3. Khi mở ứng dụng lần đầu, chọn **Cho phép** quyền Thông báo để nhận nhắc nhở tổng kết cuối ngày.
-4. *(Khuyên dùng trên Samsung / Xiaomi / OPPO / vivo)*: Vào **Cài đặt điện thoại → Ứng dụng → Vanguard_Aim → Pin → Không hạn chế** để thông báo `20:30` luôn hoạt động ổn định.
+4. *(Khuyên dùng trên Samsung / Xiaomi / OPPO / vivo)*: Vào **Cài đặt điện thoại → Ứng dụng → Continental DM → Pin → Không hạn chế** để thông báo `20:30` luôn hoạt động ổn định.
 
 ---
 

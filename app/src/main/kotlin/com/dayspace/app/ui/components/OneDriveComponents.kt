@@ -147,7 +147,7 @@ fun OneDriveTopBar(
                 )
             } else {
                 Text(
-                    text = userInitials.ifBlank { "DS" }.take(2).uppercase(),
+                    text = userInitials.ifBlank { "CD" }.take(2).uppercase(),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onPrimary,
                     fontWeight = FontWeight.SemiBold

@@ -30,6 +30,6 @@ plugins {
   id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
-rootProject.name = "Vanguard_Aim"
+rootProject.name = "Continental_DM"
 
 include(":app")

@@ -1,6 +1,6 @@
 {
-  "versionCode": 40,
-  "versionName": "1.0.39",
+  "versionCode": 41,
+  "versionName": "1.0.40",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Bàn phím mã PIN nhanh & nhạy hơn: chạm giữ 300ms rồi tự động lặp mỗi 180ms/số (nhập 6 số lặp chỉ ~1 giây), phím Xóa giữ 320ms rồi xóa liên tục mỗi 140ms\n• Kế thừa toàn bộ bộ hiệu ứng chuyển động 7 khu vực từ v1.0.37 (Lottie, Konfetti, Haze, Shimmer & Spring Physics)"
+  "changelog": "• Đổi tên ứng dụng và toàn bộ giao diện hiển thị sang Continental DM (màn hình chính, màn hình khóa PIN, thông báo nhắc nhở, tìm kiếm, hộp thoại tạo mới và tên tệp sao lưu)\n• Giữ nguyên dữ liệu cá nhân, mã gói và luồng cập nhật tự động từ các phiên bản trước"
 }

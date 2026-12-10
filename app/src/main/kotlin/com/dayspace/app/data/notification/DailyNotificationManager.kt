@@ -52,7 +52,7 @@ object DailyNotificationManager {
     fun sendTestNotification(context: Context): Boolean {
         return DailyReminderWorker.showSystemNotification(
             context = context,
-            title = "DaySpace · Thông báo thử",
+            title = "Continental DM · Thông báo thử",
             body = "Thông báo hệ thống đang hoạt động bình thường! Chạm để mở Nhật ký hôm nay.",
             dateKey = LocalDate.now().toString(),
             notifId = DailyReminderWorker.NOTIF_ID_TEST

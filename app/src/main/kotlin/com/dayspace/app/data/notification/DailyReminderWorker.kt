@@ -55,9 +55,9 @@ class DailyReminderWorker(
 
             val todayKey = LocalDate.now().toString()
             val title = if (type == TYPE_MORNING) {
-                "DaySpace · %02d:%02d".format(settings.morningReminderHour, settings.morningReminderMinute)
+                "Continental DM · %02d:%02d".format(settings.morningReminderHour, settings.morningReminderMinute)
             } else {
-                "DaySpace · %02d:%02d".format(settings.dailyReminderHour, settings.dailyReminderMinute)
+                "Continental DM · %02d:%02d".format(settings.dailyReminderHour, settings.dailyReminderMinute)
             }
             val body = if (type == TYPE_MORNING) {
                 "Chào buổi sáng! Chạm để xem việc cần làm và kế hoạch hôm nay."

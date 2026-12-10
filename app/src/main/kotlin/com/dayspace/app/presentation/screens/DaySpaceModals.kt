@@ -276,7 +276,7 @@ fun OneDriveCreateFabSheet(
                     MainTab.PLANS -> if (isEn) "Add to Plans" else "Thêm vào Kế hoạch"
                     MainTab.PHOTOS -> if (isEn) "Add to Gallery" else "Thêm vào Bộ sưu tập"
                     MainTab.FILES -> if (isEn) "Add to My Space" else "Thêm vào Không gian"
-                    else -> if (isEn) "Create in DaySpace" else "Tạo mới trong DaySpace"
+                    else -> if (isEn) "Create in Continental DM" else "Tạo mới trong Continental DM"
                 }
                 Text(
                     text = sheetTitle,
@@ -785,14 +785,14 @@ private fun ComposerAvatarRow(
     avatarPath: String,
     badgeLabel: String
 ) {
-    val cleanName = displayName.ifBlank { "DaySpace" }
+    val cleanName = displayName.ifBlank { "Continental DM" }
     val initials = cleanName
         .split(Regex("\\s+"))
         .filter { it.isNotBlank() }
         .take(2)
         .mapNotNull { it.firstOrNull()?.takeIf { ch -> ch.isLetterOrDigit() }?.uppercaseChar() }
         .joinToString("")
-        .ifBlank { "DS" }
+        .ifBlank { "CD" }
     val hasAvatar = avatarPath.isNotBlank() && File(avatarPath).exists()
 
     Row(

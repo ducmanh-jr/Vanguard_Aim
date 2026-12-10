@@ -315,13 +315,13 @@ fun MeScreen(
             MeMenuRow(
                 icon = Icons.Filled.SystemUpdate,
                 title = if (isEn) "Check for updates" else "Kiểm tra cập nhật",
-                subtitle = if (isEn) "Check for a new DaySpace release online" else "Kiểm tra phiên bản DaySpace mới qua Internet",
+                subtitle = if (isEn) "Check for a new Continental DM release online" else "Kiểm tra phiên bản Continental DM mới qua Internet",
                 onClick = onCheckUpdate
             )
             MeMenuRow(
                 icon = Icons.Filled.Info,
                 title = if (isEn) "About the publisher" else "Giới thiệu về nhà phát hành",
-                subtitle = if (isEn) "Author info & DaySpace release details" else "Thông tin tác giả & phiên bản DaySpace",
+                subtitle = if (isEn) "Author info & Continental DM release details" else "Thông tin tác giả & phiên bản Continental DM",
                 onClick = { showAboutPublisherDialog = true }
             )
         }
@@ -396,7 +396,7 @@ fun MeScreen(
                     Icon(Icons.Filled.CloudQueue, contentDescription = null, tint = DaySpaceTheme.colors.textSecondary, modifier = Modifier.size(22.dp))
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = if (isEn) "DaySpace Data Overview" else "Tổng quan dữ liệu DaySpace",
+                        text = if (isEn) "Continental DM Data Overview" else "Tổng quan dữ liệu Continental DM",
                         style = MaterialTheme.typography.titleSmall,
                         color = DaySpaceTheme.colors.textPrimary,
                         fontWeight = FontWeight.SemiBold
@@ -465,7 +465,7 @@ fun MeScreen(
             },
             confirmButton = {
                 Button(onClick = {
-                    onUpdateSettings { it.copy(displayName = name.ifBlank { if (isEn) "DaySpace User" else "Người dùng DaySpace" }, subtitleEmail = email, birthDate = birth) }
+                    onUpdateSettings { it.copy(displayName = name.ifBlank { if (isEn) "Continental DM User" else "Người dùng Continental DM" }, subtitleEmail = email, birthDate = birth) }
                     showProfileDialog = false
                 }) { Text(if (isEn) "Save" else "Lưu") }
             },
@@ -667,7 +667,7 @@ fun MeScreen(
                                     "Đang bật khóa PIN 6 số. Nhập 6 chữ số mới để đổi hoặc nhấn Hủy đặt mật khẩu bên dưới."
                                 }
                             } else {
-                                if (isEn) "Enter 6 digits to lock DaySpace." else "Nhập 6 chữ số để đặt mật khẩu cho DaySpace."
+                                if (isEn) "Enter 6 digits to lock Continental DM." else "Nhập 6 chữ số để đặt mật khẩu cho Continental DM."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = OneDriveTextSecondaryLight
@@ -846,7 +846,7 @@ fun MeScreen(
                     }
                     Button(
                         onClick = {
-                            val name = "dayspace_backup_${java.time.LocalDate.now()}.zip"
+                            val name = "continental_dm_backup_${java.time.LocalDate.now()}.zip"
                             createZipLauncher.launch(name)
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -857,7 +857,7 @@ fun MeScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            val name = "dayspace_markdown_vault_${java.time.LocalDate.now()}.zip"
+                            val name = "continental_dm_markdown_vault_${java.time.LocalDate.now()}.zip"
                             createMdVaultLauncher.launch(name)
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -903,7 +903,7 @@ fun MeScreen(
                                     putExtra(Intent.EXTRA_TEXT, json)
                                     type = "application/json"
                                 }
-                                context.startActivity(Intent.createChooser(sendIntent, if (isEn) "DaySpace JSON Backup" else "Sao lưu JSON DaySpace"))
+                                context.startActivity(Intent.createChooser(sendIntent, if (isEn) "Continental DM JSON Backup" else "Sao lưu JSON Continental DM"))
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -1000,12 +1000,12 @@ fun MeScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                     Text(
-                        text = "Người đứng sau những đêm thức trắng cùng DaySpace — chuyên biến cà phê thành tính năng, biến deadline thành động lực và tin rằng một ngày gọn gàng bắt đầu từ việc tick xong vài đầu việc nhỏ.",
+                        text = "Người đứng sau những đêm thức trắng cùng Continental DM — chuyên biến cà phê thành tính năng, biến deadline thành động lực và tin rằng một ngày gọn gàng bắt đầu từ việc tick xong vài đầu việc nhỏ.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = DaySpaceTheme.colors.textPrimary
                     )
                     Text(
-                        text = "DaySpace · Phiên bản 1.0.0",
+                        text = "Continental DM · Personal Life Manager",
                         style = MaterialTheme.typography.bodySmall,
                         color = DaySpaceTheme.colors.textSecondary
                     )
@@ -1177,9 +1177,9 @@ fun OneDrivePinLockScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = if (isEnglish) {
-                        "Enter your PIN to access DaySpace"
+                        "Enter your PIN to access Continental DM"
                     } else {
-                        "Nhập mã PIN của bạn để truy cập ứng dụng DaySpace"
+                        "Nhập mã PIN của bạn để truy cập ứng dụng Continental DM"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = OneDriveTextSecondaryLight

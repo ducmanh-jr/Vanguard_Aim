@@ -362,7 +362,7 @@ private fun DaySpaceUnlockedContent(
         .take(2)
         .mapNotNull { it.firstOrNull()?.takeIf { ch -> ch.isLetterOrDigit() }?.uppercaseChar() }
         .joinToString("")
-        .ifBlank { "DS" }
+        .ifBlank { "CD" }
 
     LaunchedEffect(portalController.highlightedDestination) {
         if (portalController.highlightedDestination != null) {
@@ -711,8 +711,8 @@ private fun DaySpaceUnlockedContent(
                         OneDriveFloatingSearchAndFab(
                             searchPlaceholder = when {
                                 displayTab == MainTab.PHOTOS && !state.isEnglish -> "Tìm kiếm ảnh của bạn"
-                                state.isEnglish -> "Search DaySpace"
-                                else -> "Tìm kiếm trong DaySpace"
+                                state.isEnglish -> "Search Continental DM"
+                                else -> "Tìm kiếm trong Continental DM"
                             },
                             onSearchClick = { viewModel.setSearchActive(true) },
                             onFabClick = { viewModel.setCreateSheetOpen(true) },
@@ -1175,7 +1175,7 @@ private fun DaySpaceUnlockedContent(
             }
             AlertDialog(
                 onDismissRequest = { viewModel.clearIncomingSharePayload() },
-                title = { Text(if (state.isEnglish) "Save to DaySpace" else "Lưu nhanh vào DaySpace") },
+                title = { Text(if (state.isEnglish) "Save to Continental DM" else "Lưu nhanh vào Continental DM") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(

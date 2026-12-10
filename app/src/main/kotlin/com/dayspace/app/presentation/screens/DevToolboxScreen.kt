@@ -523,7 +523,7 @@ private fun RegexToolSection(
     onSaveSnippet: (String) -> Unit
 ) {
     var pattern by remember { mutableStateOf("""\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b""") }
-    var testText by remember { mutableStateOf("Contact: dev@dayspace.app or support@github.com") }
+    var testText by remember { mutableStateOf("Contact: dev@continentaldm.app or support@github.com") }
     var ignoreCase by remember { mutableStateOf(false) }
     var multiline by remember { mutableStateOf(false) }
 
