@@ -33,17 +33,24 @@ import com.dayspace.app.presentation.components.PortalPreviewItem
 import com.dayspace.app.presentation.components.SpatialPortalController
 import com.dayspace.app.presentation.components.SpatialPortalPayload
 import com.dayspace.app.presentation.components.SpatialPortalPhase
+import com.dayspace.app.presentation.isValidSavedPin
+import com.dayspace.app.presentation.normalizePinInput
 import com.dayspace.app.presentation.screens.HomeFeedItem
 import com.dayspace.app.presentation.screens.buildCalendarDaySummaries
 import com.dayspace.app.presentation.screens.buildHomeFeedEntries
 import com.dayspace.app.presentation.screens.buildMonthCalendarCells
 import com.dayspace.app.presentation.screens.formatHomeRelativeTime
+import androidx.compose.ui.graphics.Color
 import com.dayspace.app.ui.components.DailyMissionType
 import com.dayspace.app.ui.components.FeedMediaLayoutStyle
 import com.dayspace.app.ui.components.HomeHeaderScrollState
+import com.dayspace.app.ui.components.URL_ANNOTATION_TAG
 import com.dayspace.app.ui.components.buildDailyNotificationMissions
+import com.dayspace.app.ui.components.buildLinkifiedAnnotatedString
 import com.dayspace.app.ui.components.decodeFeedMediaPaths
 import com.dayspace.app.ui.components.encodeFeedMediaPaths
+import com.dayspace.app.ui.components.extractTextLinks
+import com.dayspace.app.ui.components.normalizeExternalUrl
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -571,5 +578,45 @@ class DaySpaceUnitTest {
         assertFalse(img.isPinned)
         val pinned = img.copy(isPinned = true)
         assertTrue(pinned.isPinned)
+    }
+
+    @Test
+    fun pinHelpers_normalizeDigitsValidateSixDigitsAndAllowCancellation() {
+        assertEquals("123456", normalizePinInput("12a34-56789"))
+        assertEquals("", normalizePinInput("abc"))
+        assertTrue(isValidSavedPin("040905"))
+        assertFalse(isValidSavedPin("12345"))
+        assertFalse(isValidSavedPin("12345a"))
+        // Clearing PIN ("") represents canceling/disabling password lock
+        assertFalse(isValidSavedPin(normalizePinInput("")))
+    }
+
+    @Test
+    fun feedLinks_extractsTikTokFacebookAndWebUrlsCleanly() {
+        val prose = "Xem video hay https://vt.tiktok.com/ZSF12345/, hoặc bài facebook.com/dayspace/posts/123! " +
+            "Tham khảo (https://en.wikipedia.org/wiki/Kotlin_(programming_language)) và liên hệ user@facebook.com."
+        val links = extractTextLinks(prose)
+
+        assertEquals(3, links.size)
+        assertEquals("https://vt.tiktok.com/ZSF12345/", links[0].rawText)
+        assertEquals("https://vt.tiktok.com/ZSF12345/", links[0].normalizedUrl)
+        assertEquals("facebook.com/dayspace/posts/123", links[1].rawText)
+        assertEquals("https://facebook.com/dayspace/posts/123", links[1].normalizedUrl)
+        assertEquals(
+            "https://en.wikipedia.org/wiki/Kotlin_(programming_language)",
+            links[2].rawText
+        )
+
+        val annotated = buildLinkifiedAnnotatedString(prose, Color(0xFF0F6CBD))
+        val annotations = annotated.getStringAnnotations(URL_ANNOTATION_TAG, 0, annotated.length)
+        assertEquals(3, annotations.size)
+        assertEquals("https://facebook.com/dayspace/posts/123", annotations[1].item)
+    }
+
+    @Test
+    fun normalizeExternalUrl_addsHttpsWhenSchemeMissingAndPreservesHttp() {
+        assertEquals("https://www.google.com/search?q=dayspace", normalizeExternalUrl("www.google.com/search?q=dayspace"))
+        assertEquals("https://fb.watch/xyz987/", normalizeExternalUrl("HTTPS://fb.watch/xyz987/"))
+        assertEquals("http://example.com/path", normalizeExternalUrl("HTTP://example.com/path"))
     }
 }

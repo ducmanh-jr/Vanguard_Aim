@@ -1,6 +1,6 @@
 {
-  "versionCode": 35,
-  "versionName": "1.0.34",
+  "versionCode": 36,
+  "versionName": "1.0.35",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Trang chủ: thêm nút Xem thêm / Thu gọn cho các đoạn nội dung dài bị rút gọn\n• Bộ sưu tập: ẩn biểu tượng ghim trên ảnh trong tab Cá nhân (chỉ hiển thị ở tab Khám phá)\n• Công việc trên Trang chủ: thêm tính năng Đánh giá (chọn 1–5 sao và viết bình luận) khi công việc đã Hoàn thành hoặc Thất bại"
+  "changelog": "• Mật khẩu PIN: thêm nút Hủy đặt mật khẩu 1 chạm, bắt buộc giao diện mật khẩu luôn nền trắng và mượt hóa mở khóa ở chữ số cuối\n• Trang chủ: tự động tô xanh gạch chân đường link trong bài đăng và mở thẳng TikTok, Facebook hoặc trình duyệt khi chạm"
 }

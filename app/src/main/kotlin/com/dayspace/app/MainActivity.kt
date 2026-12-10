@@ -1,6 +1,7 @@
 package com.dayspace.app
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -13,6 +14,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -55,23 +57,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.notification.DailyReminderWorker
@@ -80,6 +89,7 @@ import com.dayspace.app.domain.model.AppThemeMode
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.domain.model.UtilityFolderType
+import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.presentation.DaySpaceViewModel
 import com.dayspace.app.presentation.components.PortalDestination
 import com.dayspace.app.presentation.components.SpatialPortalController
@@ -123,7 +133,11 @@ class MainActivity : ComponentActivity() {
             }
 
             DaySpaceTheme(darkTheme = darkTheme) {
-                DaySpaceRoot(viewModel = viewModel)
+                DaySpaceRoot(
+                    viewModel = viewModel,
+                    state = state,
+                    darkTheme = darkTheme
+                )
             }
         }
     }
@@ -147,18 +161,111 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+private fun DaySpaceRoot(
+    viewModel: DaySpaceViewModel,
+    state: DaySpaceUiState,
+    darkTheme: Boolean
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+
+    val showPinWhiteSplash = !state.isSettingsLoaded && state.hasPinLockHint
+    val showPinOverlay = state.isSettingsLoaded && state.isPinLocked
+    val useLightSystemBars = showPinWhiteSplash || showPinOverlay || !darkTheme
+
+    LaunchedEffect(view, useLightSystemBars) {
+        val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = useLightSystemBars
+        controller.isAppearanceLightNavigationBars = useLightSystemBars
+    }
+
+    if (!state.isSettingsLoaded) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(if (state.hasPinLockHint) Color.White else MaterialTheme.colorScheme.background)
+        )
+        return
+    }
+
+    // Mount active tab underneath after Frame 1 of the PIN overlay so the lock screen appears instantaneously
+    // and unlocking only runs a GPU fade-out without cold-composing the main screen on the last digit.
+    var mainContentMounted by remember { mutableStateOf(!state.isPinLocked) }
+    LaunchedEffect(state.isPinLocked) {
+        if (!state.isPinLocked) {
+            mainContentMounted = true
+        } else if (!mainContentMounted) {
+            withFrameNanos { }
+            delay(80L)
+            mainContentMounted = true
+        }
+    }
+
+    // Stage offscreen pager warmup strictly after the 180ms unlock fade-out finishes.
+    var pagerBeyondViewportCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(state.isPinLocked, mainContentMounted) {
+        if (!state.isPinLocked && mainContentMounted && pagerBeyondViewportCount < 4) {
+            delay(240L)
+            withFrameNanos { }
+            pagerBeyondViewportCount = 1
+            delay(80L)
+            withFrameNanos { }
+            pagerBeyondViewportCount = 4
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (mainContentMounted) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (state.isPinLocked) Modifier.clearAndSetSemantics {} else Modifier)
+            ) {
+                DaySpaceUnlockedContent(
+                    viewModel = viewModel,
+                    state = state,
+                    pagerBeyondViewportCount = pagerBeyondViewportCount,
+                    allowDialogs = !state.isPinLocked
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = state.isPinLocked,
+            enter = EnterTransition.None,
+            exit = fadeOut(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            BackHandler(enabled = state.isPinLocked) {
+                (context as? Activity)?.moveTaskToBack(true)
+            }
+            OneDrivePinLockScreen(
+                expectedPin = state.settings.pinCode,
+                isEnglish = state.isEnglish,
+                onUnlocked = { viewModel.unlockPin() }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DaySpaceUnlockedContent(
+    viewModel: DaySpaceViewModel,
+    state: DaySpaceUiState,
+    pagerBeyondViewportCount: Int,
+    allowDialogs: Boolean
+) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Request POST_NOTIFICATIONS on Android 13+
+    // Request POST_NOTIFICATIONS on Android 13+ only once unlocked
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) {}
 
-    LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    LaunchedEffect(allowDialogs) {
+        if (allowDialogs && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
@@ -169,34 +276,17 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
         }
     }
 
-    LaunchedEffect(state.feedbackMessage) {
+    LaunchedEffect(state.feedbackMessage, allowDialogs) {
         val msg = state.feedbackMessage
-        if (!msg.isNullOrBlank()) {
+        if (allowDialogs && !msg.isNullOrBlank()) {
             snackbarHostState.showSnackbar(msg)
             viewModel.clearFeedback()
         }
     }
 
-    if (!state.isSettingsLoaded) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
-        )
-        return
-    }
-
-    if (state.isPinLocked) {
-        OneDrivePinLockScreen(
-            expectedPin = state.settings.pinCode,
-            onUnlocked = { viewModel.unlockPin() }
-        )
-        return
-    }
-
     val activeJournalTarget = state.activeJournalTarget
     if (activeJournalTarget != null) {
-        BackHandler { viewModel.openJournalForDate(null) }
+        BackHandler(enabled = allowDialogs) { viewModel.openJournalForDate(null) }
         DailyJournalScreen(
             initialTarget = activeJournalTarget,
             allJournals = state.journals,
@@ -211,7 +301,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
     }
 
     if (state.isSearchActive) {
-        BackHandler { viewModel.setSearchActive(false) }
+        BackHandler(enabled = allowDialogs) { viewModel.setSearchActive(false) }
         GlobalSearchOverlay(
             state = state,
             onQueryChange = { viewModel.updateSearchQuery(it) },
@@ -232,7 +322,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
     val density = LocalDensity.current
 
     // Handle Back button within sub-folders or tabs; absorb during active world glide
-    BackHandler(enabled = portalController.isWorldGliding || state.openFolder != null || state.selectedTab != MainTab.HOME) {
+    BackHandler(enabled = allowDialogs && (portalController.isWorldGliding || state.openFolder != null || state.selectedTab != MainTab.HOME)) {
         if (portalController.isWorldGliding) return@BackHandler
         if (state.openFolder != null) {
             viewModel.openFolder(null)
@@ -362,7 +452,13 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
     val displayTab by remember {
         derivedStateOf { mainTabs[mainPagerState.targetPage] }
     }
-    val pageUiState = remember(state) { state.copy(selectedTab = MainTab.HOME) }
+    // Normalize isPinLocked = false so HomeScreen/pages do not recompose when unlocking
+    val pageUiState = remember(state) {
+        state.copy(
+            selectedTab = MainTab.HOME,
+            isPinLocked = false
+        )
+    }
     val layoutDirection = LocalLayoutDirection.current
     val homeHeaderScrollState = rememberHomeHeaderScrollState()
     val headerHeightDp by remember(density) {
@@ -412,7 +508,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                 ) {
                     HorizontalPager(
                         state = mainPagerState,
-                        beyondViewportPageCount = 4,
+                        beyondViewportPageCount = pagerBeyondViewportCount,
                         userScrollEnabled = !portalController.isLiftedOrFlying && !blockMainTabSwipe,
                         modifier = Modifier.fillMaxSize()
                     ) { page ->
@@ -553,7 +649,8 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                                     onRestoreNote = { viewModel.restoreNote(it) },
                                     onDeleteNotePermanently = { viewModel.deleteNotePermanently(it) },
                                     onClearAllData = { viewModel.clearAllPersonalData() },
-                                    onCheckUpdate = { viewModel.checkForAppUpdate(manual = true) }
+                                    onCheckUpdate = { viewModel.checkForAppUpdate(manual = true) },
+                                    onUpdatePinCode = { viewModel.updatePinCode(it) }
                                 )
                             }
                         }
@@ -647,7 +744,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
         )
     }
 
-    if (state.isCreateSheetOpen) {
+    if (allowDialogs && state.isCreateSheetOpen) {
         OneDriveCreateFabSheet(
             state = state,
             onDismiss = { viewModel.setCreateSheetOpen(false) },
@@ -674,7 +771,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
         )
     }
 
-    if (showNotificationSheet) {
+    if (allowDialogs && showNotificationSheet) {
         DailyNotificationSheet(
             missions = dailyMissions,
             isEnglish = state.isEnglish,
@@ -689,7 +786,7 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
         )
     }
 
-    if (showQuickCreateGoalDialog) {
+    if (allowDialogs && showQuickCreateGoalDialog) {
         PlanGoalEditorDialog(
             initialGoal = GoalEntity(title = "", scope = GoalScope.DAILY.name),
             isEnglish = state.isEnglish,
@@ -701,7 +798,8 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
         )
     }
 
-    state.availableUpdate?.let { update ->
+    if (allowDialogs) {
+        state.availableUpdate?.let { update ->
         val dlState = state.updateDownloadState
         val isDownloading = dlState is UpdateDownloadState.Downloading
         AlertDialog(
@@ -773,9 +871,11 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                 }
             }
         )
+        }
     }
 
-    state.pendingFolderInspection?.let { inspection ->
+    if (allowDialogs) {
+        state.pendingFolderInspection?.let { inspection ->
         var selectedDocIds by remember(inspection.treeUri) {
             mutableStateOf(inspection.subfolders.map { it.docId }.toSet())
         }
@@ -868,5 +968,6 @@ private fun DaySpaceRoot(viewModel: DaySpaceViewModel) {
                 }
             }
         )
+    }
     }
 }

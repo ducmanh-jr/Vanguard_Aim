@@ -1,11 +1,15 @@
 package com.dayspace.app.presentation.screens
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,11 +83,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -124,7 +131,11 @@ import com.dayspace.app.ui.components.DaySpaceSafeImage
 import com.dayspace.app.ui.components.FeedMediaRenderer
 import com.dayspace.app.ui.components.HomeHeaderScrollState
 import com.dayspace.app.ui.components.OneDriveProgressBar
+import com.dayspace.app.ui.components.buildLinkifiedAnnotatedString
 import com.dayspace.app.ui.components.decodeFeedMediaPaths
+import com.dayspace.app.ui.components.extractTextLinks
+import com.dayspace.app.ui.components.findUrlAtTapOffset
+import com.dayspace.app.ui.components.openExternalLink
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.io.File
@@ -2838,27 +2849,75 @@ private fun ExpandableFeedText(
     modifier: Modifier = Modifier,
     onClickWhenNotExpanded: (() -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val linkColor = MaterialTheme.colorScheme.primary
     var expanded by remember(text) { mutableStateOf(false) }
     var hasOverflow by remember(text) { mutableStateOf(false) }
+    val hasLinks = remember(text) { extractTextLinks(text).isNotEmpty() }
+    val annotatedText = remember(text, linkColor, hasLinks) {
+        if (hasLinks) buildLinkifiedAnnotatedString(text, linkColor) else null
+    }
+    var textLayoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
 
     Column(modifier = modifier) {
-        Text(
-            text = text,
-            style = style,
-            color = color,
-            maxLines = if (expanded) Int.MAX_VALUE else collapsedMaxLines,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { result ->
-                if (!expanded) {
-                    hasOverflow = result.hasVisualOverflow
+        if (annotatedText != null) {
+            Text(
+                text = annotatedText,
+                style = style,
+                color = color,
+                maxLines = if (expanded) Int.MAX_VALUE else collapsedMaxLines,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { result ->
+                    textLayoutResult = result
+                    if (!expanded) {
+                        hasOverflow = result.hasVisualOverflow
+                    }
+                },
+                modifier = Modifier.pointerInput(annotatedText, onClickWhenNotExpanded, isEnglish) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        val up = waitForUpOrCancellation()
+                        if (up != null && !up.isConsumed) {
+                            val clickedUrl = textLayoutResult?.let { layout ->
+                                findUrlAtTapOffset(annotatedText, layout, up.position)
+                            }
+                            if (clickedUrl != null) {
+                                up.consume()
+                                val opened = openExternalLink(context, clickedUrl)
+                                if (!opened) {
+                                    Toast.makeText(
+                                        context,
+                                        if (isEnglish) "Unable to open link" else "Không thể mở liên kết",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            } else if (onClickWhenNotExpanded != null) {
+                                up.consume()
+                                onClickWhenNotExpanded()
+                            }
+                        }
+                    }
                 }
-            },
-            modifier = if (onClickWhenNotExpanded != null) {
-                Modifier.clickable(onClick = onClickWhenNotExpanded)
-            } else {
-                Modifier
-            }
-        )
+            )
+        } else {
+            Text(
+                text = text,
+                style = style,
+                color = color,
+                maxLines = if (expanded) Int.MAX_VALUE else collapsedMaxLines,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { result ->
+                    if (!expanded) {
+                        hasOverflow = result.hasVisualOverflow
+                    }
+                },
+                modifier = if (onClickWhenNotExpanded != null) {
+                    Modifier.clickable(onClick = onClickWhenNotExpanded)
+                } else {
+                    Modifier
+                }
+            )
+        }
         if (hasOverflow || expanded) {
             Spacer(modifier = Modifier.height(2.dp))
             Text(

@@ -38,6 +38,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
+internal fun normalizePinInput(raw: String): String = raw.filter { it.isDigit() }.take(6)
+
+internal fun isValidSavedPin(pin: String): Boolean = pin.length == 6 && pin.all { it.isDigit() }
+
 sealed interface JournalEditorTarget {
     val dateKey: String
     data class NewForDate(override val dateKey: String) : JournalEditorTarget
@@ -55,6 +59,7 @@ data class DaySpaceUiState(
     val isAccountSheetOpen: Boolean = false,
     val isPinLocked: Boolean = false,
     val isSettingsLoaded: Boolean = false,
+    val hasPinLockHint: Boolean = false,
     val tasks: List<TaskEntity> = emptyList(),
     val journals: List<DailyJournalEntity> = emptyList(),
     val feedPosts: List<FeedPostEntity> = emptyList(),
@@ -83,6 +88,7 @@ data class DaySpaceUiState(
 class DaySpaceViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = DaySpaceRepository(application)
     private val uiPrefs = application.getSharedPreferences("dayspace_ui_prefs", Context.MODE_PRIVATE)
+    private val initialHasPinLockHint = uiPrefs.getBoolean("has_pin_lock", false)
 
     private val _selectedTab = MutableStateFlow(MainTab.HOME)
     private val _openFolder = MutableStateFlow<UtilityFolderType?>(null)
@@ -109,6 +115,11 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             runCatching {
                 val currentSettings = repo.getSettingsOnce()
+                val hasPin = isValidSavedPin(currentSettings.pinCode)
+                uiPrefs.edit().putBoolean("has_pin_lock", hasPin).apply()
+                if (!hasPin) {
+                    _isPinUnlocked.value = true
+                }
                 _isSettingsLoaded.value = true
                 DailyNotificationManager.scheduleAll(getApplication(), currentSettings)
                 repo.cleanupOrphanedStorage()
@@ -202,8 +213,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             isSearchActive = ui.searchActive,
             isCreateSheetOpen = modal.createOpen,
             isAccountSheetOpen = modal.accountOpen,
-            isPinLocked = modal.settingsLoaded && settings.pinCode.length == 6 && !modal.pinUnlocked,
+            isPinLocked = modal.settingsLoaded && isValidSavedPin(settings.pinCode) && !modal.pinUnlocked,
             isSettingsLoaded = modal.settingsLoaded,
+            hasPinLockHint = if (modal.settingsLoaded) isValidSavedPin(settings.pinCode) else initialHasPinLockHint,
             tasks = core.tasks,
             journals = core.journals,
             feedPosts = core.feedPosts,
@@ -226,7 +238,11 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             pendingFolderInspection = modal.pendingFolderInspection,
             hiddenHomeFeedKeys = modal.hiddenHomeFeedKeys
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DaySpaceUiState())
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        DaySpaceUiState(hasPinLockHint = initialHasPinLockHint)
+    )
 
     fun selectTab(tab: MainTab) {
         _selectedTab.value = tab
@@ -687,7 +703,27 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             val current = repo.getSettingsOnce()
             val updated = transform(current)
             repo.updateSettings(updated)
+            uiPrefs.edit().putBoolean("has_pin_lock", isValidSavedPin(updated.pinCode)).apply()
             DailyNotificationManager.scheduleAll(getApplication(), updated)
+        }
+    }
+
+    fun updatePinCode(rawPin: String) {
+        val normalized = normalizePinInput(rawPin)
+        if (normalized.isNotEmpty() && !isValidSavedPin(normalized)) return
+        _isPinUnlocked.value = true
+        viewModelScope.launch {
+            val current = repo.getSettingsOnce()
+            val updated = current.copy(pinCode = normalized)
+            repo.updateSettings(updated)
+            uiPrefs.edit().putBoolean("has_pin_lock", isValidSavedPin(normalized)).apply()
+            val isEn = current.language == AppLanguage.EN.code
+            postFeedback(
+                when {
+                    isValidSavedPin(normalized) -> if (isEn) "Security PIN saved" else "Đã bật khóa mật khẩu 6 số"
+                    else -> if (isEn) "Security PIN removed" else "Đã hủy đặt mật khẩu"
+                }
+            )
         }
     }
 
@@ -720,6 +756,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             runCatching { repo.importFullBackupFromZip(sourceUri, replaceExisting) }
                 .onSuccess { count ->
                     _storageBytes.value = repo.getImageStorageBytes()
+                    uiPrefs.edit().putBoolean("has_pin_lock", isValidSavedPin(repo.getSettingsOnce().pinCode)).apply()
                     postFeedback("Đã khôi phục $count mục và toàn bộ ảnh")
                 }
                 .onFailure { postFeedback("Tệp sao lưu .zip không hợp lệ") }
@@ -729,7 +766,10 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun importBackupJson(json: String) {
         viewModelScope.launch {
             runCatching { repo.importBackupJson(json) }
-                .onSuccess { count -> postFeedback("Đã khôi phục $count mục") }
+                .onSuccess { count ->
+                    uiPrefs.edit().putBoolean("has_pin_lock", isValidSavedPin(repo.getSettingsOnce().pinCode)).apply()
+                    postFeedback("Đã khôi phục $count mục")
+                }
                 .onFailure { postFeedback("Tệp sao lưu không hợp lệ") }
         }
     }
@@ -737,6 +777,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun clearAllPersonalData() {
         viewModelScope.launch {
             repo.clearAllPersonalData()
+            _isPinUnlocked.value = true
+            uiPrefs.edit().putBoolean("has_pin_lock", false).apply()
             _storageBytes.value = 0L
             postFeedback("Đã xóa toàn bộ dữ liệu cá nhân")
         }
