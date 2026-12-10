@@ -110,6 +110,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import coil3.compose.AsyncImage
+import com.dayspace.app.R
 import com.dayspace.app.data.database.CalendarEventEntity
 import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.ExpenseEntity
@@ -132,10 +133,13 @@ import com.dayspace.app.domain.model.matchesSearchTags
 import com.dayspace.app.domain.model.matchesSearchTerms
 import com.dayspace.app.domain.model.parseSearchQuery
 import com.dayspace.app.presentation.DaySpaceUiState
+import com.dayspace.app.ui.components.DaySpaceLottieAnimation
 import com.dayspace.app.ui.components.DaySpaceSafeImage
 import com.dayspace.app.ui.components.FeedMediaLayoutStyle
 import com.dayspace.app.ui.components.FeedMediaRenderer
 import com.dayspace.app.ui.components.OneDriveFileRow
+import com.dayspace.app.ui.components.StaggeredItemReveal
+import com.dayspace.app.ui.components.bouncyPress
 import com.dayspace.app.ui.components.decodeFeedMediaPaths
 import com.dayspace.app.ui.components.encodeFeedMediaPaths
 import com.dayspace.app.ui.theme.DaySpaceTheme
@@ -289,29 +293,34 @@ fun OneDriveCreateFabSheet(
                         CreatePickerRow(
                             icon = Icons.Filled.Flag,
                             title = if (isEn) "New Goal" else "Tạo mục tiêu mới",
-                            subtitle = if (isEn) "Break into actionable steps" else "Chia nhỏ thành từng bước dễ thực hiện"
+                            subtitle = if (isEn) "Break into actionable steps" else "Chia nhỏ thành từng bước dễ thực hiện",
+                            staggerIndex = 0
                         ) { activeDialog = CreateActionType.GOAL }
                         CreatePickerRow(
                             icon = Icons.Filled.Repeat,
                             title = if (isEn) "Daily Habit" else "Thói quen hằng ngày",
-                            subtitle = if (isEn) "Build streaks with 1-tap check-in" else "Theo dõi chuỗi check-in mỗi ngày"
+                            subtitle = if (isEn) "Build streaks with 1-tap check-in" else "Theo dõi chuỗi check-in mỗi ngày",
+                            staggerIndex = 1
                         ) { activeDialog = CreateActionType.HABIT }
                         CreatePickerRow(
                             icon = Icons.Filled.Event,
                             title = if (isEn) "Schedule Event" else "Thêm sự kiện / Lịch hẹn",
-                            subtitle = if (isEn) "Pin to calendar & timeline" else "Hiển thị trên lịch Tháng và dòng thời gian"
+                            subtitle = if (isEn) "Pin to calendar & timeline" else "Hiển thị trên lịch Tháng và dòng thời gian",
+                            staggerIndex = 2
                         ) { activeDialog = CreateActionType.EVENT }
                         CreatePickerRow(
                             icon = Icons.Filled.TaskAlt,
                             title = if (isEn) "New Task" else "Công việc mới",
-                            subtitle = if (isEn) "Quick to-do with deadline & priority" else "Đầu việc có hạn chót và mức ưu tiên"
+                            subtitle = if (isEn) "Quick to-do with deadline & priority" else "Đầu việc có hạn chót và mức ưu tiên",
+                            staggerIndex = 3
                         ) { activeDialog = CreateActionType.TASK }
                     }
                     MainTab.PHOTOS -> {
                         CreatePickerRow(
                             icon = Icons.Filled.AddPhotoAlternate,
                             title = if (isEn) "Import Multiple Photos" else "Chọn nhiều ảnh từ thư viện",
-                            subtitle = if (isEn) "Batch upload straight to Gallery" else "Thêm nhanh hàng loạt ảnh vào Bộ sưu tập"
+                            subtitle = if (isEn) "Batch upload straight to Gallery" else "Thêm nhanh hàng loạt ảnh vào Bộ sưu tập",
+                            staggerIndex = 0
                         ) {
                             multiPhotoPicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -320,7 +329,8 @@ fun OneDriveCreateFabSheet(
                         CreatePickerRow(
                             icon = Icons.Filled.AddPhotoAlternate,
                             title = if (isEn) "Single Photo with Caption" else "Chọn 1 ảnh (kèm chú thích & thẻ)",
-                            subtitle = if (isEn) "Organize into a Board with tags" else "Gắn vào Bảng riêng và thêm #tag"
+                            subtitle = if (isEn) "Organize into a Board with tags" else "Gắn vào Bảng riêng và thêm #tag",
+                            staggerIndex = 1
                         ) {
                             photoPicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -329,7 +339,8 @@ fun OneDriveCreateFabSheet(
                         CreatePickerRow(
                             icon = Icons.Filled.CameraAlt,
                             title = if (isEn) "Take Photo" else "Chụp ảnh mới bằng Camera",
-                            subtitle = if (isEn) "Capture & save directly" else "Chụp nhanh và lưu vào Bộ sưu tập"
+                            subtitle = if (isEn) "Capture & save directly" else "Chụp nhanh và lưu vào Bộ sưu tập",
+                            staggerIndex = 2
                         ) {
                             val hasCam = ContextCompat.checkSelfPermission(
                                 context,
@@ -341,7 +352,8 @@ fun OneDriveCreateFabSheet(
                         CreatePickerRow(
                             icon = Icons.Filled.CreateNewFolder,
                             title = if (isEn) "Import Folder as Board" else "Tải thư mục ảnh thành Bảng",
-                            subtitle = if (isEn) "Auto-create Boards from folders" else "Tự động phân bảng theo từng thư mục con"
+                            subtitle = if (isEn) "Auto-create Boards from folders" else "Tự động phân bảng theo từng thư mục con",
+                            staggerIndex = 3
                         ) {
                             folderPicker.launch(null)
                         }
@@ -350,12 +362,14 @@ fun OneDriveCreateFabSheet(
                         CreatePickerRow(
                             icon = Icons.Filled.TaskAlt,
                             title = if (isEn) "New Task" else "Công việc mới",
-                            subtitle = if (isEn) "Set priority, deadline & category" else "Đặt ưu tiên, hạn hoàn thành và danh mục"
+                            subtitle = if (isEn) "Set priority, deadline & category" else "Đặt ưu tiên, hạn hoàn thành và danh mục",
+                            staggerIndex = 0
                         ) { activeDialog = CreateActionType.TASK }
                         CreatePickerRow(
                             icon = Icons.Filled.Book,
                             title = if (isEn) "Write Today's Journal" else "Viết nhật ký hôm nay",
-                            subtitle = if (isEn) "Capture thoughts & highlights" else "Ghi lại cảm nhận và thành tựu trong ngày"
+                            subtitle = if (isEn) "Capture thoughts & highlights" else "Ghi lại cảm nhận và thành tựu trong ngày",
+                            staggerIndex = 1
                         ) {
                             onDismiss()
                             onOpenJournalToday()
@@ -363,29 +377,34 @@ fun OneDriveCreateFabSheet(
                         CreatePickerRow(
                             icon = Icons.Filled.Description,
                             title = if (isEn) "Note / List / Reminder" else "Ghi chú / Mua sắm / Việc cần nhớ",
-                            subtitle = if (isEn) "Clean distraction-free note editor" else "Soạn ghi chú nhanh hoặc danh sách cần nhớ"
+                            subtitle = if (isEn) "Clean distraction-free note editor" else "Soạn ghi chú nhanh hoặc danh sách cần nhớ",
+                            staggerIndex = 2
                         ) { activeDialog = CreateActionType.NOTE }
                         CreatePickerRow(
                             icon = Icons.Filled.AttachMoney,
                             title = if (isEn) "Expense / Income" else "Ghi nhận thu / chi",
-                            subtitle = if (isEn) "Track spending clearly" else "Theo dõi khoản thu và chi tiêu cá nhân"
+                            subtitle = if (isEn) "Track spending clearly" else "Theo dõi khoản thu và chi tiêu cá nhân",
+                            staggerIndex = 3
                         ) { activeDialog = CreateActionType.EXPENSE }
                     }
                     else -> {
                         CreatePickerRow(
                             icon = Icons.Filled.EditNote,
                             title = if (isEn) "New Post" else "Đăng tin mới",
-                            subtitle = if (isEn) "Share status, thoughts & photos to Home" else "Chia sẻ trạng thái, cảm nghĩ & ảnh lên Trang chủ"
+                            subtitle = if (isEn) "Share status, thoughts & photos to Home" else "Chia sẻ trạng thái, cảm nghĩ & ảnh lên Trang chủ",
+                            staggerIndex = 0
                         ) { activeDialog = CreateActionType.POST }
                         CreatePickerRow(
                             icon = Icons.Filled.TaskAlt,
                             title = if (isEn) "New Task" else "Công việc mới",
-                            subtitle = if (isEn) "Create to-do with deadline & priority" else "Tạo nhanh đầu việc cần làm hôm nay"
+                            subtitle = if (isEn) "Create to-do with deadline & priority" else "Tạo nhanh đầu việc cần làm hôm nay",
+                            staggerIndex = 1
                         ) { activeDialog = CreateActionType.TASK }
                         CreatePickerRow(
                             icon = Icons.Filled.Book,
                             title = if (isEn) "Write Journal" else "Viết nhật ký mới",
-                            subtitle = if (isEn) "Reflect on today's moments" else "Lưu lại nhật ký và bài học hôm nay"
+                            subtitle = if (isEn) "Reflect on today's moments" else "Lưu lại nhật ký và bài học hôm nay",
+                            staggerIndex = 2
                         ) {
                             onDismiss()
                             onOpenJournalToday()
@@ -393,22 +412,26 @@ fun OneDriveCreateFabSheet(
                         CreatePickerRow(
                             icon = Icons.Filled.Description,
                             title = if (isEn) "Quick Note" else "Ghi chú nhanh",
-                            subtitle = if (isEn) "Notes, shopping list or reminder" else "Ghi chú, mua sắm hoặc việc cần nhớ"
+                            subtitle = if (isEn) "Notes, shopping list or reminder" else "Ghi chú, mua sắm hoặc việc cần nhớ",
+                            staggerIndex = 3
                         ) { activeDialog = CreateActionType.NOTE }
                         CreatePickerRow(
                             icon = Icons.Filled.AttachMoney,
                             title = if (isEn) "Expense / Income" else "Ghi nhận thu / chi",
-                            subtitle = if (isEn) "Log a personal transaction" else "Cập nhật nhanh số dư chi tiêu"
+                            subtitle = if (isEn) "Log a personal transaction" else "Cập nhật nhanh số dư chi tiêu",
+                            staggerIndex = 4
                         ) { activeDialog = CreateActionType.EXPENSE }
                         CreatePickerRow(
                             icon = Icons.Filled.Flag,
                             title = if (isEn) "Create Goal" else "Tạo mục tiêu",
-                            subtitle = if (isEn) "Plan a daily or long-term target" else "Thiết lập kế hoạch ngày hoặc dài hạn"
+                            subtitle = if (isEn) "Plan a daily or long-term target" else "Thiết lập kế hoạch ngày hoặc dài hạn",
+                            staggerIndex = 5
                         ) { activeDialog = CreateActionType.GOAL }
                         CreatePickerRow(
                             icon = Icons.Filled.AddPhotoAlternate,
                             title = if (isEn) "Add Photo to Gallery" else "Thêm ảnh vào Bộ sưu tập",
-                            subtitle = if (isEn) "Pin with title, caption & board" else "Chọn ảnh, đặt chú thích và gắn vào Bảng"
+                            subtitle = if (isEn) "Pin with title, caption & board" else "Chọn ảnh, đặt chú thích và gắn vào Bảng",
+                            staggerIndex = 6
                         ) {
                             photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
@@ -541,46 +564,50 @@ private fun CreatePickerRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    staggerIndex: Int = 0,
     onClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
+    StaggeredItemReveal(index = staggerIndex) {
+        Row(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .bouncyPress(pressedScale = 0.97f)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = DaySpaceTheme.colors.textPrimary,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = DaySpaceTheme.colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = DaySpaceTheme.colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = DaySpaceTheme.colors.textPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = DaySpaceTheme.colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DaySpaceTheme.colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -1987,6 +2014,10 @@ fun GlobalSearchOverlay(
                             text = if (isEn) "Command Palette & Global Search" else "Tìm kiếm & Lệnh lọc nhanh (Command Palette)",
                             style = MaterialTheme.typography.titleSmall,
                             color = DaySpaceTheme.colors.textPrimary
+                        )
+                        DaySpaceLottieAnimation(
+                            rawRes = R.raw.lottie_empty_space,
+                            size = 74.dp
                         )
                         Text(
                             text = if (isEn) {

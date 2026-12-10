@@ -1,6 +1,14 @@
 package com.dayspace.app.presentation.screens
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayspace.app.domain.model.DevToolboxEngine
 import com.dayspace.app.ui.components.CodeBlockCard
+import com.dayspace.app.ui.components.LocalReduceMotion
 import com.dayspace.app.ui.theme.DaySpaceTheme
 
 private enum class DevToolTab(val labelVi: String, val labelEn: String) {
@@ -103,50 +112,63 @@ fun DevToolboxContent(
         }
 
         item {
-            when (selectedTool) {
-                DevToolTab.JSON -> JsonToolSection(
-                    isEnglish = isEnglish,
-                    onCopy = { copyText(it) },
-                    onSaveSnippet = { code ->
-                        onSaveAsSnippet(
-                            if (isEnglish) "JSON Payload" else "JSON Payload đã format",
-                            "```json\n$code\n```",
-                            "#json #api"
-                        )
+            val reduceMotion = LocalReduceMotion.current
+            AnimatedContent(
+                targetState = selectedTool,
+                transitionSpec = {
+                    if (reduceMotion) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    } else {
+                        fadeIn(tween(200)) togetherWith fadeOut(tween(150))
                     }
-                )
+                },
+                label = "devToolTabTransition"
+            ) { tab ->
+                when (tab) {
+                    DevToolTab.JSON -> JsonToolSection(
+                        isEnglish = isEnglish,
+                        onCopy = { copyText(it) },
+                        onSaveSnippet = { code ->
+                            onSaveAsSnippet(
+                                if (isEnglish) "JSON Payload" else "JSON Payload đã format",
+                                "```json\n$code\n```",
+                                "#json #api"
+                            )
+                        }
+                    )
 
-                DevToolTab.JWT -> JwtToolSection(
-                    isEnglish = isEnglish,
-                    onCopy = { copyText(it) }
-                )
+                    DevToolTab.JWT -> JwtToolSection(
+                        isEnglish = isEnglish,
+                        onCopy = { copyText(it) }
+                    )
 
-                DevToolTab.CODEC -> CodecToolSection(
-                    isEnglish = isEnglish,
-                    onCopy = { copyText(it) }
-                )
+                    DevToolTab.CODEC -> CodecToolSection(
+                        isEnglish = isEnglish,
+                        onCopy = { copyText(it) }
+                    )
 
-                DevToolTab.EPOCH -> EpochToolSection(
-                    isEnglish = isEnglish,
-                    onCopy = { copyText(it) }
-                )
+                    DevToolTab.EPOCH -> EpochToolSection(
+                        isEnglish = isEnglish,
+                        onCopy = { copyText(it) }
+                    )
 
-                DevToolTab.REGEX -> RegexToolSection(
-                    isEnglish = isEnglish,
-                    onCopy = { copyText(it) },
-                    onSaveSnippet = { pattern ->
-                        onSaveAsSnippet(
-                            "Regex: $pattern",
-                            "```regex\n$pattern\n```",
-                            "#regex"
-                        )
-                    }
-                )
+                    DevToolTab.REGEX -> RegexToolSection(
+                        isEnglish = isEnglish,
+                        onCopy = { copyText(it) },
+                        onSaveSnippet = { pattern ->
+                            onSaveAsSnippet(
+                                "Regex: $pattern",
+                                "```regex\n$pattern\n```",
+                                "#regex"
+                            )
+                        }
+                    )
 
-                DevToolTab.GENERATOR -> GeneratorToolSection(
-                    isEnglish = isEnglish,
-                    onCopy = { copyText(it) }
-                )
+                    DevToolTab.GENERATOR -> GeneratorToolSection(
+                        isEnglish = isEnglish,
+                        onCopy = { copyText(it) }
+                    )
+                }
             }
         }
     }
@@ -215,34 +237,47 @@ private fun JsonToolSection(
             ) { Text(if (isEnglish) "Clear" else "Xóa") }
         }
 
-        errorText?.let { err ->
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = err,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.padding(12.dp)
-                )
+        val reduceMotion = LocalReduceMotion.current
+        AnimatedVisibility(
+            visible = errorText != null,
+            enter = if (reduceMotion) fadeIn(tween(0)) else expandVertically(tween(200)) + fadeIn(tween(180)),
+            exit = if (reduceMotion) fadeOut(tween(0)) else shrinkVertically(tween(150)) + fadeOut(tween(120))
+        ) {
+            errorText?.let { err ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = err,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
         }
 
-        if (output.isNotBlank()) {
-            CodeBlockCard(language = "json", code = output, isEnglish = isEnglish)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { onCopy(output) }) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isEnglish) "Copy" else "Sao chép")
-                }
-                OutlinedButton(onClick = { onSaveSnippet(output) }) {
-                    Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isEnglish) "Save Snippet" else "Lưu Snippet")
+        AnimatedVisibility(
+            visible = output.isNotBlank(),
+            enter = if (reduceMotion) fadeIn(tween(0)) else expandVertically(tween(220)) + fadeIn(tween(200)),
+            exit = if (reduceMotion) fadeOut(tween(0)) else shrinkVertically(tween(160)) + fadeOut(tween(140))
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CodeBlockCard(language = "json", code = output, isEnglish = isEnglish)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onCopy(output) }) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isEnglish) "Copy" else "Sao chép")
+                    }
+                    OutlinedButton(onClick = { onSaveSnippet(output) }) {
+                        Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isEnglish) "Save Snippet" else "Lưu Snippet")
+                    }
                 }
             }
         }

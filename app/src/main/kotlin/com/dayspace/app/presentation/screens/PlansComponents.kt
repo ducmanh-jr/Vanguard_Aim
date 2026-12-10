@@ -94,6 +94,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dayspace.app.R
 import com.dayspace.app.data.database.CalendarEventEntity
 import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.HabitEntity
@@ -109,6 +110,10 @@ import com.dayspace.app.domain.model.scheduledDaysSet
 import com.dayspace.app.domain.model.withProgressPercent
 import com.dayspace.app.domain.model.withSteps
 import com.dayspace.app.domain.model.withToggledStep
+import com.dayspace.app.ui.components.AnimatedCheckBurst
+import com.dayspace.app.ui.components.AnimatedCounterText
+import com.dayspace.app.ui.components.DaySpaceLottieAnimation
+import com.dayspace.app.ui.components.bouncyPress
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import java.time.DayOfWeek
 import java.time.Instant
@@ -453,16 +458,18 @@ internal fun PlansEmptyStateCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)),
+                    .size(78.dp),
                 contentAlignment = Alignment.Center
             ) {
+                DaySpaceLottieAnimation(
+                    rawRes = R.raw.lottie_empty_space,
+                    size = 78.dp
+                )
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -484,7 +491,8 @@ internal fun PlansEmptyStateCard(
             Button(
                 onClick = onCtaClick,
                 shape = RoundedCornerShape(22.dp),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                modifier = Modifier.bouncyPress(0.95f)
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
@@ -1143,12 +1151,20 @@ internal fun FocusGoalHeroCard(
                     }
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                AnimatedProgressRing(
-                    progressPercent = goal.progressPercent,
-                    size = 54.dp,
-                    strokeWidth = 5.dp,
-                    activeColor = if (goal.progressPercent >= 100) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary
-                )
+                if (goal.progressPercent >= 100) {
+                    DaySpaceLottieAnimation(
+                        rawRes = R.raw.lottie_success_check,
+                        size = 54.dp,
+                        iterations = 1
+                    )
+                } else {
+                    AnimatedProgressRing(
+                        progressPercent = goal.progressPercent,
+                        size = 54.dp,
+                        strokeWidth = 5.dp,
+                        activeColor = MaterialTheme.colorScheme.primary
+                    )
+                }
                 IconButton(onClick = onMoreClick, modifier = Modifier.size(28.dp)) {
                     Icon(
                         Icons.Filled.MoreVert,
@@ -1268,12 +1284,20 @@ internal fun GoalDetailModalSheet(
                         color = DaySpaceTheme.colors.textPrimary
                     )
                 }
-                AnimatedProgressRing(
-                    progressPercent = goal.progressPercent,
-                    size = 54.dp,
-                    strokeWidth = 5.dp,
-                    activeColor = if (goal.progressPercent >= 100) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary
-                )
+                if (goal.progressPercent >= 100) {
+                    DaySpaceLottieAnimation(
+                        rawRes = R.raw.lottie_success_check,
+                        size = 54.dp,
+                        iterations = 1
+                    )
+                } else {
+                    AnimatedProgressRing(
+                        progressPercent = goal.progressPercent,
+                        size = 54.dp,
+                        strokeWidth = 5.dp,
+                        activeColor = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
 
             if (goal.description.isNotBlank()) {
@@ -1529,6 +1553,7 @@ internal fun MinimalWhiteHabitCard(
                 Box(
                     modifier = Modifier
                         .size(38.dp)
+                        .bouncyPress(pressedScale = 0.88f)
                         .graphicsLayer {
                             scaleX = checkScale
                             scaleY = checkScale
@@ -1544,12 +1569,17 @@ internal fun MinimalWhiteHabitCard(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = if (isDoneToday) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                        contentDescription = "Toggle habit",
-                        tint = if (isDoneToday) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    AnimatedCheckBurst(
+                        checked = isDoneToday,
+                        tint = DaySpaceTheme.colors.success
+                    ) {
+                        Icon(
+                            imageVector = if (isDoneToday) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                            contentDescription = "Toggle habit",
+                            tint = if (isDoneToday) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -1585,8 +1615,8 @@ internal fun MinimalWhiteHabitCard(
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = "$streak",
+                        AnimatedCounterText(
+                            value = "$streak",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = if (streak > 0) DaySpaceTheme.colors.warning else DaySpaceTheme.colors.textSecondary
@@ -1643,6 +1673,7 @@ internal fun MinimalWhiteHabitCard(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .weight(1f)
+                            .bouncyPress(pressedScale = 0.88f)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

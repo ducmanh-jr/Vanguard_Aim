@@ -11,6 +11,15 @@ import com.dayspace.app.data.notification.DailyNotificationManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,6 +92,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -93,9 +103,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayspace.app.data.database.AppSettingsEntity
 import com.dayspace.app.data.database.NoteEntity
+import com.dayspace.app.R
 import com.dayspace.app.domain.model.AppLanguage
 import com.dayspace.app.domain.model.AppThemeMode
 import com.dayspace.app.presentation.DaySpaceUiState
+import com.dayspace.app.ui.components.DaySpaceLottieAnimation
+import com.dayspace.app.ui.components.DaySpaceMotionSpecs
+import com.dayspace.app.ui.components.LocalReduceMotion
+import com.dayspace.app.ui.components.bouncyPress
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import com.dayspace.app.ui.theme.OneDriveBlue
 import com.dayspace.app.ui.theme.OneDriveErrorRed
@@ -123,18 +138,32 @@ fun MeScreen(
     onCheckUpdate: () -> Unit = {},
     onUpdatePinCode: (String) -> Unit = { pin -> onUpdateSettings { it.copy(pinCode = pin) } },
     onExportMarkdownVault: (Uri) -> Unit = {},
+    onToggleReduceMotion: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    var showBackupDialog by remember { mutableStateOf(false) }
+    var showExportSuccessBanner by remember { mutableStateOf(false) }
+
     val createZipLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip")
-    ) { uri -> if (uri != null) onExportZipBackup(uri) }
+    ) { uri ->
+        if (uri != null) {
+            onExportZipBackup(uri)
+            showExportSuccessBanner = true
+        }
+    }
 
     val createMdVaultLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip")
-    ) { uri -> if (uri != null) onExportMarkdownVault(uri) }
+    ) { uri ->
+        if (uri != null) {
+            onExportMarkdownVault(uri)
+            showExportSuccessBanner = true
+        }
+    }
 
     var replaceOnRestore by remember { mutableStateOf(true) }
     val openZipLauncher = rememberLauncherForActivityResult(
@@ -153,7 +182,6 @@ fun MeScreen(
     var showReminderDialog by remember { mutableStateOf(false) }
     var showPinDialog by remember { mutableStateOf(false) }
     var showTrashDialog by remember { mutableStateOf(false) }
-    var showBackupDialog by remember { mutableStateOf(false) }
     var showHomeWidgetsDialog by remember { mutableStateOf(false) }
     var showClearConfirmDialog by remember { mutableStateOf(false) }
     var showAboutPublisherDialog by remember { mutableStateOf(false) }
@@ -313,6 +341,37 @@ fun MeScreen(
                     selectedKey = settings.language,
                     onSelect = { key -> onUpdateSettings { it.copy(language = key) } }
                 )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.Tune, contentDescription = null, tint = DaySpaceTheme.colors.textSecondary, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = if (isEn) "Motion & Animations" else "Hiệu ứng chuyển động",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = DaySpaceTheme.colors.textPrimary
+                            )
+                            Text(
+                                text = if (state.reduceMotion) {
+                                    if (isEn) "Reduced motion active" else "Đang bật chế độ giảm chuyển động"
+                                } else {
+                                    if (isEn) "Spring physics, blur & confetti active" else "Đang bật hiệu ứng lò xo, kính mờ & pháo giấy"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DaySpaceTheme.colors.textSecondary
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = !state.reduceMotion,
+                        onCheckedChange = { fullMotion -> onToggleReduceMotion(!fullMotion) }
+                    )
+                }
             }
         }
 
@@ -730,13 +789,48 @@ fun MeScreen(
     }
 
     // Backup & Restore Dialog (Full .ZIP + JSON)
+    LaunchedEffect(showBackupDialog) {
+        if (!showBackupDialog) {
+            showExportSuccessBanner = false
+        }
+    }
     if (showBackupDialog) {
         var backupInput by remember { mutableStateOf("") }
         AlertDialog(
-            onDismissRequest = { showBackupDialog = false },
+            onDismissRequest = {
+                showBackupDialog = false
+                showExportSuccessBanner = false
+            },
             title = { Text(if (isEn) "Full Backup & Restore" else "Sao lưu & Khôi phục toàn phần") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AnimatedVisibility(
+                        visible = showExportSuccessBanner,
+                        enter = expandVertically(tween(220)) + fadeIn(tween(200)),
+                        exit = shrinkVertically(tween(160)) + fadeOut(tween(140))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(DaySpaceTheme.colors.success.copy(alpha = 0.12f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            DaySpaceLottieAnimation(
+                                rawRes = R.raw.lottie_success_check,
+                                size = 42.dp,
+                                iterations = 1
+                            )
+                            Text(
+                                text = if (isEn) "Export started! File saved." else "Đã tạo tệp sao lưu thành công!",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = DaySpaceTheme.colors.success
+                            )
+                        }
+                    }
                     Button(
                         onClick = {
                             val name = "dayspace_backup_${java.time.LocalDate.now()}.zip"
@@ -923,6 +1017,7 @@ private fun MeMenuRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .bouncyPress(pressedScale = 0.985f)
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -968,6 +1063,8 @@ fun OneDrivePinLockScreen(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var isUnlocking by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    val reduceMotion = LocalReduceMotion.current
+    val dotsShakeX = remember { Animatable(0f) }
 
     LaunchedEffect(entered, expectedPin) {
         if (entered.length == 6 && !isUnlocking) {
@@ -979,7 +1076,22 @@ fun OneDrivePinLockScreen(
             } else {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 errorMsg = if (isEnglish) "Incorrect PIN, please try again" else "Mã PIN không đúng, vui lòng thử lại"
-                delay(180L)
+                if (!reduceMotion) {
+                    dotsShakeX.snapTo(0f)
+                    dotsShakeX.animateTo(
+                        targetValue = 0f,
+                        animationSpec = keyframes {
+                            durationMillis = 260
+                            -22f at 45
+                            20f at 95
+                            -14f at 145
+                            10f at 195
+                            -4f at 230
+                        }
+                    )
+                } else {
+                    delay(180L)
+                }
                 entered = ""
             }
         }
@@ -1032,13 +1144,25 @@ fun OneDrivePinLockScreen(
                 )
                 Spacer(modifier = Modifier.height(28.dp))
 
-                // 6 circle PIN indicators
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                // 6 circle PIN indicators with spring pop and wrong-PIN shake
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.graphicsLayer { translationX = dotsShakeX.value }
+                ) {
                     repeat(6) { idx ->
                         val filled = idx < entered.length
+                        val dotScale by animateFloatAsState(
+                            targetValue = if (filled) 1.12f else 1f,
+                            animationSpec = if (reduceMotion) tween(0) else DaySpaceMotionSpecs.BouncySpring,
+                            label = "pinDotScale_$idx"
+                        )
                         Box(
                             modifier = Modifier
                                 .size(14.dp)
+                                .graphicsLayer {
+                                    scaleX = dotScale
+                                    scaleY = dotScale
+                                }
                                 .clip(CircleShape)
                                 .background(if (filled) OneDriveBlue else Color.White)
                                 .border(
@@ -1077,6 +1201,7 @@ fun OneDrivePinLockScreen(
                                     "DEL" -> Box(
                                         modifier = Modifier
                                             .size(72.dp)
+                                            .bouncyPress(0.90f)
                                             .clip(CircleShape)
                                             .background(OneDrivePinPadLight)
                                             .testTag("pin_key_DEL")
@@ -1096,6 +1221,7 @@ fun OneDrivePinLockScreen(
                                     else -> Box(
                                         modifier = Modifier
                                             .size(72.dp)
+                                            .bouncyPress(0.90f)
                                             .clip(CircleShape)
                                             .background(OneDrivePinPadLight)
                                             .testTag("pin_key_$key")

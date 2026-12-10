@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -77,6 +78,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dayspace.app.R
 import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.ExpenseEntity
 import com.dayspace.app.data.database.NoteEntity
@@ -86,9 +88,12 @@ import com.dayspace.app.domain.model.TaskPriority
 import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.UtilityFolderType
 import com.dayspace.app.presentation.DaySpaceUiState
+import com.dayspace.app.ui.components.AnimatedCounterText
+import com.dayspace.app.ui.components.DaySpaceLottieAnimation
 import com.dayspace.app.ui.components.OneDriveFileRow
 import com.dayspace.app.ui.components.OneDriveFolderRow
 import com.dayspace.app.ui.components.RichCodeAndLinkText
+import com.dayspace.app.ui.components.StaggeredItemReveal
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import java.text.NumberFormat
 import java.time.Instant
@@ -222,23 +227,25 @@ fun FilesScreen(
                         UtilityFolderType.DEV_TOOLS to if (isEn) "JSON · JWT · Regex · Epoch · UUID" else "JSON · JWT · Regex · Epoch · UUID"
                     )
 
-                    items(UtilityFolderType.entries) { folder ->
-                        OneDriveFolderRow(
-                            title = if (state.isEnglish) folder.titleEn else folder.titleVi,
-                            subtitle = folderCounts[folder] ?: "",
-                            onClick = {
-                                when (folder) {
-                                    UtilityFolderType.GOALS -> onNavigatePlans()
-                                    else -> onOpenFolder(folder)
+                    itemsIndexed(UtilityFolderType.entries) { idx, folder ->
+                        StaggeredItemReveal(index = idx) {
+                            OneDriveFolderRow(
+                                title = if (state.isEnglish) folder.titleEn else folder.titleVi,
+                                subtitle = folderCounts[folder] ?: "",
+                                onClick = {
+                                    when (folder) {
+                                        UtilityFolderType.GOALS -> onNavigatePlans()
+                                        else -> onOpenFolder(folder)
+                                    }
+                                },
+                                onMoreClick = {
+                                    when (folder) {
+                                        UtilityFolderType.GOALS -> onNavigatePlans()
+                                        else -> onOpenFolder(folder)
+                                    }
                                 }
-                            },
-                            onMoreClick = {
-                                when (folder) {
-                                    UtilityFolderType.GOALS -> onNavigatePlans()
-                                    else -> onOpenFolder(folder)
-                                }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
@@ -301,7 +308,7 @@ fun FilesScreen(
                                 else -> if (isEn) "Pending" else "Chưa xong"
                             }
                             val focusBadge = if (task.focusMinutes > 0) " · ${task.focusMinutes}p Deep Work" else ""
-                            Box {
+                            Box(modifier = Modifier.animateItem()) {
                                 OneDriveFileRow(
                                     title = task.title,
                                     subtitle = if (isEn) {
@@ -436,11 +443,21 @@ fun FilesScreen(
                             ) {
                                 Column {
                                     Text(if (isEn) "Income" else "Tổng thu", style = MaterialTheme.typography.bodySmall, color = DaySpaceTheme.colors.textSecondary)
-                                    Text("+${nf.format(totalIncome)}đ", style = MaterialTheme.typography.titleSmall, color = DaySpaceTheme.colors.success, fontWeight = FontWeight.SemiBold)
+                                    AnimatedCounterText(
+                                        value = "+${nf.format(totalIncome)}đ",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = DaySpaceTheme.colors.success,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(if (isEn) "Spent" else "Tổng chi", style = MaterialTheme.typography.bodySmall, color = DaySpaceTheme.colors.textSecondary)
-                                    Text("-${nf.format(totalExpense)}đ", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                                    AnimatedCounterText(
+                                        value = "-${nf.format(totalExpense)}đ",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
                             }
                         }
@@ -532,7 +549,7 @@ fun FilesScreen(
                         }
                     } else {
                         items(filteredSnippets, key = { it.id }) { snippet ->
-                            Column(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.fillMaxWidth().animateItem()) {
                                 OneDriveFileRow(
                                     title = snippet.title,
                                     subtitle = snippet.tags.ifBlank { "Code Snippets" },
@@ -989,12 +1006,21 @@ fun SheetActionRow(
 
 @Composable
 private fun EmptyFolderHint(message: String) {
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(32.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = 32.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(text = message, style = MaterialTheme.typography.bodyMedium, color = DaySpaceTheme.colors.textSecondary)
+        DaySpaceLottieAnimation(
+            rawRes = R.raw.lottie_empty_space,
+            size = 84.dp
+        )
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = DaySpaceTheme.colors.textSecondary
+        )
     }
 }

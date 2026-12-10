@@ -2,6 +2,8 @@ package com.dayspace.app.presentation.screens
 
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -127,11 +129,16 @@ import com.dayspace.app.presentation.components.SpatialPortalController
 import com.dayspace.app.presentation.components.SpatialPortalPayload
 import com.dayspace.app.presentation.components.longPressSheetGesture
 import com.dayspace.app.presentation.components.portalHoldGesture
+import com.dayspace.app.ui.components.AnimatedCheckBurst
+import com.dayspace.app.ui.components.AnimatedStarRatingRow
+import com.dayspace.app.ui.components.DaySpaceMotionSpecs
 import com.dayspace.app.ui.components.DaySpaceSafeImage
 import com.dayspace.app.ui.components.FeedMediaRenderer
 import com.dayspace.app.ui.components.HomeHeaderScrollState
+import com.dayspace.app.ui.components.LocalReduceMotion
 import com.dayspace.app.ui.components.OneDriveProgressBar
 import com.dayspace.app.ui.components.RichCodeAndLinkText
+import com.dayspace.app.ui.components.bouncyPress
 import com.dayspace.app.ui.components.buildLinkifiedAnnotatedString
 import com.dayspace.app.ui.components.decodeFeedMediaPaths
 import com.dayspace.app.ui.components.extractTextLinks
@@ -485,6 +492,7 @@ fun HomeScreen(
             }
         } else {
             items(homeFeedItems, key = { it.stableKey }) { feedItem ->
+                Box(modifier = Modifier.animateItem()) {
                 when (feedItem) {
                     is HomeFeedItem.Post -> {
                         val post = feedItem.post
@@ -691,6 +699,7 @@ fun HomeScreen(
                             onPhotoClick = { onSelectTab(MainTab.PHOTOS) }
                         )
                     }
+                }
                 }
             }
         }
@@ -1932,6 +1941,7 @@ private fun TaskItemFeedPost(
                 color = DaySpaceTheme.colors.surfaceSubtle,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .bouncyPress(0.985f)
                     .clip(RoundedCornerShape(12.dp))
                     .combinedClickable(
                         onClick = onToggle,
@@ -1943,20 +1953,25 @@ private fun TaskItemFeedPost(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = when {
-                                isDone -> Icons.Filled.CheckCircle
-                                isFailed -> Icons.Filled.Cancel
-                                else -> Icons.Filled.RadioButtonUnchecked
-                            },
-                            contentDescription = null,
-                            tint = when {
-                                isDone -> DaySpaceTheme.colors.success
-                                isFailed -> MaterialTheme.colorScheme.error
-                                else -> MaterialTheme.colorScheme.primary
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
+                        AnimatedCheckBurst(
+                            checked = isDone,
+                            tint = DaySpaceTheme.colors.success
+                        ) {
+                            Icon(
+                                imageVector = when {
+                                    isDone -> Icons.Filled.CheckCircle
+                                    isFailed -> Icons.Filled.Cancel
+                                    else -> Icons.Filled.RadioButtonUnchecked
+                                },
+                                contentDescription = null,
+                                tint = when {
+                                    isDone -> DaySpaceTheme.colors.success
+                                    isFailed -> MaterialTheme.colorScheme.error
+                                    else -> MaterialTheme.colorScheme.primary
+                                },
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -2323,6 +2338,7 @@ private fun HabitItemFeedPost(
             color = DaySpaceTheme.colors.surfaceSubtle,
             modifier = Modifier
                 .fillMaxWidth()
+                .bouncyPress(0.985f)
                 .clip(RoundedCornerShape(12.dp))
                 .clickable(onClick = onToggleToday)
         ) {
@@ -2330,12 +2346,17 @@ private fun HabitItemFeedPost(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = if (isDoneToday) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                    contentDescription = null,
-                    tint = if (isDoneToday) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
+                AnimatedCheckBurst(
+                    checked = isDoneToday,
+                    tint = DaySpaceTheme.colors.success
+                ) {
+                    Icon(
+                        imageVector = if (isDoneToday) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (isDoneToday) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -2787,24 +2808,11 @@ private fun TaskReviewDialog(
                     style = MaterialTheme.typography.labelMedium,
                     color = if (isFailed) MaterialTheme.colorScheme.error else DaySpaceTheme.colors.success
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    (1..5).forEach { star ->
-                        IconButton(
-                            onClick = { rating = if (rating == star) 0 else star },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (star <= rating) Icons.Filled.Star else Icons.Filled.StarOutline,
-                                contentDescription = "$star",
-                                tint = if (star <= rating) DaySpaceTheme.colors.folderAmber else DaySpaceTheme.colors.textSecondary,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-                }
+                AnimatedStarRatingRow(
+                    rating = rating,
+                    onSelect = { star -> rating = if (rating == star) 0 else star },
+                    starSize = 28.dp
+                )
                 OutlinedTextField(
                     value = comment,
                     onValueChange = { comment = it },
@@ -2861,8 +2869,13 @@ private fun ExpandableFeedText(
         if (!hasCodeMarkdown && hasLinks) buildLinkifiedAnnotatedString(text, linkColor) else null
     }
     var textLayoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+    val reduceMotion = LocalReduceMotion.current
 
-    Column(modifier = modifier) {
+    Column(
+        modifier = modifier.animateContentSize(
+            animationSpec = tween(durationMillis = if (reduceMotion) 0 else 220)
+        )
+    ) {
         if (hasCodeMarkdown) {
             RichCodeAndLinkText(
                 text = text,

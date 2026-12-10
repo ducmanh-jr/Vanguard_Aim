@@ -62,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -86,6 +87,8 @@ import androidx.compose.ui.unit.dp
 import com.dayspace.app.data.database.CollectionEntity
 import com.dayspace.app.data.database.CollectionImageEntity
 import com.dayspace.app.ui.components.DaySpaceSafeImage
+import com.dayspace.app.ui.components.HeartBurstOverlay
+import com.dayspace.app.ui.components.bouncyPress
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -117,6 +120,7 @@ fun PinDetailOverlay(
     var menuExpanded by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
     var isDismissing by remember { mutableStateOf(false) }
+    var heartBurstCount by remember { mutableIntStateOf(0) }
 
     // Zoom state
     var scale by remember(pin.id) { mutableFloatStateOf(1f) }
@@ -389,6 +393,7 @@ fun PinDetailOverlay(
                                 .align(Alignment.TopStart)
                                 .padding(10.dp)
                                 .size(38.dp)
+                                .bouncyPress(0.88f)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.50f))
                         ) {
@@ -398,6 +403,11 @@ fun PinDetailOverlay(
                                 tint = Color.White
                             )
                         }
+
+                        HeartBurstOverlay(
+                            triggerCount = heartBurstCount,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
 
                     Box(
                         modifier = Modifier
@@ -457,7 +467,11 @@ fun PinDetailOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
-                        onClick = { onUpdateImage(pin.copy(isFavorite = !pin.isFavorite)) }
+                        onClick = {
+                            if (!pin.isFavorite) heartBurstCount++
+                            onUpdateImage(pin.copy(isFavorite = !pin.isFavorite))
+                        },
+                        modifier = Modifier.bouncyPress(0.85f)
                     ) {
                         Icon(
                             imageVector = if (pin.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
@@ -467,7 +481,8 @@ fun PinDetailOverlay(
                         )
                     }
                     IconButton(
-                        onClick = { onUpdateImage(pin.copy(isPinned = !pin.isPinned)) }
+                        onClick = { onUpdateImage(pin.copy(isPinned = !pin.isPinned)) },
+                        modifier = Modifier.bouncyPress(0.85f)
                     ) {
                         Icon(
                             imageVector = if (pin.isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,

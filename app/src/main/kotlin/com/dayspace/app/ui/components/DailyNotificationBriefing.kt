@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dayspace.app.R
 import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.TaskEntity
@@ -236,14 +237,16 @@ fun DailyNotificationSheet(
                 HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
             }
 
-            missions.forEach { mission ->
-                DailyMissionRowCard(
-                    mission = mission,
-                    onClick = {
-                        onDismiss()
-                        onMissionClick(mission.type)
-                    }
-                )
+            missions.forEachIndexed { index, mission ->
+                StaggeredItemReveal(index = index) {
+                    DailyMissionRowCard(
+                        mission = mission,
+                        onClick = {
+                            onDismiss()
+                            onMissionClick(mission.type)
+                        }
+                    )
+                }
             }
         }
     }
@@ -320,26 +323,11 @@ private fun PremiumAllMissionsDoneBanner(isEnglish: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .graphicsLayer {
-                        scaleX = starPulse
-                        scaleY = starPulse
-                    }
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(primaryColor, successColor)
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                FourPointSparkleGlyph(
-                    color = Color.White,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            DaySpaceLottieAnimation(
+                rawRes = R.raw.lottie_success_check,
+                size = 44.dp,
+                iterations = 1
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (isEnglish) "Day Mastered · 3/3 Complete" else "Trọn vẹn 3/3 hôm nay",
@@ -393,6 +381,7 @@ private fun DailyMissionRowCard(
                 shape = RoundedCornerShape(14.dp)
             )
             .clip(RoundedCornerShape(14.dp))
+            .bouncyPress(pressedScale = 0.97f)
             .clickable(onClick = onClick)
     ) {
         Row(

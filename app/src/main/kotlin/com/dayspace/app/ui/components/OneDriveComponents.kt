@@ -95,6 +95,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.ui.theme.DaySpaceTheme
+import com.valentinilk.shimmer.shimmer
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -116,12 +117,13 @@ fun OneDriveTopBar(
     pendingNotificationCount: Int = 0,
     allMissionsCompleted: Boolean = false,
     includeStatusBarPadding: Boolean = true,
+    containerColor: Color = MaterialTheme.colorScheme.background,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(containerColor)
             .then(if (includeStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -414,9 +416,16 @@ fun OneDriveFloatingSearchAndFab(
     searchPlaceholder: String,
     onSearchClick: () -> Unit,
     onFabClick: () -> Unit,
+    isCreateOpen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val reduceMotion = LocalReduceMotion.current
+    val fabRotation by animateFloatAsState(
+        targetValue = if (isCreateOpen && !reduceMotion) 45f else 0f,
+        animationSpec = DaySpaceMotionSpecs.SnappySpring,
+        label = "fabPlusRotation"
+    )
     FloatingActionButton(
         onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -430,11 +439,14 @@ fun OneDriveFloatingSearchAndFab(
             .navigationBarsPadding()
             .padding(end = 16.dp, bottom = 14.dp)
             .size(56.dp)
+            .bouncyPress(0.90f)
     ) {
         Icon(
             imageVector = Icons.Filled.Add,
             contentDescription = "Create",
-            modifier = Modifier.size(26.dp)
+            modifier = Modifier
+                .size(26.dp)
+                .graphicsLayer { rotationZ = fabRotation }
         )
     }
 }
@@ -494,12 +506,13 @@ fun OneDriveBottomNav(
     isEnglish: Boolean,
     onSelectTab: (MainTab) -> Unit,
     selectedTabFractionProvider: () -> Float = { selectedTab.ordinal.toFloat() },
+    containerColor: Color = MaterialTheme.colorScheme.surface,
     modifier: Modifier = Modifier
 ) {
     val tabs = MainTab.entries
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
+        color = containerColor,
         tonalElevation = 0.dp
     ) {
         Column {
@@ -793,6 +806,7 @@ fun OneDriveFolderRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .bouncyPress(0.985f)
             .clickable(onClick = onClick)
             .padding(start = 16.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -849,6 +863,7 @@ fun OneDriveFileRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .bouncyPress(0.985f)
             .then(
                 if (onLongClick != null) {
                     Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -885,6 +900,11 @@ fun OneDriveFileRow(
             )
         }
         if (isStarred) {
+            val starScale by animateFloatAsState(
+                targetValue = 1f,
+                animationSpec = DaySpaceMotionSpecs.BouncySpring,
+                label = "rowStarScale"
+            )
             Icon(
                 imageVector = Icons.Filled.Star,
                 contentDescription = "Starred",
@@ -892,6 +912,10 @@ fun OneDriveFileRow(
                 modifier = Modifier
                     .padding(end = 4.dp)
                     .size(18.dp)
+                    .graphicsLayer {
+                        scaleX = starScale
+                        scaleY = starScale
+                    }
             )
         }
         IconButton(onClick = onMoreClick) {
@@ -943,9 +967,11 @@ fun OneDriveProgressBar(
     progress: Float,
     modifier: Modifier = Modifier
 ) {
+    val reduceMotion = LocalReduceMotion.current
+    val clamped = progress.coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
-        targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+        targetValue = clamped,
+        animationSpec = if (reduceMotion) tween(0) else DaySpaceMotionSpecs.SoftSpring,
         label = "progressAnim"
     )
     Box(
@@ -961,6 +987,9 @@ fun OneDriveProgressBar(
                 .height(5.dp)
                 .clip(RoundedCornerShape(3.dp))
                 .background(MaterialTheme.colorScheme.primary)
+                .then(
+                    if (!reduceMotion && clamped in 0.01f..0.99f) Modifier.shimmer() else Modifier
+                )
         )
     }
 }
@@ -973,13 +1002,27 @@ fun DaySpaceSafeImage(
     contentScale: ContentScale = ContentScale.Crop
 ) {
     val file = File(path)
+    val reduceMotion = LocalReduceMotion.current
     if (path.isNotBlank() && file.exists()) {
-        AsyncImage(
-            model = file,
-            contentDescription = contentDescription,
-            contentScale = contentScale,
-            modifier = modifier
-        )
+        var isLoaded by remember(path) { mutableStateOf(false) }
+        Box(modifier = modifier) {
+            if (!isLoaded) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .then(if (!reduceMotion) Modifier.shimmer() else Modifier)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                )
+            }
+            AsyncImage(
+                model = file,
+                contentDescription = contentDescription,
+                contentScale = contentScale,
+                onSuccess = { isLoaded = true },
+                onError = { isLoaded = true },
+                modifier = Modifier.matchParentSize()
+            )
+        }
     } else {
         Box(
             modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),

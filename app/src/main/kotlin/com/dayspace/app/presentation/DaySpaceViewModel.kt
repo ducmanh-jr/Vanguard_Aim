@@ -105,7 +105,9 @@ data class DaySpaceUiState(
     val pendingFolderInspection: DaySpaceRepository.FolderInspectionResult? = null,
     val hiddenHomeFeedKeys: Set<String> = emptySet(),
     val pendingSharePayload: IncomingSharePayload? = null,
-    val focusSession: FocusSessionState? = null
+    val focusSession: FocusSessionState? = null,
+    val reduceMotion: Boolean = false,
+    val celebrationCounter: Int = 0
 ) {
     val isEnglish: Boolean get() = settings.language == AppLanguage.EN.code
 }
@@ -136,6 +138,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     )
     private val _pendingSharePayload = MutableStateFlow<IncomingSharePayload?>(null)
     private val _focusSession = MutableStateFlow<FocusSessionState?>(null)
+    private val _reduceMotion = MutableStateFlow(uiPrefs.getBoolean("reduce_motion", false))
+    private val _celebrationCounter = MutableStateFlow(0)
     private var focusTickerJob: Job? = null
     private var focusSegmentStartElapsedMs: Long = 0L
     private var focusAccumulatedBeforeSegmentSec: Int = 0
@@ -185,11 +189,27 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         _openFolder,
         _activeJournalTarget,
         _searchQuery,
-        combine(_isSearchActive, _pendingSharePayload, _focusSession) { searchActive, sharePayload, focus ->
-            Triple(searchActive, sharePayload, focus)
+        combine(
+            _isSearchActive,
+            _pendingSharePayload,
+            _focusSession,
+            _reduceMotion,
+            _celebrationCounter
+        ) { searchActive, sharePayload, focus, reduceMotion, celebrationCounter ->
+            UiExtraFlags(searchActive, sharePayload, focus, reduceMotion, celebrationCounter)
         }
-    ) { tab, folder, journalTarget, query, (searchActive, sharePayload, focus) ->
-        UiFlags(tab, folder, journalTarget, query, searchActive, sharePayload, focus)
+    ) { tab, folder, journalTarget, query, extra ->
+        UiFlags(
+            tab = tab,
+            folder = folder,
+            journalTarget = journalTarget,
+            query = query,
+            searchActive = extra.searchActive,
+            pendingSharePayload = extra.pendingSharePayload,
+            focusSession = extra.focusSession,
+            reduceMotion = extra.reduceMotion,
+            celebrationCounter = extra.celebrationCounter
+        )
     }
 
     private val modalFlagsFlow = combine(
@@ -270,7 +290,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             pendingFolderInspection = modal.pendingFolderInspection,
             hiddenHomeFeedKeys = modal.hiddenHomeFeedKeys,
             pendingSharePayload = ui.pendingSharePayload,
-            focusSession = ui.focusSession
+            focusSession = ui.focusSession,
+            reduceMotion = ui.reduceMotion,
+            celebrationCounter = ui.celebrationCounter
         )
     }.stateIn(
         viewModelScope,
@@ -335,6 +357,15 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
 
     fun clearIncomingSharePayload() {
         _pendingSharePayload.value = null
+    }
+
+    fun setReduceMotion(enabled: Boolean) {
+        _reduceMotion.value = enabled
+        uiPrefs.edit().putBoolean("reduce_motion", enabled).apply()
+    }
+
+    fun triggerCelebration() {
+        _celebrationCounter.value += 1
     }
 
     fun startFocusSession(task: TaskEntity?, durationMinutes: Int = 25, isStopwatch: Boolean = false) {
@@ -411,6 +442,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                         taskTitle = current.taskTitle,
                         minutes = completedMinutes
                     )
+                    triggerCelebration()
                     postFeedback("Hoàn thành phiên Deep Work ($completedMinutes phút)!")
                     break
                 } else {
@@ -499,6 +531,13 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val nextStatus = if (task.status == TaskStatus.DONE.name) TaskStatus.TODO.name else TaskStatus.DONE.name
             repo.upsertTask(task.copy(status = nextStatus))
+            if (nextStatus == TaskStatus.DONE.name) {
+                val allTasks = uiState.value.tasks
+                val remainingOpen = allTasks.count { it.id != task.id && it.status != TaskStatus.DONE.name && it.status != TaskStatus.FAILED.name }
+                if (allTasks.isNotEmpty() && remainingOpen == 0) {
+                    triggerCelebration()
+                }
+            }
         }
     }
 
@@ -567,7 +606,13 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     // Goals
     fun saveGoal(goal: GoalEntity) {
         viewModelScope.launch {
+            val previous = uiState.value.goals.find { it.id == goal.id }
+            val wasDone = previous != null && (previous.status == TaskStatus.DONE.name || previous.progressPercent >= 100)
+            val isNowDone = goal.status == TaskStatus.DONE.name || goal.progressPercent >= 100
             repo.upsertGoal(goal)
+            if (isNowDone && !wasDone) {
+                triggerCelebration()
+            }
             postFeedback("Đã lưu mục tiêu")
         }
     }
@@ -597,6 +642,18 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun toggleHabitToday(habitId: Long, dateKey: String = LocalDate.now().toString(), isCurrentlyDone: Boolean) {
         viewModelScope.launch {
             repo.toggleHabitRecord(habitId, dateKey, isCurrentlyDone)
+            if (!isCurrentlyDone) {
+                val allHabits = uiState.value.habits
+                if (allHabits.isNotEmpty()) {
+                    val doneHabitIds = uiState.value.habitRecords
+                        .filter { it.dateKey == dateKey && it.completed }
+                        .map { it.habitId }
+                        .toSet() + habitId
+                    if (allHabits.all { it.id in doneHabitIds }) {
+                        triggerCelebration()
+                    }
+                }
+            }
         }
     }
 
@@ -936,6 +993,14 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val trashed: List<NoteEntity>
     )
 
+    private data class UiExtraFlags(
+        val searchActive: Boolean,
+        val pendingSharePayload: IncomingSharePayload?,
+        val focusSession: FocusSessionState?,
+        val reduceMotion: Boolean,
+        val celebrationCounter: Int
+    )
+
     private data class UiFlags(
         val tab: MainTab,
         val folder: UtilityFolderType?,
@@ -943,7 +1008,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val query: String,
         val searchActive: Boolean,
         val pendingSharePayload: IncomingSharePayload?,
-        val focusSession: FocusSessionState?
+        val focusSession: FocusSessionState?,
+        val reduceMotion: Boolean,
+        val celebrationCounter: Int
     )
 
     private data class QuadFlags(

@@ -1,6 +1,6 @@
 {
-  "versionCode": 37,
-  "versionName": "1.0.36",
+  "versionCode": 38,
+  "versionName": "1.0.37",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Code Snippets & Markdown: thư mục Code Snippets mới, tự tô màu cú pháp (Kotlin/SQL/Bash/JSON/Python) + nút sao chép 1 chạm ngay trên bài đăng và ghi chú\n• Công cụ Dev 100% Offline: JSON Formatter/Validator, JWT Decoder, Base64/URL Codec, Unix Timestamp, Regex Tester, UUID/SHA-256/Password\n• Quy trình Dev: Share-to-DaySpace từ app khác, Copy Daily Standup 1 chạm, Deep Work Focus Timer, Biểu đồ nhiệt 12 tuần kiểu GitHub, Dev Templates, Command Palette (@code, @task, @link, #tag, is:todo) và xuất Markdown Vault (.ZIP cho Obsidian/Git)"
+  "changelog": "• Nâng cấp chuyển động toàn diện 7 khu vực (Lottie, Konfetti, Haze, Shimmer & Spring Physics):\n• Trang chủ & Đánh giá: hiệu ứng animateItem sắp xếp danh sách, bung chữ mở rộng mượt, vòng sáng tick Task/Habit, chấm sao xoay nảy lò xo\n• Ảnh & Chi tiết ghim: thanh chọn nhiều/bảng kính mờ Haze + bộ đếm số nảy, hiệu ứng HeartBurst bung tim khi Thả tim, badge chọn thu phóng spring\n• Kế hoạch & Mục tiêu: heatmap 12 tuần xuất hiện gợn sóng, Lottie hoàn thành mục tiêu 100%, Konfetti pháo giấy khi xong toàn bộ thói quen ngày\n• Dev, Nhật ký, Tệp & Hệ thống: nút Copy Code morph icon xác nhận, chuyển tab Dev Toolbox & lịch sử Nhật ký mượt mà, kính mờ Header Haze, nút tạo nhanh mở theo nhịp & tùy chọn Giảm hiệu ứng (Reduce Motion)"
 }

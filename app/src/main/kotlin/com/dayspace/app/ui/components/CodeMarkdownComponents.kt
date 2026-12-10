@@ -255,34 +255,17 @@ fun CodeBlockCard(
                     fontWeight = FontWeight.SemiBold,
                     color = DaySpaceTheme.colors.textSecondary
                 )
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            clipboard.setText(AnnotatedString(code))
-                            Toast.makeText(
-                                context,
-                                if (isEnglish) "Copied code" else "Đã sao chép code",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.ContentCopy,
-                        contentDescription = if (isEnglish) "Copy code" else "Sao chép code",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (isEnglish) "Copy" else "Sao chép",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
+                AnimatedCopyActionButton(
+                    isEnglish = isEnglish,
+                    onCopy = {
+                        clipboard.setText(AnnotatedString(code))
+                        Toast.makeText(
+                            context,
+                            if (isEnglish) "Copied code" else "Đã sao chép code",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                )
             }
             HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
             Text(

@@ -3,6 +3,11 @@ package com.dayspace.app.presentation.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -84,6 +89,8 @@ import com.dayspace.app.domain.model.buildDailyActivitySummary
 import com.dayspace.app.domain.model.buildDailyStandupMarkdown
 import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.presentation.JournalEditorTarget
+import com.dayspace.app.ui.components.AnimatedStarRatingRow
+import com.dayspace.app.ui.components.LocalReduceMotion
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -356,7 +363,19 @@ fun DailyJournalScreen(
             }
         }
     ) { innerPadding ->
-        if (showHistory) {
+        val reduceMotion = LocalReduceMotion.current
+        AnimatedContent(
+            targetState = showHistory,
+            transitionSpec = {
+                if (reduceMotion) {
+                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                } else {
+                    fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                }
+            },
+            label = "journalHistoryToggle"
+        ) { historyMode ->
+            if (historyMode) {
             val filtered = allJournals.filter {
                 historyQuery.isBlank() ||
                     it.dateKey.contains(historyQuery, true) ||
@@ -498,18 +517,11 @@ fun DailyJournalScreen(
                         color = DaySpaceTheme.colors.textPrimary
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    (1..5).forEach { star ->
-                        IconButton(
-                            onClick = { rating = star },
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (star <= rating) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                                contentDescription = "$star stars",
-                                tint = if (star <= rating) DaySpaceTheme.colors.folderAmber else DaySpaceTheme.colors.textSecondary
-                            )
-                        }
-                    }
+                    AnimatedStarRatingRow(
+                        rating = rating,
+                        onSelect = { rating = it },
+                        starSize = 24.dp
+                    )
                 }
 
                 val dailySummary = remember(
@@ -650,6 +662,7 @@ fun DailyJournalScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(24.dp))
+            }
             }
         }
     }

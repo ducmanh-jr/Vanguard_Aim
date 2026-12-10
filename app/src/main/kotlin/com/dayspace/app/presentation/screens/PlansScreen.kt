@@ -102,9 +102,12 @@ import com.dayspace.app.domain.model.withProgressPercent
 import com.dayspace.app.domain.model.withToggledStep
 import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.presentation.components.PortalDestination
+import com.dayspace.app.ui.components.AnimatedCheckBurst
+import com.dayspace.app.ui.components.AnimatedCounterText
 import com.dayspace.app.ui.components.OneDriveFileRow
 import com.dayspace.app.ui.components.OneDrivePillStrip
 import com.dayspace.app.ui.components.OneDriveProgressBar
+import com.dayspace.app.ui.components.StaggeredItemReveal
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -544,25 +547,30 @@ fun PlansScreen(
                                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(
-                                                imageVector = when {
-                                                    isDone -> Icons.Filled.CheckCircle
-                                                    isFailed -> Icons.Filled.Cancel
-                                                    else -> Icons.Filled.RadioButtonUnchecked
-                                                },
-                                                contentDescription = "Toggle task",
-                                                tint = when {
-                                                    isDone -> DaySpaceTheme.colors.success
-                                                    isFailed -> MaterialTheme.colorScheme.error
-                                                    else -> DaySpaceTheme.colors.warning
-                                                },
-                                                modifier = Modifier
-                                                    .size(22.dp)
-                                                    .graphicsLayer {
-                                                        scaleX = checkScale
-                                                        scaleY = checkScale
-                                                    }
-                                            )
+                                            AnimatedCheckBurst(
+                                                checked = isDone,
+                                                tint = DaySpaceTheme.colors.success
+                                            ) {
+                                                Icon(
+                                                    imageVector = when {
+                                                        isDone -> Icons.Filled.CheckCircle
+                                                        isFailed -> Icons.Filled.Cancel
+                                                        else -> Icons.Filled.RadioButtonUnchecked
+                                                    },
+                                                    contentDescription = "Toggle task",
+                                                    tint = when {
+                                                        isDone -> DaySpaceTheme.colors.success
+                                                        isFailed -> MaterialTheme.colorScheme.error
+                                                        else -> DaySpaceTheme.colors.warning
+                                                    },
+                                                    modifier = Modifier
+                                                        .size(22.dp)
+                                                        .graphicsLayer {
+                                                            scaleX = checkScale
+                                                            scaleY = checkScale
+                                                        }
+                                                )
+                                            }
                                             Spacer(modifier = Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
@@ -1536,12 +1544,13 @@ private fun ContributionHeatmapCard(
                         fontWeight = FontWeight.SemiBold,
                         color = DaySpaceTheme.colors.textPrimary
                     )
-                    Text(
-                        text = if (isEnglish) {
-                            "${summary.totalContributions} actions · ${summary.currentStreak}d streak · ${summary.totalFocusMinutes}m Deep Work"
-                        } else {
-                            "${summary.totalContributions} hoạt động · Chuỗi ${summary.currentStreak} ngày · ${summary.totalFocusMinutes}p Deep Work"
-                        },
+                    val summaryLine = if (isEnglish) {
+                        "${summary.totalContributions} actions · ${summary.currentStreak}d streak · ${summary.totalFocusMinutes}m Deep Work"
+                    } else {
+                        "${summary.totalContributions} hoạt động · Chuỗi ${summary.currentStreak} ngày · ${summary.totalFocusMinutes}p Deep Work"
+                    }
+                    AnimatedCounterText(
+                        value = summaryLine,
                         style = MaterialTheme.typography.bodySmall,
                         color = DaySpaceTheme.colors.textSecondary
                     )
@@ -1554,15 +1563,17 @@ private fun ContributionHeatmapCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                weekColumns.forEach { week ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        week.forEach { cell ->
-                            Box(
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(palette[cell.level.coerceIn(0, 4)])
-                            )
+                weekColumns.forEachIndexed { colIdx, week ->
+                    StaggeredItemReveal(index = colIdx) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            week.forEach { cell ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(palette[cell.level.coerceIn(0, 4)])
+                                )
+                            }
                         }
                     }
                 }

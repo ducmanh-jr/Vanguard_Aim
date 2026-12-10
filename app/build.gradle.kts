@@ -12,8 +12,8 @@ android {
     applicationId = "com.dayspace.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 37
-    versionName = "1.0.36"
+    versionCode = 38
+    versionName = "1.0.37"
   }
 
   base {
@@ -79,6 +79,12 @@ dependencies {
   // WorkManager & Coil
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.coil.compose)
+
+  // Animation & Visual Effects
+  implementation(libs.lottie.compose)
+  implementation(libs.konfetti.compose)
+  implementation(libs.haze)
+  implementation(libs.compose.shimmer)
 
   // Local tests: jUnit, coroutines, Android runner
   testImplementation(libs.junit)

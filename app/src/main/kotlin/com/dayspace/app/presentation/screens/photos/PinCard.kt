@@ -1,5 +1,10 @@
 package com.dayspace.app.presentation.screens.photos
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,7 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dayspace.app.data.database.CollectionImageEntity
+import com.dayspace.app.ui.components.DaySpaceMotionSpecs
 import com.dayspace.app.ui.components.DaySpaceSafeImage
+import com.dayspace.app.ui.components.bouncyPress
 import com.dayspace.app.ui.theme.DaySpaceTheme
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -82,6 +89,7 @@ fun PinterestPinCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .bouncyPress(0.97f)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -118,11 +126,16 @@ fun PinterestPinCard(
                     .clip(shape)
             )
 
-            if (isSelectionMode) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isSelectionMode,
+                enter = scaleIn(DaySpaceMotionSpecs.BouncySpring, initialScale = 0.7f) + fadeIn(),
+                exit = scaleOut(targetScale = 0.7f) + fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+            ) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
                         .size(24.dp)
                         .clip(CircleShape)
                         .background(
@@ -138,7 +151,8 @@ fun PinterestPinCard(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-            } else {
+            }
+            if (!isSelectionMode) {
                 if (showPinBadge && image.isPinned) {
                     Box(
                         modifier = Modifier
@@ -157,11 +171,16 @@ fun PinterestPinCard(
                         )
                     }
                 }
-                if (image.isFavorite) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = image.isFavorite,
+                    enter = scaleIn(DaySpaceMotionSpecs.BouncySpring, initialScale = 0.6f) + fadeIn(),
+                    exit = scaleOut(targetScale = 0.6f) + fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                ) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
                             .size(24.dp)
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.45f)),

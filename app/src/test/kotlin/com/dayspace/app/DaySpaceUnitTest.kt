@@ -55,6 +55,7 @@ import com.dayspace.app.ui.components.RichTextBlock
 import com.dayspace.app.ui.components.URL_ANNOTATION_TAG
 import com.dayspace.app.ui.components.buildDailyNotificationMissions
 import com.dayspace.app.ui.components.buildLinkifiedAnnotatedString
+import com.dayspace.app.ui.components.computeStaggerDelayMillis
 import com.dayspace.app.ui.components.decodeFeedMediaPaths
 import com.dayspace.app.ui.components.encodeFeedMediaPaths
 import com.dayspace.app.ui.components.extractTextLinks
@@ -802,5 +803,25 @@ class DaySpaceUnitTest {
         assertTrue(vault["snippets/git-reset.md"]!!.contains("tags: [git, bash]"))
         assertTrue(vault.containsKey("journals/2026-12-10.md"))
         assertTrue(vault.containsKey("tasks/tasks-summary.md"))
+    }
+
+    @Test
+    fun motionHelpers_staggerDelaysCapAndRespectReduceMotionAndLottieAssetsValidJson() {
+        assertEquals(0L, computeStaggerDelayMillis(0, reduceMotion = false))
+        assertEquals(96L, computeStaggerDelayMillis(3, reduceMotion = false))
+        assertEquals(224L, computeStaggerDelayMillis(25, reduceMotion = false))
+        assertEquals(0L, computeStaggerDelayMillis(5, reduceMotion = true))
+
+        val emptyJson = java.io.File("src/main/res/raw/lottie_empty_space.json")
+            .takeIf { it.exists() }
+            ?: java.io.File("app/src/main/res/raw/lottie_empty_space.json")
+        val checkJson = java.io.File("src/main/res/raw/lottie_success_check.json")
+            .takeIf { it.exists() }
+            ?: java.io.File("app/src/main/res/raw/lottie_success_check.json")
+
+        assertTrue("lottie_empty_space.json must exist", emptyJson.exists())
+        assertTrue("lottie_success_check.json must exist", checkJson.exists())
+        assertTrue(DevToolboxEngine.formatJson(emptyJson.readText()).isSuccess)
+        assertTrue(DevToolboxEngine.formatJson(checkJson.readText()).isSuccess)
     }
 }

@@ -22,6 +22,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -68,6 +70,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -82,6 +85,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -127,14 +131,22 @@ import com.dayspace.app.presentation.screens.OneDrivePinLockScreen
 import com.dayspace.app.presentation.screens.PhotosScreen
 import com.dayspace.app.presentation.screens.PlanGoalEditorDialog
 import com.dayspace.app.presentation.screens.PlansScreen
+import com.dayspace.app.ui.components.AnimatedCounterText
+import com.dayspace.app.ui.components.CelebrationConfettiOverlay
 import com.dayspace.app.ui.components.DailyMissionType
 import com.dayspace.app.ui.components.DailyNotificationSheet
+import com.dayspace.app.ui.components.LocalReduceMotion
 import com.dayspace.app.ui.components.OneDriveBottomNav
 import com.dayspace.app.ui.components.OneDriveFloatingSearchAndFab
 import com.dayspace.app.ui.components.OneDriveTopBar
 import com.dayspace.app.ui.components.buildDailyNotificationMissions
 import com.dayspace.app.ui.components.rememberHomeHeaderScrollState
 import com.dayspace.app.ui.theme.DaySpaceTheme
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -155,11 +167,13 @@ class MainActivity : ComponentActivity() {
             }
 
             DaySpaceTheme(darkTheme = darkTheme) {
-                DaySpaceRoot(
-                    viewModel = viewModel,
-                    state = state,
-                    darkTheme = darkTheme
-                )
+                CompositionLocalProvider(LocalReduceMotion provides state.reduceMotion) {
+                    DaySpaceRoot(
+                        viewModel = viewModel,
+                        state = state,
+                        darkTheme = darkTheme
+                    )
+                }
             }
         }
     }
@@ -325,44 +339,15 @@ private fun DaySpaceUnlockedContent(
     }
 
     val activeJournalTarget = state.activeJournalTarget
-    if (activeJournalTarget != null) {
-        BackHandler(enabled = allowDialogs) { viewModel.openJournalForDate(null) }
-        DailyJournalScreen(
-            initialTarget = activeJournalTarget,
-            allJournals = state.journals,
-            state = state,
-            onSaveJournal = { j, toast -> viewModel.saveJournalSuspending(j, toast) },
-            onFlushSaveJournal = { viewModel.saveJournal(it, false) },
-            onDeleteJournal = { viewModel.deleteJournal(it) },
-            onImportImage = { uri -> viewModel.importRawImagePath(uri) },
-            onBack = { viewModel.openJournalForDate(null) }
-        )
-        return
-    }
-
-    if (state.isSearchActive) {
-        BackHandler(enabled = allowDialogs) { viewModel.setSearchActive(false) }
-        GlobalSearchOverlay(
-            state = state,
-            onQueryChange = { viewModel.updateSearchQuery(it) },
-            onClose = { viewModel.setSearchActive(false) },
-            onOpenJournal = { viewModel.openExistingJournal(it) },
-            onOpenFolder = { viewModel.openFolder(it) },
-            onSelectTab = { viewModel.selectTab(it) },
-            onToggleTaskDone = { viewModel.toggleTaskDone(it) },
-            onSaveTask = { viewModel.saveTask(it) },
-            onSaveGoal = { viewModel.saveGoal(it) },
-            onSaveNote = { viewModel.saveNote(it) },
-            onSaveExpense = { viewModel.saveExpense(it) }
-        )
-        return
-    }
+    val hasOverlayScreen = activeJournalTarget != null || state.isSearchActive
 
     val portalController = remember { SpatialPortalController() }
     val density = LocalDensity.current
+    val hazeState = rememberHazeState()
+    val reduceMotion = LocalReduceMotion.current
 
     // Handle Back button within sub-folders or tabs; absorb during active world glide
-    BackHandler(enabled = allowDialogs && (portalController.isWorldGliding || state.openFolder != null || state.selectedTab != MainTab.HOME)) {
+    BackHandler(enabled = allowDialogs && !hasOverlayScreen && (portalController.isWorldGliding || state.openFolder != null || state.selectedTab != MainTab.HOME)) {
         if (portalController.isWorldGliding) return@BackHandler
         if (state.openFolder != null) {
             viewModel.openFolder(null)
@@ -529,6 +514,7 @@ private fun DaySpaceUnlockedContent(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(if (!reduceMotion) Modifier.hazeSource(state = hazeState) else Modifier)
                         .padding(
                             top = statusBarTopPadding,
                             bottom = bottomInsetPadding,
@@ -709,7 +695,8 @@ private fun DaySpaceUnlockedContent(
                                     onClearAllData = { viewModel.clearAllPersonalData() },
                                     onCheckUpdate = { viewModel.checkForAppUpdate(manual = true) },
                                     onUpdatePinCode = { viewModel.updatePinCode(it) },
-                                    onExportMarkdownVault = { uri -> viewModel.exportMarkdownVaultToZip(uri) }
+                                    onExportMarkdownVault = { uri -> viewModel.exportMarkdownVaultToZip(uri) },
+                                    onToggleReduceMotion = { enabled -> viewModel.setReduceMotion(enabled) }
                                 )
                             }
                         }
@@ -728,7 +715,8 @@ private fun DaySpaceUnlockedContent(
                                 else -> "Tìm kiếm trong DaySpace"
                             },
                             onSearchClick = { viewModel.setSearchActive(true) },
-                            onFabClick = { viewModel.setCreateSheetOpen(true) }
+                            onFabClick = { viewModel.setCreateSheetOpen(true) },
+                            isCreateOpen = state.isCreateSheetOpen
                         )
                     }
                 }
@@ -751,6 +739,7 @@ private fun DaySpaceUnlockedContent(
                             alpha = chromeAlphaState.value
                         }
                 ) {
+                    val headerBg = MaterialTheme.colorScheme.background
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -762,6 +751,20 @@ private fun DaySpaceUnlockedContent(
                             .graphicsLayer {
                                 translationY = homeHeaderScrollState.headerTranslationY(homeTabWeight)
                             }
+                            .then(
+                                if (!reduceMotion) {
+                                    Modifier.hazeEffect(
+                                        state = hazeState,
+                                        style = HazeStyle(
+                                            backgroundColor = headerBg,
+                                            tint = HazeTint(headerBg.copy(alpha = 0.84f)),
+                                            blurRadius = 18.dp
+                                        )
+                                    )
+                                } else {
+                                    Modifier.background(headerBg)
+                                }
+                            )
                     ) {
                         OneDriveTopBar(
                             userInitials = initials,
@@ -774,6 +777,7 @@ private fun DaySpaceUnlockedContent(
                             pendingNotificationCount = pendingNotificationCount,
                             allMissionsCompleted = allMissionsCompleted,
                             includeStatusBarPadding = false,
+                            containerColor = if (reduceMotion) headerBg else Color.Transparent,
                             modifier = Modifier.testTag("home_top_header")
                         )
                         OneDriveBottomNav(
@@ -782,7 +786,8 @@ private fun DaySpaceUnlockedContent(
                             selectedTabFractionProvider = {
                                 mainPagerState.currentPage + mainPagerState.currentPageOffsetFraction
                             },
-                            onSelectTab = { navigateToTab(it) }
+                            onSelectTab = { navigateToTab(it) },
+                            containerColor = if (reduceMotion) MaterialTheme.colorScheme.surface else Color.Transparent
                         )
                     }
                 }
@@ -799,13 +804,30 @@ private fun DaySpaceUnlockedContent(
                     val displaySeconds = if (focus.isStopwatch) focus.elapsedSeconds else focus.remainingSeconds
                     val mm = displaySeconds / 60
                     val ss = displaySeconds % 60
+                    val pillShape = RoundedCornerShape(24.dp)
+                    val containerTint = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (reduceMotion) 1f else 0.78f)
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = pillShape,
+                        color = if (reduceMotion) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                         shadowElevation = 6.dp,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(start = 16.dp, bottom = bottomInsetPadding + 20.dp)
+                            .clip(pillShape)
+                            .then(
+                                if (!reduceMotion) {
+                                    Modifier.hazeEffect(
+                                        state = hazeState,
+                                        style = HazeStyle(
+                                            backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+                                            tint = HazeTint(containerTint),
+                                            blurRadius = 18.dp
+                                        )
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -819,8 +841,8 @@ private fun DaySpaceUnlockedContent(
                                 modifier = Modifier.size(18.dp)
                             )
                             Column(modifier = Modifier.padding(end = 4.dp)) {
-                                Text(
-                                    text = "%02d:%02d".format(mm, ss),
+                                AnimatedCounterText(
+                                    value = "%02d:%02d".format(mm, ss),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -864,6 +886,56 @@ private fun DaySpaceUnlockedContent(
         SpatialPortalOverlay(
             controller = portalController,
             isEnglish = state.isEnglish
+        )
+
+        AnimatedVisibility(
+            visible = state.isSearchActive && activeJournalTarget == null,
+            enter = if (reduceMotion) EnterTransition.None else fadeIn(tween(190)) + scaleIn(tween(210, easing = FastOutSlowInEasing), initialScale = 0.96f),
+            exit = if (reduceMotion) fadeOut(tween(1)) else fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.97f),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            BackHandler(enabled = allowDialogs && state.isSearchActive && activeJournalTarget == null) {
+                viewModel.setSearchActive(false)
+            }
+            GlobalSearchOverlay(
+                state = state,
+                onQueryChange = { viewModel.updateSearchQuery(it) },
+                onClose = { viewModel.setSearchActive(false) },
+                onOpenJournal = { viewModel.openExistingJournal(it) },
+                onOpenFolder = { viewModel.openFolder(it) },
+                onSelectTab = { viewModel.selectTab(it) },
+                onToggleTaskDone = { viewModel.toggleTaskDone(it) },
+                onSaveTask = { viewModel.saveTask(it) },
+                onSaveGoal = { viewModel.saveGoal(it) },
+                onSaveNote = { viewModel.saveNote(it) },
+                onSaveExpense = { viewModel.saveExpense(it) }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = activeJournalTarget != null,
+            enter = if (reduceMotion) EnterTransition.None else slideInVertically(tween(230, easing = FastOutSlowInEasing)) { it / 10 } + fadeIn(tween(190)),
+            exit = if (reduceMotion) fadeOut(tween(1)) else slideOutVertically(tween(170, easing = FastOutSlowInEasing)) { it / 10 } + fadeOut(tween(150)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            activeJournalTarget?.let { target ->
+                BackHandler(enabled = allowDialogs) { viewModel.openJournalForDate(null) }
+                DailyJournalScreen(
+                    initialTarget = target,
+                    allJournals = state.journals,
+                    state = state,
+                    onSaveJournal = { j, toast -> viewModel.saveJournalSuspending(j, toast) },
+                    onFlushSaveJournal = { viewModel.saveJournal(it, false) },
+                    onDeleteJournal = { viewModel.deleteJournal(it) },
+                    onImportImage = { uri -> viewModel.importRawImagePath(uri) },
+                    onBack = { viewModel.openJournalForDate(null) }
+                )
+            }
+        }
+
+        CelebrationConfettiOverlay(
+            triggerCount = state.celebrationCounter,
+            modifier = Modifier.fillMaxSize()
         )
     }
 

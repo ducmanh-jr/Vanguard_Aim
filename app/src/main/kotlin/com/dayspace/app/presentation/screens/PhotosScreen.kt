@@ -5,6 +5,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -72,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -93,7 +99,15 @@ import com.dayspace.app.presentation.screens.photos.belongsToBoard
 import com.dayspace.app.presentation.screens.photos.parsedTags
 import com.dayspace.app.presentation.screens.photos.shareImageFile
 import com.dayspace.app.presentation.screens.photos.withToggledBoard
+import com.dayspace.app.ui.components.AnimatedCounterText
+import com.dayspace.app.ui.components.LocalReduceMotion
+import com.dayspace.app.ui.components.bouncyPress
 import com.dayspace.app.ui.theme.DaySpaceTheme
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 private enum class PhotoTimeFilter(val labelVi: String, val labelEn: String) {
     ALL("Mọi lúc", "All time"),
@@ -135,6 +149,8 @@ fun PhotosScreen(
     var deleteConfirmImages by remember { mutableStateOf<List<CollectionImageEntity>>(emptyList()) }
     var deleteConfirmBoards by remember { mutableStateOf<List<CollectionEntity>>(emptyList()) }
     var showNewAlbumDialog by remember { mutableStateOf(false) }
+    val hazeState = rememberHazeState()
+    val reduceMotion = LocalReduceMotion.current
     var editingCollection by remember { mutableStateOf<CollectionEntity?>(null) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var selectedBoardIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -227,6 +243,7 @@ fun PhotosScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (!reduceMotion) Modifier.hazeSource(state = hazeState) else Modifier)
                 .graphicsLayer {
                     val s = 1f - bgPresence * 0.045f
                     scaleX = s
@@ -670,18 +687,37 @@ fun PhotosScreen(
         }
         }
 
-        // Multi-select Batch Action Bar
-        if (isSelectionMode && activePin == null) {
-            val selectedItems = state.collectionImages.filter { it.id in selectedIds }
-            val allPinned = selectedItems.isNotEmpty() && selectedItems.all { it.isPinned }
+        // Multi-select Batch Action Bar (Haze frosted glass + smooth slide/fade)
+        val selectedItems = state.collectionImages.filter { it.id in selectedIds }
+        val allPinned = selectedItems.isNotEmpty() && selectedItems.all { it.isPinned }
+        val batchPillShape = RoundedCornerShape(24.dp)
+        AnimatedVisibility(
+            visible = isSelectionMode && activePin == null,
+            enter = slideInVertically(androidx.compose.animation.core.tween(210)) { it } + fadeIn(androidx.compose.animation.core.tween(170)),
+            exit = slideOutVertically(androidx.compose.animation.core.tween(170)) { it } + fadeOut(androidx.compose.animation.core.tween(130)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 12.dp, vertical = 76.dp)
+        ) {
             Surface(
                 tonalElevation = 6.dp,
                 shadowElevation = 8.dp,
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
+                shape = batchPillShape,
+                color = if (reduceMotion) MaterialTheme.colorScheme.surface else Color.Transparent,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 12.dp, vertical = 76.dp)
+                    .clip(batchPillShape)
+                    .then(
+                        if (!reduceMotion) {
+                            Modifier.hazeEffect(
+                                state = hazeState,
+                                style = HazeStyle(
+                                    backgroundColor = MaterialTheme.colorScheme.surface,
+                                    tint = HazeTint(MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)),
+                                    blurRadius = 18.dp
+                                )
+                            )
+                        } else Modifier
+                    )
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -691,16 +727,17 @@ fun PhotosScreen(
                     IconButton(onClick = { selectedIds = emptySet() }, modifier = Modifier.size(30.dp)) {
                         Icon(Icons.Filled.Close, contentDescription = "Cancel", modifier = Modifier.size(18.dp))
                     }
-                    Text(
-                        text = if (isEn) "${selectedItems.size}" else "${selectedItems.size} ảnh",
+                    AnimatedCounterText(
+                        value = if (isEn) "${selectedItems.size}" else "${selectedItems.size} ảnh",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
+                        color = DaySpaceTheme.colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     TextButton(
                         enabled = selectedItems.isNotEmpty(),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.bouncyPress(0.92f),
                         onClick = {
                             val targetPinned = !allPinned
                             selectedItems.forEach { item ->
@@ -729,6 +766,7 @@ fun PhotosScreen(
                     TextButton(
                         enabled = selectedItems.isNotEmpty(),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.bouncyPress(0.92f),
                         onClick = { saveToBoardTargets = selectedItems }
                     ) {
                         Icon(Icons.Filled.BookmarkBorder, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -738,6 +776,7 @@ fun PhotosScreen(
                     TextButton(
                         enabled = selectedItems.isNotEmpty(),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.bouncyPress(0.92f),
                         onClick = { deleteConfirmImages = selectedItems }
                     ) {
                         Icon(
@@ -758,16 +797,34 @@ fun PhotosScreen(
         }
 
         // Multi-select Batch Action Bar for Boards
-        if (isBoardSelectionMode && openBoard == null && activePin == null) {
-            val selectedBoards = state.collections.filter { it.id in selectedBoardIds }
+        val selectedBoards = state.collections.filter { it.id in selectedBoardIds }
+        AnimatedVisibility(
+            visible = isBoardSelectionMode && openBoard == null && activePin == null,
+            enter = slideInVertically(androidx.compose.animation.core.tween(210)) { it } + fadeIn(androidx.compose.animation.core.tween(170)),
+            exit = slideOutVertically(androidx.compose.animation.core.tween(170)) { it } + fadeOut(androidx.compose.animation.core.tween(130)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp, vertical = 76.dp)
+        ) {
             Surface(
                 tonalElevation = 6.dp,
                 shadowElevation = 8.dp,
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
+                shape = batchPillShape,
+                color = if (reduceMotion) MaterialTheme.colorScheme.surface else Color.Transparent,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp, vertical = 76.dp)
+                    .clip(batchPillShape)
+                    .then(
+                        if (!reduceMotion) {
+                            Modifier.hazeEffect(
+                                state = hazeState,
+                                style = HazeStyle(
+                                    backgroundColor = MaterialTheme.colorScheme.surface,
+                                    tint = HazeTint(MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)),
+                                    blurRadius = 18.dp
+                                )
+                            )
+                        } else Modifier
+                    )
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -777,9 +834,10 @@ fun PhotosScreen(
                     IconButton(onClick = { selectedBoardIds = emptySet() }, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Filled.Close, contentDescription = "Cancel")
                     }
-                    Text(
-                        text = if (isEn) "${selectedBoards.size} boards" else "Đã chọn ${selectedBoards.size} Bảng",
+                    AnimatedCounterText(
+                        value = if (isEn) "${selectedBoards.size} boards" else "Đã chọn ${selectedBoards.size} Bảng",
                         style = MaterialTheme.typography.titleSmall,
+                        color = DaySpaceTheme.colors.textPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.weight(1f))
