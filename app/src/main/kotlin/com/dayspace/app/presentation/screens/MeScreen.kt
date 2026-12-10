@@ -122,6 +122,7 @@ fun MeScreen(
     onClearAllData: () -> Unit,
     onCheckUpdate: () -> Unit = {},
     onUpdatePinCode: (String) -> Unit = { pin -> onUpdateSettings { it.copy(pinCode = pin) } },
+    onExportMarkdownVault: (Uri) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -130,6 +131,10 @@ fun MeScreen(
     val createZipLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/zip")
     ) { uri -> if (uri != null) onExportZipBackup(uri) }
+
+    val createMdVaultLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri -> if (uri != null) onExportMarkdownVault(uri) }
 
     var replaceOnRestore by remember { mutableStateOf(true) }
     val openZipLauncher = rememberLauncherForActivityResult(
@@ -742,6 +747,15 @@ fun MeScreen(
                         Icon(Icons.Filled.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(if (isEn) "Export .ZIP (11 tables + Photos)" else "Lưu tệp .ZIP (11 bảng + Ảnh)")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val name = "dayspace_markdown_vault_${java.time.LocalDate.now()}.zip"
+                            createMdVaultLauncher.launch(name)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (isEn) "Export Markdown Vault (.ZIP for Obsidian / Git)" else "Xuất Markdown Vault (.ZIP cho Obsidian / Git)")
                     }
                     OutlinedButton(
                         onClick = {

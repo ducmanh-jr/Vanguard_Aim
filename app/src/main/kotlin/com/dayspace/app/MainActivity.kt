@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -40,17 +41,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,25 +86,33 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dayspace.app.data.database.FeedPostEntity
 import com.dayspace.app.data.database.GoalEntity
+import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.notification.DailyReminderWorker
 import com.dayspace.app.data.update.UpdateDownloadState
 import com.dayspace.app.domain.model.AppThemeMode
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.domain.model.UtilityFolderType
+import com.dayspace.app.domain.model.buildDailyStandupMarkdown
 import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.presentation.DaySpaceViewModel
+import com.dayspace.app.presentation.IncomingSharePayload
 import com.dayspace.app.presentation.components.PortalDestination
 import com.dayspace.app.presentation.components.SpatialPortalController
 import com.dayspace.app.presentation.components.SpatialPortalOverlay
@@ -156,6 +178,22 @@ class MainActivity : ComponentActivity() {
         val journalDate = intent?.getStringExtra(DailyReminderWorker.EXTRA_OPEN_JOURNAL_DATE)
         if (!journalDate.isNullOrBlank()) {
             viewModel.openJournalForDate(journalDate)
+        }
+        if (intent?.action == Intent.ACTION_SEND) {
+            val sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty().trim()
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().trim()
+            val mergedText = listOf(sharedSubject, sharedText).filter { it.isNotBlank() }.distinct().joinToString("\n")
+            val sharedUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+            if (mergedText.isNotBlank() || sharedUri != null) {
+                viewModel.setIncomingSharePayload(
+                    IncomingSharePayload(text = mergedText, imageUri = sharedUri)
+                )
+            }
         }
     }
 }
@@ -257,7 +295,9 @@ private fun DaySpaceUnlockedContent(
     allowDialogs: Boolean
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val dialogScope = rememberCoroutineScope()
 
     // Request POST_NOTIFICATIONS on Android 13+ only once unlocked
     val notifPermissionLauncher = rememberLauncherForActivityResult(
@@ -578,7 +618,22 @@ private fun DaySpaceUnlockedContent(
                                     onSaveNote = { viewModel.saveNote(it) },
                                     onTrashNote = { viewModel.moveNoteToTrash(it) },
                                     onSaveExpense = { viewModel.saveExpense(it) },
-                                    onDeleteExpense = { viewModel.deleteExpense(it) }
+                                    onDeleteExpense = { viewModel.deleteExpense(it) },
+                                    onStartFocusTask = { task -> viewModel.startFocusSession(task, 25, false) },
+                                    onCopyDailyStandup = {
+                                        val md = buildDailyStandupMarkdown(
+                                            dateKey = LocalDate.now().toString(),
+                                            tasks = state.tasks,
+                                            journals = state.journals,
+                                            isEnglish = state.isEnglish
+                                        )
+                                        clipboard.setText(AnnotatedString(md))
+                                        dialogScope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                if (state.isEnglish) "Daily Standup copied (Markdown)" else "Đã sao chép Daily Standup (Markdown)"
+                                            )
+                                        }
+                                    }
                                 )
                             }
 
@@ -605,6 +660,9 @@ private fun DaySpaceUnlockedContent(
                                             val next = (mainTabs.indexOf(MainTab.PLANS) + delta).coerceIn(0, mainTabs.lastIndex)
                                             viewModel.selectTab(mainTabs[next])
                                         }
+                                    },
+                                    onStartFocusSession = { task, mins, stopwatch ->
+                                        viewModel.startFocusSession(task, mins, stopwatch)
                                     },
                                     portalFocusTarget = portalController.activeFocusDestination,
                                     highlightedPortalTarget = portalController.highlightedDestination,
@@ -650,7 +708,8 @@ private fun DaySpaceUnlockedContent(
                                     onDeleteNotePermanently = { viewModel.deleteNotePermanently(it) },
                                     onClearAllData = { viewModel.clearAllPersonalData() },
                                     onCheckUpdate = { viewModel.checkForAppUpdate(manual = true) },
-                                    onUpdatePinCode = { viewModel.updatePinCode(it) }
+                                    onUpdatePinCode = { viewModel.updatePinCode(it) },
+                                    onExportMarkdownVault = { uri -> viewModel.exportMarkdownVaultToZip(uri) }
                                 )
                             }
                         }
@@ -735,6 +794,70 @@ private fun DaySpaceUnlockedContent(
                         .height(statusBarTopPadding)
                         .background(MaterialTheme.colorScheme.background)
                 )
+
+                state.focusSession?.let { focus ->
+                    val displaySeconds = if (focus.isStopwatch) focus.elapsedSeconds else focus.remainingSeconds
+                    val mm = displaySeconds / 60
+                    val ss = displaySeconds % 60
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 16.dp, bottom = bottomInsetPadding + 20.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Timer,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(modifier = Modifier.padding(end = 4.dp)) {
+                                Text(
+                                    text = "%02d:%02d".format(mm, ss),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = focus.taskTitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 120.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { viewModel.toggleFocusPause() },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (focus.isRunning) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = if (focus.isRunning) "Pause" else "Resume",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { viewModel.stopFocusSession(saveProgress = true) },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Stop,
+                                    contentDescription = "Stop",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -969,5 +1092,98 @@ private fun DaySpaceUnlockedContent(
             }
         )
     }
+    }
+
+    if (allowDialogs) {
+        state.pendingSharePayload?.let { payload ->
+            var shareText by remember(payload) { mutableStateOf(payload.text) }
+            var shareTitle by remember(payload) {
+                val firstLine = payload.text.lines().firstOrNull { it.isNotBlank() }?.take(60).orEmpty()
+                mutableStateOf(firstLine.ifBlank { if (state.isEnglish) "Shared item" else "Nội dung đã chia sẻ" })
+            }
+            AlertDialog(
+                onDismissRequest = { viewModel.clearIncomingSharePayload() },
+                title = { Text(if (state.isEnglish) "Save to DaySpace" else "Lưu nhanh vào DaySpace") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = shareTitle,
+                            onValueChange = { shareTitle = it },
+                            label = { Text(if (state.isEnglish) "Title (for Note/Snippet)" else "Tiêu đề (cho Ghi chú/Snippet)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = shareText,
+                            onValueChange = { shareText = it },
+                            label = { Text(if (state.isEnglish) "Content / URL" else "Nội dung / Đường link") },
+                            minLines = 3,
+                            maxLines = 6,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (payload.imageUri != null) {
+                            Text(
+                                text = if (state.isEnglish) "Includes shared image attachment" else "Kèm 1 ảnh được chia sẻ",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(
+                            onClick = {
+                                viewModel.saveNote(
+                                    NoteEntity(
+                                        title = shareTitle.trim().ifBlank { "Snippet" },
+                                        content = shareText.trim(),
+                                        noteType = "SNIPPET",
+                                        folderName = "Code Snippets",
+                                        tags = "#shared"
+                                    )
+                                )
+                                viewModel.clearIncomingSharePayload()
+                            }
+                        ) { Text("Snippet") }
+                        TextButton(
+                            onClick = {
+                                viewModel.saveNote(
+                                    NoteEntity(
+                                        title = shareTitle.trim().ifBlank { "Ghi chú" },
+                                        content = shareText.trim(),
+                                        noteType = "NOTE",
+                                        folderName = "Ghi chú",
+                                        tags = "#shared"
+                                    )
+                                )
+                                viewModel.clearIncomingSharePayload()
+                            }
+                        ) { Text(if (state.isEnglish) "Note" else "Ghi chú") }
+                        Button(
+                            onClick = {
+                                val capturedText = shareText.trim()
+                                val capturedUri = payload.imageUri
+                                viewModel.clearIncomingSharePayload()
+                                dialogScope.launch {
+                                    val savedPath = capturedUri?.let { viewModel.importRawImagePath(it) }.orEmpty()
+                                    viewModel.saveFeedPost(
+                                        FeedPostEntity(
+                                            content = capturedText,
+                                            imagePaths = savedPath
+                                        )
+                                    )
+                                }
+                            }
+                        ) { Text(if (state.isEnglish) "Post" else "Đăng tin") }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { viewModel.clearIncomingSharePayload() }) {
+                        Text(if (state.isEnglish) "Cancel" else "Hủy")
+                    }
+                }
+            )
+        }
     }
 }

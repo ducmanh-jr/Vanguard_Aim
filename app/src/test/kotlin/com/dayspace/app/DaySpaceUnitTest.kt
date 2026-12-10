@@ -16,14 +16,21 @@ import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.notification.DailyNotificationManager
 import com.dayspace.app.data.storage.ImageCropSpec
 import com.dayspace.app.data.storage.computeCropPixelRect
+import com.dayspace.app.domain.model.DevToolboxEngine
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.GoalStepItem
 import com.dayspace.app.domain.model.MainTab
+import com.dayspace.app.domain.model.SearchEntityScope
+import com.dayspace.app.domain.model.SearchStatusScope
 import com.dayspace.app.domain.model.TaskPriority
 import com.dayspace.app.domain.model.TaskStatus
+import com.dayspace.app.domain.model.buildContributionSummary
 import com.dayspace.app.domain.model.buildDailyActivitySummary
+import com.dayspace.app.domain.model.buildDailyStandupMarkdown
+import com.dayspace.app.domain.model.buildMarkdownVaultEntries
 import com.dayspace.app.domain.model.computeHabitStreak
 import com.dayspace.app.domain.model.deadlineLabel
+import com.dayspace.app.domain.model.parseSearchQuery
 import com.dayspace.app.domain.model.parsedSteps
 import com.dayspace.app.domain.model.withProgressPercent
 import com.dayspace.app.domain.model.withSteps
@@ -44,13 +51,16 @@ import androidx.compose.ui.graphics.Color
 import com.dayspace.app.ui.components.DailyMissionType
 import com.dayspace.app.ui.components.FeedMediaLayoutStyle
 import com.dayspace.app.ui.components.HomeHeaderScrollState
+import com.dayspace.app.ui.components.RichTextBlock
 import com.dayspace.app.ui.components.URL_ANNOTATION_TAG
 import com.dayspace.app.ui.components.buildDailyNotificationMissions
 import com.dayspace.app.ui.components.buildLinkifiedAnnotatedString
 import com.dayspace.app.ui.components.decodeFeedMediaPaths
 import com.dayspace.app.ui.components.encodeFeedMediaPaths
 import com.dayspace.app.ui.components.extractTextLinks
+import com.dayspace.app.ui.components.highlightCodeSnippet
 import com.dayspace.app.ui.components.normalizeExternalUrl
+import com.dayspace.app.ui.components.parseMarkdownCodeBlocks
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -618,5 +628,179 @@ class DaySpaceUnitTest {
         assertEquals("https://www.google.com/search?q=dayspace", normalizeExternalUrl("www.google.com/search?q=dayspace"))
         assertEquals("https://fb.watch/xyz987/", normalizeExternalUrl("HTTPS://fb.watch/xyz987/"))
         assertEquals("http://example.com/path", normalizeExternalUrl("HTTP://example.com/path"))
+    }
+
+    @Test
+    fun feedLinks_detectsBareDeveloperDomainsWithoutScheme() {
+        val prose = "Repo: github.com/ducmanh-jr/Vanguard_Aim, issue tại stackoverflow.com/questions/123 và design figma.com/file/abc."
+        val links = extractTextLinks(prose)
+        assertEquals(3, links.size)
+        assertEquals("https://github.com/ducmanh-jr/Vanguard_Aim", links[0].normalizedUrl)
+        assertEquals("https://stackoverflow.com/questions/123", links[1].normalizedUrl)
+        assertEquals("https://figma.com/file/abc", links[2].normalizedUrl)
+    }
+
+    @Test
+    fun devToolboxEngine_jsonJwtCodecEpochRegexAndGeneratorsWorkOffline() {
+        // JSON format & minify & error location
+        val formatted = DevToolboxEngine.formatJson("""{"app":"DaySpace","ok":true,"nums":[1,2]}""").getOrThrow()
+        assertTrue(formatted.contains("\n  \"app\": \"DaySpace\""))
+        val minified = DevToolboxEngine.minifyJson(formatted).getOrThrow()
+        assertEquals("""{"app":"DaySpace","ok":true,"nums":[1,2]}""", minified)
+        val badJson = DevToolboxEngine.formatJson("{\n  \"a\": \n}")
+        assertTrue(badJson.isFailure)
+        assertTrue(badJson.exceptionOrNull()?.message?.contains("line") == true)
+
+        // JWT decode (active vs expired)
+        val header = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("""{"alg":"HS256","typ":"JWT"}""".toByteArray())
+        val activePayload = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("""{"sub":"dev-1","exp":2000}""".toByteArray())
+        val jwtActive = DevToolboxEngine.decodeJwt("$header.$activePayload.sig", nowEpochSeconds = 1000L).getOrThrow()
+        assertEquals(false, jwtActive.isExpired)
+        assertEquals("dev-1", jwtActive.subject)
+
+        val jwtExpired = DevToolboxEngine.decodeJwt("Bearer $header.$activePayload.sig", nowEpochSeconds = 3000L).getOrThrow()
+        assertEquals(true, jwtExpired.isExpired)
+
+        // Base64 & URL codec
+        val b64 = DevToolboxEngine.encodeBase64("DaySpace Dev 🚀")
+        assertEquals("DaySpace Dev 🚀", DevToolboxEngine.decodeBase64(b64).getOrThrow())
+        val urlEnc = DevToolboxEngine.encodeUrl("a=1&b=hello world")
+        assertEquals("a=1&b=hello world", DevToolboxEngine.decodeUrl(urlEnc).getOrThrow())
+
+        // Epoch seconds & millis
+        val secRes = DevToolboxEngine.convertEpoch("1700000000").getOrThrow()
+        assertEquals(1700000000L, secRes.epochSeconds)
+        assertEquals(1700000000000L, secRes.epochMillis)
+        val msRes = DevToolboxEngine.convertEpoch("1700000000123").getOrThrow()
+        assertEquals(1700000000L, msRes.epochSeconds)
+
+        // Regex tester
+        val matches = DevToolboxEngine.evaluateRegex("""v(\d+)\.(\d+)""", "Release V1.35 and v2.0", ignoreCase = true).getOrThrow()
+        assertEquals(2, matches.size)
+        assertEquals(listOf("1", "35"), matches[0].groups)
+
+        // Generators & SHA-256
+        assertEquals(36, DevToolboxEngine.generateUuidV4().length)
+        assertEquals(
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            DevToolboxEngine.sha256Hex("abc")
+        )
+        assertEquals(24, DevToolboxEngine.generateStrongPassword(24, true).length)
+    }
+
+    @Test
+    fun codeMarkdown_parsesFencedAndUnclosedBlocksAndHighlightsSyntax() {
+        val md = "Intro text\n```kotlin\nval x = 42 // comment\n```\nOutro"
+        val blocks = parseMarkdownCodeBlocks(md)
+        assertEquals(3, blocks.size)
+        assertTrue(blocks[0] is RichTextBlock.Prose)
+        val codeBlock = blocks[1] as RichTextBlock.CodeBlock
+        assertEquals("kotlin", codeBlock.language)
+        assertEquals("val x = 42 // comment", codeBlock.code)
+        assertTrue(blocks[2] is RichTextBlock.Prose)
+
+        val unclosed = parseMarkdownCodeBlocks("```sql\nSELECT * FROM tasks")
+        assertEquals(1, unclosed.size)
+        assertEquals("sql", (unclosed[0] as RichTextBlock.CodeBlock).language)
+
+        val highlighted = highlightCodeSnippet(codeBlock.code, "kotlin", isDark = false)
+        assertEquals(codeBlock.code, highlighted.text)
+        assertTrue(highlighted.spanStyles.size >= 3)
+    }
+
+    @Test
+    fun devWorkflowHelpers_standupHeatmapCommandPaletteAndVaultExportWork() {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.of(2026, 12, 10)
+        val todayNoon = today.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+
+        val doneTask = TaskEntity(
+            id = 1L,
+            title = "Fix PIN unlock stutter",
+            status = TaskStatus.DONE.name,
+            focusMinutes = 50,
+            updatedAt = todayNoon
+        )
+        val todoTask = TaskEntity(
+            id = 2L,
+            title = "Write DevToolbox tests",
+            status = TaskStatus.IN_PROGRESS.name,
+            isImportant = true,
+            updatedAt = todayNoon
+        )
+        val failedTask = TaskEntity(
+            id = 3L,
+            title = "Deploy staging",
+            status = TaskStatus.FAILED.name,
+            updatedAt = todayNoon
+        )
+        val journal = DailyJournalEntity(
+            id = 1L,
+            dateKey = today.toString(),
+            completedSummary = "Shipped v1.0.35",
+            difficulties = "Gradle daemon slow",
+            tomorrowGoal1 = "Finish v1.0.36"
+        )
+
+        val standup = buildDailyStandupMarkdown(
+            dateKey = today.toString(),
+            tasks = listOf(doneTask, todoTask, failedTask),
+            journals = listOf(journal),
+            isEnglish = true,
+            zoneId = zone
+        )
+        assertTrue(standup.contains("Fix PIN unlock stutter (50m Deep Work)"))
+        assertTrue(standup.contains("[WIP] Write DevToolbox tests"))
+        assertTrue(standup.contains("Gradle daemon slow"))
+
+        val heatmap = buildContributionSummary(
+            tasks = listOf(doneTask),
+            journals = listOf(journal),
+            habitRecords = listOf(HabitRecordEntity(habitId = 1L, dateKey = today.minusDays(1).toString(), completed = true)),
+            feedPosts = emptyList(),
+            notes = emptyList(),
+            weeks = 12,
+            today = today,
+            zoneId = zone
+        )
+        assertEquals(84, heatmap.cells.size)
+        assertTrue(heatmap.cells.all { it.level in 0..4 })
+        assertEquals(50, heatmap.totalFocusMinutes)
+        assertTrue(heatmap.currentStreak >= 2)
+
+        val parsed = parseSearchQuery("@code #kotlin is:starred coroutines flow")
+        assertEquals(SearchEntityScope.CODE, parsed.scope)
+        assertEquals(listOf("kotlin"), parsed.tags)
+        assertTrue(parsed.onlyStarred)
+        assertEquals(listOf("coroutines", "flow"), parsed.freeTerms)
+
+        val parsedTodo = parseSearchQuery("@task is:todo")
+        assertEquals(SearchEntityScope.TASK, parsedTodo.scope)
+        assertEquals(SearchStatusScope.TODO, parsedTodo.status)
+
+        val parsedLink = parseSearchQuery("@link")
+        assertEquals(SearchEntityScope.LINK, parsedLink.scope)
+
+        val snippet = NoteEntity(
+            id = 10L,
+            title = "Git Reset",
+            content = "```bash\ngit reset --hard HEAD~1\n```",
+            noteType = "SNIPPET",
+            tags = "#git #bash",
+            isStarred = true,
+            createdAt = todayNoon
+        )
+        val vault = buildMarkdownVaultEntries(
+            notes = listOf(snippet),
+            journals = listOf(journal),
+            tasks = listOf(doneTask, todoTask),
+            zoneId = zone
+        )
+        assertTrue(vault.containsKey("snippets/git-reset.md"))
+        assertTrue(vault["snippets/git-reset.md"]!!.contains("tags: [git, bash]"))
+        assertTrue(vault.containsKey("journals/2026-12-10.md"))
+        assertTrue(vault.containsKey("tasks/tasks-summary.md"))
     }
 }

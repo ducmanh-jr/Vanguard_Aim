@@ -59,6 +59,17 @@ object DailyNotificationManager {
         )
     }
 
+    fun showFocusCompleteNotification(context: Context, taskTitle: String, minutes: Int): Boolean {
+        val label = taskTitle.ifBlank { "Deep Work" }
+        return DailyReminderWorker.showSystemNotification(
+            context = context,
+            title = "Hoàn thành phiên Deep Work ($minutes phút)",
+            body = "Đã ghi nhận thời gian tập trung cho: $label",
+            dateKey = LocalDate.now().toString(),
+            notifId = 20401
+        )
+    }
+
     fun canScheduleExactAlarms(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager

@@ -27,6 +27,7 @@ data class TaskEntity(
     val isImportant: Boolean = false,
     val reviewRating: Int = 0,
     val reviewComment: String = "",
+    val focusMinutes: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

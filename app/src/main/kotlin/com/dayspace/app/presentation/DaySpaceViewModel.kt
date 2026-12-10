@@ -3,6 +3,7 @@ package com.dayspace.app.presentation
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,11 +31,14 @@ import com.dayspace.app.domain.model.AppThemeMode
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.UtilityFolderType
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -46,6 +50,25 @@ sealed interface JournalEditorTarget {
     val dateKey: String
     data class NewForDate(override val dateKey: String) : JournalEditorTarget
     data class Existing(val journalId: Long, override val dateKey: String) : JournalEditorTarget
+}
+
+@Immutable
+data class IncomingSharePayload(
+    val text: String = "",
+    val imageUri: Uri? = null
+)
+
+@Immutable
+data class FocusSessionState(
+    val taskId: Long? = null,
+    val taskTitle: String = "",
+    val targetSeconds: Int = 25 * 60,
+    val elapsedSeconds: Int = 0,
+    val isRunning: Boolean = false,
+    val isStopwatch: Boolean = false
+) {
+    val remainingSeconds: Int
+        get() = (targetSeconds - elapsedSeconds).coerceAtLeast(0)
 }
 
 @Immutable
@@ -80,7 +103,9 @@ data class DaySpaceUiState(
     val photoGridColumns: Int = 2,
     val plansCalendarMonthView: Boolean = false,
     val pendingFolderInspection: DaySpaceRepository.FolderInspectionResult? = null,
-    val hiddenHomeFeedKeys: Set<String> = emptySet()
+    val hiddenHomeFeedKeys: Set<String> = emptySet(),
+    val pendingSharePayload: IncomingSharePayload? = null,
+    val focusSession: FocusSessionState? = null
 ) {
     val isEnglish: Boolean get() = settings.language == AppLanguage.EN.code
 }
@@ -109,6 +134,11 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _hiddenHomeFeedKeys = MutableStateFlow(
         uiPrefs.getStringSet("hidden_home_feed_keys", emptySet())?.toSet() ?: emptySet()
     )
+    private val _pendingSharePayload = MutableStateFlow<IncomingSharePayload?>(null)
+    private val _focusSession = MutableStateFlow<FocusSessionState?>(null)
+    private var focusTickerJob: Job? = null
+    private var focusSegmentStartElapsedMs: Long = 0L
+    private var focusAccumulatedBeforeSegmentSec: Int = 0
     private var lastUpdateCheckMillis = 0L
 
     init {
@@ -155,9 +185,11 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         _openFolder,
         _activeJournalTarget,
         _searchQuery,
-        _isSearchActive
-    ) { tab, folder, journalTarget, query, searchActive ->
-        UiFlags(tab, folder, journalTarget, query, searchActive)
+        combine(_isSearchActive, _pendingSharePayload, _focusSession) { searchActive, sharePayload, focus ->
+            Triple(searchActive, sharePayload, focus)
+        }
+    ) { tab, folder, journalTarget, query, (searchActive, sharePayload, focus) ->
+        UiFlags(tab, folder, journalTarget, query, searchActive, sharePayload, focus)
     }
 
     private val modalFlagsFlow = combine(
@@ -236,7 +268,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             photoGridColumns = modal.photoGridColumns,
             plansCalendarMonthView = modal.plansCalendarMonthView,
             pendingFolderInspection = modal.pendingFolderInspection,
-            hiddenHomeFeedKeys = modal.hiddenHomeFeedKeys
+            hiddenHomeFeedKeys = modal.hiddenHomeFeedKeys,
+            pendingSharePayload = ui.pendingSharePayload,
+            focusSession = ui.focusSession
         )
     }.stateIn(
         viewModelScope,
@@ -293,6 +327,97 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
 
     fun unlockPin() {
         _isPinUnlocked.value = true
+    }
+
+    fun setIncomingSharePayload(payload: IncomingSharePayload?) {
+        _pendingSharePayload.value = payload
+    }
+
+    fun clearIncomingSharePayload() {
+        _pendingSharePayload.value = null
+    }
+
+    fun startFocusSession(task: TaskEntity?, durationMinutes: Int = 25, isStopwatch: Boolean = false) {
+        val safeMinutes = durationMinutes.coerceIn(1, 180)
+        focusTickerJob?.cancel()
+        focusAccumulatedBeforeSegmentSec = 0
+        focusSegmentStartElapsedMs = SystemClock.elapsedRealtime()
+        val initial = FocusSessionState(
+            taskId = task?.id,
+            taskTitle = task?.title ?: "Deep Work",
+            targetSeconds = safeMinutes * 60,
+            elapsedSeconds = 0,
+            isRunning = true,
+            isStopwatch = isStopwatch
+        )
+        _focusSession.value = initial
+        launchFocusTicker()
+    }
+
+    fun toggleFocusPause() {
+        val current = _focusSession.value ?: return
+        if (current.isRunning) {
+            focusTickerJob?.cancel()
+            val segSec = ((SystemClock.elapsedRealtime() - focusSegmentStartElapsedMs) / 1000L).toInt().coerceAtLeast(0)
+            val totalElapsed = focusAccumulatedBeforeSegmentSec + segSec
+            focusAccumulatedBeforeSegmentSec = totalElapsed
+            _focusSession.value = current.copy(elapsedSeconds = totalElapsed, isRunning = false)
+        } else {
+            focusAccumulatedBeforeSegmentSec = current.elapsedSeconds
+            focusSegmentStartElapsedMs = SystemClock.elapsedRealtime()
+            _focusSession.value = current.copy(isRunning = true)
+            launchFocusTicker()
+        }
+    }
+
+    fun stopFocusSession(saveProgress: Boolean = true) {
+        focusTickerJob?.cancel()
+        val current = _focusSession.value ?: return
+        val totalElapsed = if (current.isRunning) {
+            val segSec = ((SystemClock.elapsedRealtime() - focusSegmentStartElapsedMs) / 1000L).toInt().coerceAtLeast(0)
+            focusAccumulatedBeforeSegmentSec + segSec
+        } else {
+            current.elapsedSeconds
+        }
+        _focusSession.value = null
+        val loggedMinutes = totalElapsed / 60
+        if (saveProgress && loggedMinutes > 0 && current.taskId != null) {
+            viewModelScope.launch {
+                repo.addTaskFocusMinutes(current.taskId, loggedMinutes)
+                postFeedback("Đã lưu ${loggedMinutes} phút Deep Work cho \"${current.taskTitle}\"")
+            }
+        } else if (saveProgress && loggedMinutes > 0) {
+            postFeedback("Đã hoàn thành phiên Deep Work (${loggedMinutes} phút)")
+        }
+    }
+
+    private fun launchFocusTicker() {
+        focusTickerJob?.cancel()
+        focusTickerJob = viewModelScope.launch {
+            while (isActive) {
+                delay(1_000L)
+                val current = _focusSession.value ?: break
+                if (!current.isRunning) break
+                val segSec = ((SystemClock.elapsedRealtime() - focusSegmentStartElapsedMs) / 1000L).toInt().coerceAtLeast(0)
+                val totalElapsed = focusAccumulatedBeforeSegmentSec + segSec
+                if (!current.isStopwatch && totalElapsed >= current.targetSeconds) {
+                    val completedMinutes = (current.targetSeconds / 60).coerceAtLeast(1)
+                    _focusSession.value = null
+                    if (current.taskId != null) {
+                        repo.addTaskFocusMinutes(current.taskId, completedMinutes)
+                    }
+                    DailyNotificationManager.showFocusCompleteNotification(
+                        context = getApplication(),
+                        taskTitle = current.taskTitle,
+                        minutes = completedMinutes
+                    )
+                    postFeedback("Hoàn thành phiên Deep Work ($completedMinutes phút)!")
+                    break
+                } else {
+                    _focusSession.value = current.copy(elapsedSeconds = totalElapsed)
+                }
+            }
+        }
     }
 
     fun clearFeedback() {
@@ -751,6 +876,16 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun exportMarkdownVaultToZip(destUri: Uri) {
+        viewModelScope.launch {
+            val count = repo.exportMarkdownVaultToZip(destUri)
+            postFeedback(
+                if (count > 0) "Đã xuất $count tệp Markdown (.md) vào kho lưu trữ .zip"
+                else "Không thể xuất Markdown Vault"
+            )
+        }
+    }
+
     fun importFullBackupFromZip(sourceUri: Uri, replaceExisting: Boolean = true) {
         viewModelScope.launch {
             runCatching { repo.importFullBackupFromZip(sourceUri, replaceExisting) }
@@ -806,7 +941,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val folder: UtilityFolderType?,
         val journalTarget: JournalEditorTarget?,
         val query: String,
-        val searchActive: Boolean
+        val searchActive: Boolean,
+        val pendingSharePayload: IncomingSharePayload?,
+        val focusSession: FocusSessionState?
     )
 
     private data class QuadFlags(

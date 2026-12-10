@@ -29,7 +29,9 @@ enum class UtilityFolderType(val titleVi: String, val titleEn: String) {
     SHOPPING("Danh sách mua sắm", "Shopping List"),
     EXPENSES("Chi tiêu cá nhân", "Expenses"),
     REMINDERS("Việc cần nhớ", "Reminders"),
-    DOCUMENTS("Tài liệu cá nhân", "Personal Docs")
+    DOCUMENTS("Tài liệu cá nhân", "Personal Docs"),
+    CODE_SNIPPETS("Code Snippets", "Code Snippets"),
+    DEV_TOOLS("Công cụ Dev", "Dev Toolbox")
 }
 
 enum class AppThemeMode(val labelVi: String, val labelEn: String) {

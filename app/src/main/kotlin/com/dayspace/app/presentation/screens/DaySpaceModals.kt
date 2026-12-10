@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Description
@@ -66,6 +68,7 @@ import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,6 +102,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,11 +119,18 @@ import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.storage.ImageCropSpec
+import com.dayspace.app.domain.model.DevTemplate
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.MainTab
+import com.dayspace.app.domain.model.SearchEntityScope
+import com.dayspace.app.domain.model.SearchStatusScope
 import com.dayspace.app.domain.model.TaskPriority
 import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.UtilityFolderType
+import com.dayspace.app.domain.model.containsExternalLink
+import com.dayspace.app.domain.model.matchesSearchTags
+import com.dayspace.app.domain.model.matchesSearchTerms
+import com.dayspace.app.domain.model.parseSearchQuery
 import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.ui.components.DaySpaceSafeImage
 import com.dayspace.app.ui.components.FeedMediaLayoutStyle
@@ -168,7 +179,9 @@ fun OneDriveCreateFabSheet(
                 UtilityFolderType.NOTES,
                 UtilityFolderType.SHOPPING,
                 UtilityFolderType.REMINDERS,
-                UtilityFolderType.DOCUMENTS -> CreateActionType.NOTE
+                UtilityFolderType.DOCUMENTS,
+                UtilityFolderType.CODE_SNIPPETS,
+                UtilityFolderType.DEV_TOOLS -> CreateActionType.NOTE
                 UtilityFolderType.JOURNALS -> CreateActionType.JOURNAL
                 null -> null
             }
@@ -1314,6 +1327,7 @@ private fun NoteComposerSheet(
                 "SHOPPING" -> "Danh sách mua sắm"
                 "REMINDER" -> "Việc cần nhớ"
                 "DOCUMENT" -> "Tài liệu cá nhân"
+                "SNIPPET" -> "Code Snippets"
                 else -> "Ghi chú"
             }
             onSave(
@@ -1333,6 +1347,7 @@ private fun NoteComposerSheet(
         ) {
             listOf(
                 "NOTE" to (if (isEnglish) "Note" else "Ghi chú"),
+                "SNIPPET" to "Code Snippet",
                 "SHOPPING" to (if (isEnglish) "Shopping" else "Mua sắm"),
                 "REMINDER" to (if (isEnglish) "Reminder" else "Việc cần nhớ"),
                 "DOCUMENT" to (if (isEnglish) "Document" else "Tài liệu")
@@ -1345,7 +1360,29 @@ private fun NoteComposerSheet(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            DevTemplate.entries.forEach { tpl ->
+                FilterChip(
+                    selected = false,
+                    onClick = {
+                        noteType = tpl.defaultNoteType
+                        if (title.isBlank()) title = tpl.titleSuggestion(isEnglish)
+                        content = tpl.bodyTemplate(isEnglish)
+                        if (tags.isBlank()) tags = tpl.defaultTags
+                    },
+                    label = { Text(if (isEnglish) tpl.labelEn else tpl.labelVi) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         EditorialBorderlessField(
             value = title,
@@ -1364,12 +1401,13 @@ private fun NoteComposerSheet(
         EditorialBorderlessField(
             value = content,
             onValueChange = { content = it },
-            placeholder = if (isEnglish) "Write something down..." else "Viết nội dung ghi chú...",
+            placeholder = if (isEnglish) "Write notes or ```kotlin code..." else "Viết ghi chú hoặc khối ```kotlin code...",
             textStyle = MaterialTheme.typography.bodyLarge.copy(
-                fontSize = 15.sp,
-                lineHeight = 23.sp
+                fontFamily = if (noteType == "SNIPPET") FontFamily.Monospace else FontFamily.Default,
+                fontSize = if (noteType == "SNIPPET") 13.5.sp else 15.sp,
+                lineHeight = 22.sp
             ),
-            modifier = Modifier.heightIn(min = 110.dp)
+            modifier = Modifier.heightIn(min = 120.dp)
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -1941,12 +1979,12 @@ fun GlobalSearchOverlay(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 32.dp),
+                            .padding(horizontal = 20.dp, vertical = 28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = if (isEn) "Search across your entire DaySpace" else "Tìm kiếm toàn bộ dữ liệu DaySpace",
+                            text = if (isEn) "Command Palette & Global Search" else "Tìm kiếm & Lệnh lọc nhanh (Command Palette)",
                             style = MaterialTheme.typography.titleSmall,
                             color = DaySpaceTheme.colors.textPrimary
                         )
@@ -1959,18 +1997,103 @@ fun GlobalSearchOverlay(
                             style = MaterialTheme.typography.bodySmall,
                             color = DaySpaceTheme.colors.textSecondary
                         )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf("@code", "@task is:todo", "@link", "@journal", "is:starred", "#bug").forEach { cmd ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { onQueryChange("$cmd ") },
+                                    label = { Text(cmd, fontFamily = FontFamily.Monospace) }
+                                )
+                            }
+                        }
                     }
                 }
             } else {
-                val matchedPosts = state.feedPosts.filter { it.content.contains(q, true) }
-                val matchedTasks = state.tasks.filter { it.title.contains(q, true) || it.category.contains(q, true) || it.description.contains(q, true) }
-                val matchedJournals = state.journals.filter {
-                    it.dateKey.contains(q, true) || it.completedSummary.contains(q, true) || it.freeNotes.contains(q, true) || it.tomorrowGoal1.contains(q, true)
+                val parsed = parseSearchQuery(q)
+                val includePosts = parsed.scope == null || parsed.scope == SearchEntityScope.POST || parsed.scope == SearchEntityScope.LINK
+                val includeTasks = parsed.scope == null || parsed.scope == SearchEntityScope.TASK || parsed.scope == SearchEntityScope.LINK
+                val includeJournals = parsed.scope == null || parsed.scope == SearchEntityScope.JOURNAL || parsed.scope == SearchEntityScope.LINK
+                val includeNotes = parsed.scope == null || parsed.scope == SearchEntityScope.NOTE || parsed.scope == SearchEntityScope.CODE || parsed.scope == SearchEntityScope.LINK
+                val includeGoals = parsed.scope == null || parsed.scope == SearchEntityScope.GOAL
+                val includeExpenses = parsed.scope == null || parsed.scope == SearchEntityScope.EXPENSE
+                val includePhotos = parsed.scope == null || parsed.scope == SearchEntityScope.PHOTO
+
+                val matchedPosts = if (!includePosts || parsed.status != null || parsed.onlyStarred) emptyList() else {
+                    state.feedPosts.filter { post ->
+                        (parsed.scope != SearchEntityScope.LINK || containsExternalLink(post.content)) &&
+                            matchesSearchTerms(post.content, parsed.freeTerms) &&
+                            matchesSearchTags("", post.content, parsed.tags)
+                    }
                 }
-                val matchedNotes = state.notes.filter { it.title.contains(q, true) || it.content.contains(q, true) || it.tags.contains(q, true) }
-                val matchedGoals = state.goals.filter { it.title.contains(q, true) || it.description.contains(q, true) }
-                val matchedExpenses = state.expenses.filter { it.title.contains(q, true) || it.category.contains(q, true) }
-                val matchedImages = state.collectionImages.filter { it.title.contains(q, true) || it.tags.contains(q, true) || it.description.contains(q, true) }
+                val matchedTasks = if (!includeTasks) emptyList() else {
+                    state.tasks.filter { t ->
+                        val statusOk = when (parsed.status) {
+                            SearchStatusScope.TODO -> t.status != TaskStatus.DONE.name && t.status != TaskStatus.FAILED.name
+                            SearchStatusScope.DONE -> t.status == TaskStatus.DONE.name
+                            SearchStatusScope.FAILED -> t.status == TaskStatus.FAILED.name
+                            null -> true
+                        }
+                        val starOk = !parsed.onlyStarred || t.isImportant
+                        val linkOk = parsed.scope != SearchEntityScope.LINK || containsExternalLink(t.description) || containsExternalLink(t.title)
+                        val hay = "${t.title} ${t.category} ${t.description} ${t.tags}"
+                        statusOk && starOk && linkOk &&
+                            matchesSearchTerms(hay, parsed.freeTerms) &&
+                            matchesSearchTags(t.tags, hay, parsed.tags)
+                    }
+                }
+                val matchedJournals = if (!includeJournals || parsed.status != null) emptyList() else {
+                    state.journals.filter { j ->
+                        val starOk = !parsed.onlyStarred || j.rating >= 4
+                        val hay = "${j.dateKey} ${j.completedSummary} ${j.freeNotes} ${j.lessonsLearned} ${j.tomorrowGoal1}"
+                        val linkOk = parsed.scope != SearchEntityScope.LINK || containsExternalLink(hay)
+                        starOk && linkOk &&
+                            matchesSearchTerms(hay, parsed.freeTerms) &&
+                            matchesSearchTags("", hay, parsed.tags)
+                    }
+                }
+                val matchedNotes = if (!includeNotes || parsed.status != null) emptyList() else {
+                    state.notes.filter { n ->
+                        val codeOk = parsed.scope != SearchEntityScope.CODE || n.noteType == "SNIPPET" || n.content.contains("```")
+                        val starOk = !parsed.onlyStarred || n.isStarred
+                        val hay = "${n.title} ${n.content} ${n.tags} ${n.folderName}"
+                        val linkOk = parsed.scope != SearchEntityScope.LINK || containsExternalLink(hay)
+                        codeOk && starOk && linkOk &&
+                            matchesSearchTerms(hay, parsed.freeTerms) &&
+                            matchesSearchTags(n.tags, hay, parsed.tags)
+                    }
+                }
+                val matchedGoals = if (!includeGoals) emptyList() else {
+                    state.goals.filter { g ->
+                        val statusOk = when (parsed.status) {
+                            SearchStatusScope.DONE -> g.status == TaskStatus.DONE.name || g.progressPercent >= 100
+                            SearchStatusScope.TODO -> g.status != TaskStatus.DONE.name && g.progressPercent < 100
+                            SearchStatusScope.FAILED -> g.status == TaskStatus.FAILED.name
+                            null -> true
+                        }
+                        val starOk = !parsed.onlyStarred || g.isStarred
+                        val hay = "${g.title} ${g.description}"
+                        statusOk && starOk &&
+                            matchesSearchTerms(hay, parsed.freeTerms) &&
+                            matchesSearchTags("", hay, parsed.tags)
+                    }
+                }
+                val matchedExpenses = if (!includeExpenses || parsed.status != null || parsed.onlyStarred || parsed.tags.isNotEmpty()) emptyList() else {
+                    state.expenses.filter { e ->
+                        matchesSearchTerms("${e.title} ${e.category} ${e.note}", parsed.freeTerms)
+                    }
+                }
+                val matchedImages = if (!includePhotos || parsed.status != null) emptyList() else {
+                    state.collectionImages.filter { img ->
+                        val starOk = !parsed.onlyStarred || img.isFavorite || img.isPinned
+                        val hay = "${img.title} ${img.tags} ${img.description}"
+                        starOk &&
+                            matchesSearchTerms(hay, parsed.freeTerms) &&
+                            matchesSearchTags(img.tags, hay, parsed.tags)
+                    }
+                }
                 val totalMatches = matchedPosts.size + matchedTasks.size + matchedJournals.size +
                     matchedNotes.size + matchedGoals.size + matchedExpenses.size + matchedImages.size
 
@@ -2055,12 +2178,13 @@ fun GlobalSearchOverlay(
                         "SHOPPING" -> UtilityFolderType.SHOPPING
                         "REMINDER" -> UtilityFolderType.REMINDERS
                         "DOCUMENT" -> UtilityFolderType.DOCUMENTS
+                        "SNIPPET" -> UtilityFolderType.CODE_SNIPPETS
                         else -> UtilityFolderType.NOTES
                     }
                     OneDriveFileRow(
                         title = n.title,
                         subtitle = n.folderName,
-                        icon = Icons.Filled.Description,
+                        icon = if (n.noteType == "SNIPPET") Icons.Filled.Code else Icons.Filled.Description,
                         iconTint = MaterialTheme.colorScheme.primary,
                         onClick = { inspectingNote = n },
                         onMoreClick = {

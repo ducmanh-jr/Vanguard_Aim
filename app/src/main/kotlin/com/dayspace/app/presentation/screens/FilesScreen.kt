@@ -9,6 +9,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,11 +36,14 @@ import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
@@ -68,18 +72,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.ExpenseEntity
 import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
+import com.dayspace.app.domain.model.DevTemplate
 import com.dayspace.app.domain.model.TaskPriority
 import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.UtilityFolderType
 import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.ui.components.OneDriveFileRow
 import com.dayspace.app.ui.components.OneDriveFolderRow
+import com.dayspace.app.ui.components.RichCodeAndLinkText
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import java.text.NumberFormat
 import java.time.Instant
@@ -104,10 +113,14 @@ fun FilesScreen(
     onTrashNote: (NoteEntity) -> Unit,
     onSaveExpense: (ExpenseEntity) -> Unit,
     onDeleteExpense: (ExpenseEntity) -> Unit,
+    onStartFocusTask: (TaskEntity) -> Unit = {},
+    onCopyDailyStandup: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var sortAsc by remember { mutableStateOf(false) }
     var taskFilter by remember { mutableStateOf("ALL") }
+    var snippetFilter by remember { mutableStateOf("ALL") }
+    var creatingSnippet by remember { mutableStateOf(false) }
     var overflowTask by remember { mutableStateOf<TaskEntity?>(null) }
     var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
     var deleteConfirmTask by remember { mutableStateOf<TaskEntity?>(null) }
@@ -204,7 +217,9 @@ fun FilesScreen(
                         UtilityFolderType.SHOPPING to if (isEn) "${state.notes.count { it.noteType == "SHOPPING" }} items" else "${state.notes.count { it.noteType == "SHOPPING" }} mục mua sắm",
                         UtilityFolderType.EXPENSES to if (isEn) "${state.expenses.size} entries" else "${state.expenses.size} giao dịch",
                         UtilityFolderType.REMINDERS to if (isEn) "${state.notes.count { it.noteType == "REMINDER" }} reminders" else "${state.notes.count { it.noteType == "REMINDER" }} việc cần nhớ",
-                        UtilityFolderType.DOCUMENTS to if (isEn) "${state.notes.count { it.noteType == "DOCUMENT" }} docs" else "${state.notes.count { it.noteType == "DOCUMENT" }} tài liệu"
+                        UtilityFolderType.DOCUMENTS to if (isEn) "${state.notes.count { it.noteType == "DOCUMENT" }} docs" else "${state.notes.count { it.noteType == "DOCUMENT" }} tài liệu",
+                        UtilityFolderType.CODE_SNIPPETS to if (isEn) "${state.notes.count { it.noteType == "SNIPPET" }} snippets" else "${state.notes.count { it.noteType == "SNIPPET" }} đoạn code",
+                        UtilityFolderType.DEV_TOOLS to if (isEn) "JSON · JWT · Regex · Epoch · UUID" else "JSON · JWT · Regex · Epoch · UUID"
                     )
 
                     items(UtilityFolderType.entries) { folder ->
@@ -263,6 +278,12 @@ fun FilesScreen(
                                     label = { Text(label) }
                                 )
                             }
+                            FilterChip(
+                                selected = false,
+                                onClick = onCopyDailyStandup,
+                                leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text(if (isEn) "Copy Standup" else "Copy Standup") }
+                            )
                         }
                     }
                     if (filteredTasks.isEmpty()) {
@@ -279,13 +300,14 @@ fun FilesScreen(
                                 isFailed -> if (isEn) "Failed" else "Thất bại"
                                 else -> if (isEn) "Pending" else "Chưa xong"
                             }
+                            val focusBadge = if (task.focusMinutes > 0) " · ${task.focusMinutes}p Deep Work" else ""
                             Box {
                                 OneDriveFileRow(
                                     title = task.title,
                                     subtitle = if (isEn) {
-                                        "${task.category} · Priority: $priLabel · $statusLabel"
+                                        "${task.category} · Priority: $priLabel · $statusLabel$focusBadge"
                                     } else {
-                                        "${task.category} · Ưu tiên: $priLabel · $statusLabel"
+                                        "${task.category} · Ưu tiên: $priLabel · $statusLabel$focusBadge"
                                     },
                                     icon = when {
                                         isDone -> Icons.Filled.CheckCircle
@@ -358,6 +380,15 @@ fun FilesScreen(
                             iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             onClick = onOpenJournalToday,
                             onMoreClick = onOpenJournalToday
+                        )
+                        OneDriveFileRow(
+                            title = if (isEn) "Copy Daily Standup (Markdown)" else "Sao chép Daily Standup (Markdown)",
+                            subtitle = if (isEn) "Summarize Done, Today & Blockers for Slack/Teams" else "Tổng hợp Đã làm, Hôm nay & Vướng mắc chỉ với 1 chạm",
+                            icon = Icons.Filled.ContentCopy,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            onClick = onCopyDailyStandup,
+                            onMoreClick = onCopyDailyStandup
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                     }
@@ -432,6 +463,105 @@ fun FilesScreen(
                 }
             }
 
+            UtilityFolderType.DEV_TOOLS -> {
+                DevToolboxContent(
+                    isEnglish = isEn,
+                    onSaveAsSnippet = { title, content, tags ->
+                        onSaveNote(
+                            NoteEntity(
+                                title = title,
+                                content = content,
+                                noteType = "SNIPPET",
+                                folderName = "Code Snippets",
+                                tags = tags
+                            )
+                        )
+                    }
+                )
+            }
+
+            UtilityFolderType.CODE_SNIPPETS -> {
+                val allSnippets = state.notes.filter { it.noteType == "SNIPPET" }
+                val filteredSnippets = allSnippets.filter { snip ->
+                    when (snippetFilter) {
+                        "ALL" -> true
+                        else -> snip.tags.contains(snippetFilter, ignoreCase = true) ||
+                            snip.content.contains("```$snippetFilter", ignoreCase = true) ||
+                            snip.title.contains(snippetFilter, ignoreCase = true)
+                    }
+                }.let { list -> if (sortAsc) list.sortedBy { it.title.lowercase() } else list }
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 96.dp)
+                ) {
+                    item {
+                        OneDriveFileRow(
+                            title = if (isEn) "New Code Snippet" else "Tạo Code Snippet mới",
+                            subtitle = if (isEn) "Syntax highlighting + 1-tap copy" else "Tô màu cú pháp + nút Copy 1 chạm",
+                            icon = Icons.Filled.Code,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            onClick = { creatingSnippet = true },
+                            onMoreClick = { creatingSnippet = true }
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf("ALL" to (if (isEn) "All" else "Tất cả"), "kotlin" to "Kotlin", "sql" to "SQL", "bash" to "Bash", "json" to "JSON", "python" to "Python", "git" to "Git", "bug" to "#bug")
+                                .forEach { (key, label) ->
+                                    FilterChip(
+                                        selected = snippetFilter == key,
+                                        onClick = { snippetFilter = key },
+                                        label = { Text(label) }
+                                    )
+                                }
+                        }
+                        HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                    }
+                    if (filteredSnippets.isEmpty()) {
+                        item {
+                            EmptyFolderHint(
+                                if (isEn) "No code snippets yet. Tap above to save your commands & fixes."
+                                else "Chưa có Code Snippet nào. Chạm phía trên để lưu lệnh hay dùng & đoạn fix bug."
+                            )
+                        }
+                    } else {
+                        items(filteredSnippets, key = { it.id }) { snippet ->
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                OneDriveFileRow(
+                                    title = snippet.title,
+                                    subtitle = snippet.tags.ifBlank { "Code Snippets" },
+                                    icon = Icons.Filled.Code,
+                                    iconTint = MaterialTheme.colorScheme.primary,
+                                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    isStarred = snippet.isStarred,
+                                    onClick = { editingNote = snippet },
+                                    onMoreClick = { overflowNote = snippet }
+                                )
+                                if (snippet.content.isNotBlank()) {
+                                    Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                                        RichCodeAndLinkText(
+                                            text = snippet.content,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = DaySpaceTheme.colors.textPrimary,
+                                            isEnglish = isEn,
+                                            collapsedMaxLines = 5,
+                                            onClickWhenNotLink = { editingNote = snippet }
+                                        )
+                                    }
+                                }
+                                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                            }
+                        }
+                    }
+                }
+            }
+
             else -> {
                 val targetType = when (openFolder) {
                     UtilityFolderType.SHOPPING -> "SHOPPING"
@@ -493,6 +623,10 @@ fun FilesScreen(
                 }
                 SheetActionRow(if (task.isImportant) Icons.Filled.StarOutline else Icons.Filled.Star, if (task.isImportant) (if (isEn) "Remove star" else "Bỏ gắn sao") else (if (isEn) "Mark important" else "Đánh dấu quan trọng")) {
                     onToggleTaskImportant(task)
+                    overflowTask = null
+                }
+                SheetActionRow(Icons.Filled.PlayArrow, if (isEn) "Start Deep Work (25m)" else "Bắt đầu Deep Work (25 phút)") {
+                    onStartFocusTask(task)
                     overflowTask = null
                 }
                 SheetActionRow(Icons.Filled.Edit, if (isEn) "Edit" else "Chỉnh sửa") {
@@ -667,6 +801,80 @@ fun FilesScreen(
         )
     }
 
+    // Create Code Snippet Dialog
+    if (creatingSnippet) {
+        var title by remember { mutableStateOf("") }
+        var lang by remember { mutableStateOf("kotlin") }
+        var code by remember { mutableStateOf("") }
+        var tags by remember { mutableStateOf("#kotlin") }
+        AlertDialog(
+            onDismissRequest = { creatingSnippet = false },
+            title = { Text(if (isEn) "New Code Snippet" else "Tạo Code Snippet mới") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text(if (isEn) "Title" else "Tiêu đề (vd: Git reset hard)") },
+                        singleLine = true
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("kotlin", "bash", "sql", "json", "python", "ts").forEach { l ->
+                            FilterChip(
+                                selected = lang == l,
+                                onClick = {
+                                    lang = l
+                                    if (!tags.contains(l, true)) tags = "#$l"
+                                },
+                                label = { Text(l.uppercase()) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = code,
+                        onValueChange = { code = it },
+                        label = { Text(if (isEn) "Code or Markdown" else "Dán code hoặc Markdown") },
+                        minLines = 5,
+                        maxLines = 10,
+                        textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                    )
+                    OutlinedTextField(
+                        value = tags,
+                        onValueChange = { tags = it },
+                        label = { Text("Tags") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = title.isNotBlank() && code.isNotBlank(),
+                    onClick = {
+                        val trimmed = code.trim()
+                        val finalBody = if (trimmed.contains("```")) trimmed else "```$lang\n$trimmed\n```"
+                        onSaveNote(
+                            NoteEntity(
+                                title = title.trim(),
+                                content = finalBody,
+                                noteType = "SNIPPET",
+                                folderName = "Code Snippets",
+                                tags = tags.trim()
+                            )
+                        )
+                        creatingSnippet = false
+                    }
+                ) { Text(if (isEn) "Save" else "Lưu") }
+            },
+            dismissButton = { TextButton(onClick = { creatingSnippet = false }) { Text(if (isEn) "Cancel" else "Hủy") } }
+        )
+    }
+
     // Edit Note Dialog
     editingNote?.let { note ->
         var title by remember(note.id) { mutableStateOf(note.title) }
@@ -676,9 +884,35 @@ fun FilesScreen(
             onDismissRequest = { editingNote = null },
             title = { Text(if (isEn) "Edit item" else "Chỉnh sửa nội dung") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        DevTemplate.entries.forEach { tpl ->
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    if (title.isBlank()) title = tpl.titleSuggestion(isEn)
+                                    content = tpl.bodyTemplate(isEn)
+                                    if (tags.isBlank()) tags = tpl.defaultTags
+                                },
+                                label = { Text(if (isEn) tpl.labelEn else tpl.labelVi) }
+                            )
+                        }
+                    }
                     OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(if (isEn) "Title" else "Tiêu đề") }, singleLine = true)
-                    OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text(if (isEn) "Content" else "Nội dung") }, minLines = 3)
+                    OutlinedTextField(
+                        value = content,
+                        onValueChange = { content = it },
+                        label = { Text(if (isEn) "Content" else "Nội dung") },
+                        minLines = 4,
+                        maxLines = 10,
+                        textStyle = TextStyle(fontFamily = if (note.noteType == "SNIPPET") FontFamily.Monospace else FontFamily.Default, fontSize = 14.sp)
+                    )
                     OutlinedTextField(value = tags, onValueChange = { tags = it }, label = { Text(if (isEn) "Tags" else "Thẻ (tag)") }, singleLine = true)
                 }
             },

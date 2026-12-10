@@ -131,6 +131,7 @@ import com.dayspace.app.ui.components.DaySpaceSafeImage
 import com.dayspace.app.ui.components.FeedMediaRenderer
 import com.dayspace.app.ui.components.HomeHeaderScrollState
 import com.dayspace.app.ui.components.OneDriveProgressBar
+import com.dayspace.app.ui.components.RichCodeAndLinkText
 import com.dayspace.app.ui.components.buildLinkifiedAnnotatedString
 import com.dayspace.app.ui.components.decodeFeedMediaPaths
 import com.dayspace.app.ui.components.extractTextLinks
@@ -1697,6 +1698,7 @@ private fun NoteFeedPost(
         "SHOPPING" -> UtilityFolderType.SHOPPING
         "REMINDER" -> UtilityFolderType.REMINDERS
         "DOCUMENT" -> UtilityFolderType.DOCUMENTS
+        "SNIPPET" -> UtilityFolderType.CODE_SNIPPETS
         else -> UtilityFolderType.NOTES
     }
     FeedPostContainer(
@@ -2853,14 +2855,29 @@ private fun ExpandableFeedText(
     val linkColor = MaterialTheme.colorScheme.primary
     var expanded by remember(text) { mutableStateOf(false) }
     var hasOverflow by remember(text) { mutableStateOf(false) }
+    val hasCodeMarkdown = remember(text) { text.contains("```") || text.contains("`") }
     val hasLinks = remember(text) { extractTextLinks(text).isNotEmpty() }
-    val annotatedText = remember(text, linkColor, hasLinks) {
-        if (hasLinks) buildLinkifiedAnnotatedString(text, linkColor) else null
+    val annotatedText = remember(text, linkColor, hasLinks, hasCodeMarkdown) {
+        if (!hasCodeMarkdown && hasLinks) buildLinkifiedAnnotatedString(text, linkColor) else null
     }
     var textLayoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
 
     Column(modifier = modifier) {
-        if (annotatedText != null) {
+        if (hasCodeMarkdown) {
+            RichCodeAndLinkText(
+                text = text,
+                style = style,
+                color = color,
+                isEnglish = isEnglish,
+                collapsedMaxLines = if (expanded) Int.MAX_VALUE else collapsedMaxLines,
+                onOverflowChange = { overflow ->
+                    if (!expanded) {
+                        hasOverflow = overflow
+                    }
+                },
+                onClickWhenNotLink = onClickWhenNotExpanded
+            )
+        } else if (annotatedText != null) {
             Text(
                 text = annotatedText,
                 style = style,

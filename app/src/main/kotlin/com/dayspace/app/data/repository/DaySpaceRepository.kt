@@ -21,6 +21,7 @@ import com.dayspace.app.data.storage.LocalImageStorage
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.TaskPriority
 import com.dayspace.app.domain.model.TaskStatus
+import com.dayspace.app.domain.model.buildMarkdownVaultEntries
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -80,6 +81,12 @@ class DaySpaceRepository(private val context: Context) {
         return db.taskDao().upsert(target)
     }
     suspend fun deleteTask(task: TaskEntity) = db.taskDao().delete(task)
+
+    suspend fun addTaskFocusMinutes(taskId: Long, addedMinutes: Int) {
+        if (addedMinutes <= 0) return
+        val existing = db.taskDao().getAllOnce().find { it.id == taskId } ?: return
+        upsertTask(existing.copy(focusMinutes = existing.focusMinutes + addedMinutes))
+    }
 
     // Journals
     suspend fun upsertJournal(journal: DailyJournalEntity): Long = journalMutex.withLock {
@@ -517,6 +524,9 @@ class DaySpaceRepository(private val context: Context) {
                 put("category", t.category)
                 put("tags", t.tags)
                 put("isImportant", t.isImportant)
+                put("reviewRating", t.reviewRating)
+                put("reviewComment", t.reviewComment)
+                put("focusMinutes", t.focusMinutes)
                 put("createdAt", t.createdAt)
             })
         }
@@ -706,6 +716,26 @@ class DaySpaceRepository(private val context: Context) {
         }.getOrDefault(false)
     }
 
+    suspend fun exportMarkdownVaultToZip(destUri: Uri): Int = withContext(Dispatchers.IO) {
+        runCatching {
+            val entries = buildMarkdownVaultEntries(
+                notes = db.noteDao().getAllOnce(),
+                journals = db.dailyJournalDao().getAllOnce(),
+                tasks = db.taskDao().getAllOnce()
+            )
+            context.contentResolver.openOutputStream(destUri)?.use { out ->
+                ZipOutputStream(out).use { zos ->
+                    entries.forEach { (path, content) ->
+                        zos.putNextEntry(ZipEntry(path))
+                        zos.write(content.toByteArray(Charsets.UTF_8))
+                        zos.closeEntry()
+                    }
+                }
+            } ?: return@withContext 0
+            entries.size
+        }.getOrDefault(0)
+    }
+
     suspend fun importFullBackupFromZip(sourceUri: Uri, replaceExisting: Boolean = true): Int = withContext(Dispatchers.IO) {
         var jsonText: String? = null
         val restoredFiles = mutableMapOf<String, String>()
@@ -759,6 +789,9 @@ class DaySpaceRepository(private val context: Context) {
                         category = obj.optString("category", "Cá nhân"),
                         tags = obj.optString("tags", ""),
                         isImportant = obj.optBoolean("isImportant", false),
+                        reviewRating = obj.optInt("reviewRating", 0),
+                        reviewComment = obj.optString("reviewComment", ""),
+                        focusMinutes = obj.optInt("focusMinutes", 0),
                         createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                     )
                 )

@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
@@ -46,11 +47,13 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,9 +71,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -83,10 +88,12 @@ import com.dayspace.app.data.database.CalendarEventEntity
 import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.TaskEntity
+import com.dayspace.app.domain.model.ContributionSummary
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.TaskPriority
 import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.UtilityFolderType
+import com.dayspace.app.domain.model.buildContributionSummary
 import com.dayspace.app.domain.model.deadlineLabel
 import com.dayspace.app.domain.model.nextSuggestedTaskTitle
 import com.dayspace.app.domain.model.parsedSteps
@@ -121,6 +128,7 @@ fun PlansScreen(
     onOpenFolder: (UtilityFolderType) -> Unit,
     onSetCalendarMonthView: (Boolean) -> Unit = {},
     onSwitchAdjacentTab: (Int) -> Unit = {},
+    onStartFocusSession: (TaskEntity?, Int, Boolean) -> Unit = { _, _, _ -> },
     portalFocusTarget: PortalDestination? = null,
     highlightedPortalTarget: PortalDestination? = null,
     onReportTargetRect: (PortalDestination, Rect) -> Unit = { _, _ -> },
@@ -1004,6 +1012,30 @@ fun PlansScreen(
                                 actionLabel = if (isEn) "Habit" else "Thói quen",
                                 onActionClick = { isCreatingHabit = true }
                             )
+                            val contributionSummary = remember(
+                                state.tasks,
+                                state.journals,
+                                state.habitRecords,
+                                state.feedPosts,
+                                state.notes,
+                                today
+                            ) {
+                                buildContributionSummary(
+                                    tasks = state.tasks,
+                                    journals = state.journals,
+                                    habitRecords = state.habitRecords,
+                                    feedPosts = state.feedPosts,
+                                    notes = state.notes,
+                                    weeks = 12,
+                                    today = today,
+                                    zoneId = zoneId
+                                )
+                            }
+                            ContributionHeatmapCard(
+                                summary = contributionSummary,
+                                isEnglish = isEn,
+                                onStartFocus = { mins, stopwatch -> onStartFocusSession(null, mins, stopwatch) }
+                            )
                             if (state.habits.isNotEmpty()) {
                                 TodayHabitSummaryCard(
                                     doneTodayCount = doneTodayCount,
@@ -1227,6 +1259,7 @@ fun PlansScreen(
                                                     "SHOPPING" -> UtilityFolderType.SHOPPING
                                                     "REMINDER" -> UtilityFolderType.REMINDERS
                                                     "DOCUMENT" -> UtilityFolderType.DOCUMENTS
+                                                    "SNIPPET" -> UtilityFolderType.CODE_SNIPPETS
                                                     else -> UtilityFolderType.NOTES
                                                 }
                                                 OneDriveFileRow(
@@ -1459,4 +1492,114 @@ private fun StarredGroupLabel(text: String) {
         color = DaySpaceTheme.colors.textSecondary,
         modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 4.dp)
     )
+}
+
+@Composable
+private fun ContributionHeatmapCard(
+    summary: ContributionSummary,
+    isEnglish: Boolean,
+    onStartFocus: (minutes: Int, isStopwatch: Boolean) -> Unit
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = if (isDark) {
+        listOf(
+            Color(0xFF161B22),
+            Color(0xFF0E4429),
+            Color(0xFF006D32),
+            Color(0xFF26A641),
+            Color(0xFF39D353)
+        )
+    } else {
+        listOf(
+            Color(0xFFEBEDF0),
+            Color(0xFF9BE9A8),
+            Color(0xFF40C463),
+            Color(0xFF30A14E),
+            Color(0xFF216E39)
+        )
+    }
+
+    MinimalWhiteCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = if (isEnglish) "Activity Heatmap (12 weeks)" else "Nhịp độ 12 tuần (GitHub Style)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary
+                    )
+                    Text(
+                        text = if (isEnglish) {
+                            "${summary.totalContributions} actions · ${summary.currentStreak}d streak · ${summary.totalFocusMinutes}m Deep Work"
+                        } else {
+                            "${summary.totalContributions} hoạt động · Chuỗi ${summary.currentStreak} ngày · ${summary.totalFocusMinutes}p Deep Work"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DaySpaceTheme.colors.textSecondary
+                    )
+                }
+            }
+
+            // 12 columns (weeks) x 7 rows (days)
+            val weekColumns = remember(summary.cells) { summary.cells.chunked(7) }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                weekColumns.forEach { week ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        week.forEach { cell ->
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(palette[cell.level.coerceIn(0, 4)])
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Timer,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "Deep Work:",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = DaySpaceTheme.colors.textPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                listOf(25, 50, 90).forEach { mins ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { onStartFocus(mins, false) },
+                        label = { Text("${mins}p") }
+                    )
+                }
+                FilterChip(
+                    selected = false,
+                    onClick = { onStartFocus(60, true) },
+                    label = { Text(if (isEnglish) "Free" else "Tự do") }
+                )
+            }
+        }
+    }
 }

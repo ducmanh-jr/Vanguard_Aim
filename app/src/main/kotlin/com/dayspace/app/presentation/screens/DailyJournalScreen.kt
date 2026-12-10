@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
@@ -72,12 +73,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.domain.model.buildDailyActivitySummary
+import com.dayspace.app.domain.model.buildDailyStandupMarkdown
 import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.presentation.JournalEditorTarget
 import com.dayspace.app.ui.theme.DaySpaceTheme
@@ -174,6 +178,7 @@ fun DailyJournalScreen(
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val clipboard = LocalClipboardManager.current
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -288,6 +293,28 @@ fun DailyJournalScreen(
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
+                        }
+                        IconButton(
+                            onClick = {
+                                val md = buildDailyStandupMarkdown(
+                                    dateKey = selectedDateKey,
+                                    tasks = state.tasks,
+                                    journals = allJournals,
+                                    isEnglish = state.isEnglish
+                                )
+                                clipboard.setText(AnnotatedString(md))
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (state.isEnglish) "Daily Standup copied (Markdown)" else "Đã sao chép Daily Standup (Markdown)"
+                                    )
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ContentCopy,
+                                contentDescription = "Copy Daily Standup",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
                         }
                         IconButton(onClick = { showHistory = !showHistory }) {
                             Icon(

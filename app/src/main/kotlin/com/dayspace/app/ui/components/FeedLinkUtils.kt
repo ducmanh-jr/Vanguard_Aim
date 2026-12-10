@@ -26,7 +26,7 @@ private val TRAILING_PUNCTUATION = setOf(
 )
 
 private val FEED_LINK_REGEX = Regex(
-    pattern = """https?://[^\s<>"]+|(?<![A-Za-z0-9@._/-])www\.[^\s<>"]+|(?<![A-Za-z0-9@._/-])(?:(?:vt|vm|m)\.)?tiktok\.com/[^\s<>"]+|(?<![A-Za-z0-9@._/-])(?:m\.)?facebook\.com/[^\s<>"]+|(?<![A-Za-z0-9@._/-])fb\.(?:watch|me)/[^\s<>"]+|(?<![A-Za-z0-9@._/-])(?:(?:m\.)?youtube\.com|youtu\.be)/[^\s<>"]+|(?<![A-Za-z0-9@._/-])(?:instagram\.com|x\.com|twitter\.com|threads\.net|google\.com)/[^\s<>"]+""",
+    pattern = """https?://[^\s<>"]+|(?<![A-Za-z0-9@._/-])www\.[^\s<>"]+|(?<![A-Za-z0-9@._/-])(?:(?:vt|vm|m)\.)?tiktok\.com/[^\s<>"]+|(?<![A-Za-z0-9@._/-])(?:m\.)?facebook\.com/[^\s<>"]+|(?<![A-Za-z0-9@._/-])fb\.(?:watch|me)/[^\s<>"]+|(?<![A-Za-z0-9@._/-])(?:(?:m\.)?youtube\.com|youtu\.be)/[^\s<>"]+|(?<![A-Za-z0-9@._/-])(?:instagram\.com|x\.com|twitter\.com|threads\.net|google\.com|github\.com|gitlab\.com|stackoverflow\.com|figma\.com|notion\.so|linear\.app|developer\.android\.com|kotlinlang\.org|docs\.google\.com|npmjs\.com|pypi\.org|medium\.com|dev\.to)/[^\s<>"]+""",
     options = setOf(RegexOption.IGNORE_CASE)
 )
 

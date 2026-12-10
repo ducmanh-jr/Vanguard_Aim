@@ -1,6 +1,6 @@
 {
-  "versionCode": 36,
-  "versionName": "1.0.35",
+  "versionCode": 37,
+  "versionName": "1.0.36",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Mật khẩu PIN: thêm nút Hủy đặt mật khẩu 1 chạm, bắt buộc giao diện mật khẩu luôn nền trắng và mượt hóa mở khóa ở chữ số cuối\n• Trang chủ: tự động tô xanh gạch chân đường link trong bài đăng và mở thẳng TikTok, Facebook hoặc trình duyệt khi chạm"
+  "changelog": "• Code Snippets & Markdown: thư mục Code Snippets mới, tự tô màu cú pháp (Kotlin/SQL/Bash/JSON/Python) + nút sao chép 1 chạm ngay trên bài đăng và ghi chú\n• Công cụ Dev 100% Offline: JSON Formatter/Validator, JWT Decoder, Base64/URL Codec, Unix Timestamp, Regex Tester, UUID/SHA-256/Password\n• Quy trình Dev: Share-to-DaySpace từ app khác, Copy Daily Standup 1 chạm, Deep Work Focus Timer, Biểu đồ nhiệt 12 tuần kiểu GitHub, Dev Templates, Command Palette (@code, @task, @link, #tag, is:todo) và xuất Markdown Vault (.ZIP cho Obsidian/Git)"
 }
