@@ -187,6 +187,7 @@ fun OneDriveCreateFabSheet(
                 UtilityFolderType.CODE_SNIPPETS,
                 UtilityFolderType.DEV_TOOLS -> CreateActionType.NOTE
                 UtilityFolderType.JOURNALS -> CreateActionType.JOURNAL
+                UtilityFolderType.SCREEN_TIME,
                 null -> null
             }
         } else {

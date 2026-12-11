@@ -224,7 +224,8 @@ fun FilesScreen(
                         UtilityFolderType.REMINDERS to if (isEn) "${state.notes.count { it.noteType == "REMINDER" }} reminders" else "${state.notes.count { it.noteType == "REMINDER" }} việc cần nhớ",
                         UtilityFolderType.DOCUMENTS to if (isEn) "${state.notes.count { it.noteType == "DOCUMENT" }} docs" else "${state.notes.count { it.noteType == "DOCUMENT" }} tài liệu",
                         UtilityFolderType.CODE_SNIPPETS to if (isEn) "${state.notes.count { it.noteType == "SNIPPET" }} snippets" else "${state.notes.count { it.noteType == "SNIPPET" }} đoạn code",
-                        UtilityFolderType.DEV_TOOLS to if (isEn) "JSON · JWT · Regex · Epoch · UUID" else "JSON · JWT · Regex · Epoch · UUID"
+                        UtilityFolderType.DEV_TOOLS to if (isEn) "JSON · JWT · Regex · Epoch · UUID" else "JSON · JWT · Regex · Epoch · UUID",
+                        UtilityFolderType.SCREEN_TIME to if (isEn) "Daily chart · Wake & Sleep · Per app" else "Biểu đồ ngày · Giờ dậy/ngủ · Theo app"
                     )
 
                     itemsIndexed(UtilityFolderType.entries) { idx, folder ->
@@ -495,6 +496,10 @@ fun FilesScreen(
                         )
                     }
                 )
+            }
+
+            UtilityFolderType.SCREEN_TIME -> {
+                PhoneUsageContent(isEnglish = isEn)
             }
 
             UtilityFolderType.CODE_SNIPPETS -> {

@@ -1,6 +1,6 @@
 {
-  "versionCode": 41,
-  "versionName": "1.0.40",
+  "versionCode": 42,
+  "versionName": "1.0.41",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Đổi tên ứng dụng và toàn bộ giao diện hiển thị sang Continental DM (màn hình chính, màn hình khóa PIN, thông báo nhắc nhở, tìm kiếm, hộp thoại tạo mới và tên tệp sao lưu)\n• Giữ nguyên dữ liệu cá nhân, mã gói và luồng cập nhật tự động từ các phiên bản trước"
+  "changelog": "• Thêm mục Thời gian sử dụng (Screen Time) trong Không gian: thống kê tổng thời gian dùng điện thoại trong ngày, đánh giá 4 mức màu và thời lượng từng ứng dụng\n• Thêm Sơ đồ Giờ dậy & Giờ ngủ ước tính từ sự kiện bật/tắt màn hình cùng biểu đồ cột tương tác 24 giờ"
 }
