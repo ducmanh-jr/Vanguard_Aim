@@ -1067,11 +1067,13 @@ private fun injectReaderModeScript(webView: WebView?) {
                 if (!document.getElementById(styleId)) {
                     var st = document.createElement('style');
                     st.id = styleId;
-                    st.textContent = 'header, nav, form, footer, #prompt-textarea, [data-testid="composer-background"], [data-testid="login-button"], [data-testid="signup-button"] { display: none !important; }';
+                    st.textContent = 'header, nav, form, #prompt-textarea, [data-testid="composer-background"], [data-testid="login-button"], [data-testid="signup-button"] { display: none !important; }';
                     (document.head || document.documentElement).appendChild(st);
                 }
-                document.querySelectorAll('header, nav, form, footer, [data-testid="composer-background"]').forEach(function(el) {
-                    el.style.setProperty('display', 'none', 'important');
+                document.querySelectorAll('header, nav, form, [data-testid="composer-background"]').forEach(function(el) {
+                    if (!el.querySelector('article, [data-message-author-role]')) {
+                        el.style.setProperty('display', 'none', 'important');
+                    }
                 });
                 document.querySelectorAll('button, a').forEach(function(el) {
                     var t = (el.innerText || '').trim().toLowerCase();
@@ -1079,9 +1081,10 @@ private fun injectReaderModeScript(webView: WebView?) {
                         el.style.setProperty('display', 'none', 'important');
                     }
                 });
-                document.querySelectorAll('p, span, div').forEach(function(el) {
+                document.querySelectorAll('p, span').forEach(function(el) {
+                    if (el.children.length > 0) return;
                     var t = (el.innerText || '').trim().toLowerCase();
-                    if (t.length > 0 && t.length < 240) {
+                    if (t.length > 0 && t.length < 220) {
                         if (t.indexOf('đây là bản sao') !== -1 ||
                             t.indexOf('copy of a conversation') !== -1 ||
                             t.indexOf('chatgpt có thể mắc lỗi') !== -1 ||

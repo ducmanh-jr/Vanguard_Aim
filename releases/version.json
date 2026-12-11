@@ -1,6 +1,6 @@
 {
-  "versionCode": 64,
-  "versionName": "1.0.63",
+  "versionCode": 65,
+  "versionName": "1.0.64",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Ngăn bảng Sửa/Xóa bài đăng bật nhầm khi nhấn giữ kéo bên trong khung WebView ChatGPT/Gemini (chỉ bật khi nhấn giữ vào đường dẫn/tiêu đề)\n• Ẩn luôn dòng thông báo 'Đây là bản sao...' và 'ChatGPT có thể mắc lỗi...' bên trong khung đọc"
+  "changelog": "• Sửa lỗi màn hình trắng tinh khi mở link ChatGPT (chỉ ẩn đúng thẻ leaf p/span của dòng disclaimer thay vì ẩn nhầm div gốc đang hydrate)"
 }
