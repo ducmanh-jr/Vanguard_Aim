@@ -18,6 +18,7 @@ import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.storage.ImageCropSpec
 import com.dayspace.app.data.storage.LocalImageStorage
+import com.dayspace.app.domain.model.DailyExpirationHelper
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.TaskPriority
 import com.dayspace.app.domain.model.TaskStatus
@@ -32,6 +33,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -71,6 +73,31 @@ class DaySpaceRepository(private val context: Context) {
     }
 
     // Tasks
+    suspend fun completeExpiredDailyItems(
+        nowMillis: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ) = withContext(Dispatchers.IO) {
+        val dayStartMillis = DailyExpirationHelper.logicalDayStartMillis(nowMillis, zoneId)
+        val tasks = db.taskDao().getAllOnce()
+        for (task in tasks) {
+            if (DailyExpirationHelper.isExpiredSingleDayTask(task, dayStartMillis, zoneId)) {
+                db.taskDao().upsert(task.copy(status = TaskStatus.DONE.name, updatedAt = nowMillis))
+            }
+        }
+        val goals = db.goalDao().getAllOnce()
+        for (goal in goals) {
+            if (DailyExpirationHelper.isExpiredSingleDayGoal(goal, dayStartMillis, zoneId)) {
+                db.goalDao().upsert(
+                    goal.copy(
+                        status = TaskStatus.DONE.name,
+                        progressPercent = 100,
+                        updatedAt = nowMillis
+                    )
+                )
+            }
+        }
+    }
+
     suspend fun upsertTask(task: TaskEntity): Long {
         val now = System.currentTimeMillis()
         val target = if (task.id == 0L) {

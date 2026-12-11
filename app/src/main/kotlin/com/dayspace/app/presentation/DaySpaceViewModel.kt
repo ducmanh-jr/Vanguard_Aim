@@ -156,6 +156,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                 }
                 _isSettingsLoaded.value = true
                 DailyNotificationManager.scheduleAll(getApplication(), currentSettings)
+                repo.completeExpiredDailyItems()
                 repo.cleanupOrphanedStorage()
                 _storageBytes.value = repo.getImageStorageBytes()
             }.onFailure {

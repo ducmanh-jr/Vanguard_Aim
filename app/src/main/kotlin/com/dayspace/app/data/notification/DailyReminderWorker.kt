@@ -41,6 +41,7 @@ class DailyReminderWorker(
 
         suspend fun deliverReminder(context: Context, type: String) {
             val repo = DaySpaceRepository(context)
+            runCatching { repo.completeExpiredDailyItems() }
             val settings = repo.getSettingsOnce()
 
             if (type == TYPE_EVENING && !settings.dailyReminderEnabled) return

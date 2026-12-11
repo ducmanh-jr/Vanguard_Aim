@@ -1,6 +1,6 @@
 {
-  "versionCode": 45,
-  "versionName": "1.0.44",
+  "versionCode": 46,
+  "versionName": "1.0.45",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Đổi chuẩn tính 1 ngày từ 00:00 sang 06:00 sáng hôm nay đến 05:59 sáng hôm sau cho toàn bộ thống kê Thời gian sử dụng, Biểu đồ 24h, Nhịp 7 ngày và Giờ dậy/ngủ"
+  "changelog": "• Tự động coi các Công việc & Mục tiêu giới hạn trong 1 ngày là Hoàn thành khi qua mốc 06:00 sáng ngày mới — không nhắc lại, không đánh dấu thất bại hay quá hạn"
 }
