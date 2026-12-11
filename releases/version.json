@@ -1,6 +1,6 @@
 {
-  "versionCode": 46,
-  "versionName": "1.0.45",
+  "versionCode": 47,
+  "versionName": "1.0.46",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Tự động coi các Công việc & Mục tiêu giới hạn trong 1 ngày là Hoàn thành khi qua mốc 06:00 sáng ngày mới — không nhắc lại, không đánh dấu thất bại hay quá hạn"
+  "changelog": "• Thêm thẻ Điểm Cân Bằng (Focus Score 0–100) tổng hợp từ Thời gian màn hình, Công việc và Thói quen/Deep Work\n• Thêm tính năng Khoảng lặng tập trung (Thở 12s: Hít vào 4s · Giữ 4s · Thở ra 4s) kèm phản hồi rung nhẹ\n• Nâng cấp hiệu ứng nhấn nhún vật lý GPU (BentoSquishSurface) + Haptic cho các thẻ trong Không gian"
 }
