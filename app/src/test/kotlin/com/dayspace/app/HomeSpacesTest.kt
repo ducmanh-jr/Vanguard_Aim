@@ -1,0 +1,39 @@
+package com.dayspace.app
+
+import com.dayspace.app.domain.model.MotivationalQuotes
+import com.dayspace.app.ui.components.HomeGestureClassifier
+import com.dayspace.app.ui.components.RecognizedHomeGesture
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import kotlin.math.cos
+import kotlin.math.sin
+
+class HomeSpacesTest {
+
+    @Test
+    fun classifiesCircleGestureAsO() {
+        val circle = (0..24).map { step ->
+            val rad = (step / 24.0) * 2.0 * Math.PI
+            (200f + 80f * cos(rad).toFloat()) to (200f + 80f * sin(rad).toFloat())
+        }
+        assertEquals(RecognizedHomeGesture.CIRCLE_O, HomeGestureClassifier.classify(listOf(circle)))
+    }
+
+    @Test
+    fun classifiesTwoCrossingDiagonalsAsX() {
+        val stroke1 = listOf(100f to 100f, 150f to 150f, 220f to 220f)
+        val stroke2 = listOf(220f to 100f, 150f to 150f, 100f to 220f)
+        assertEquals(RecognizedHomeGesture.CROSS_X, HomeGestureClassifier.classify(listOf(stroke1, stroke2)))
+    }
+
+    @Test
+    fun has30MotivationalQuotesAndRotatesDailySlots() {
+        assertEquals(30, MotivationalQuotes.quotes.size)
+        val q0 = MotivationalQuotes.quoteForSlot(dayOfYear = 1, slotIndex = 0)
+        val q1 = MotivationalQuotes.quoteForSlot(dayOfYear = 1, slotIndex = 1)
+        val q2 = MotivationalQuotes.quoteForSlot(dayOfYear = 1, slotIndex = 2)
+        assertEquals(MotivationalQuotes.quotes[3], q0)
+        assertEquals(MotivationalQuotes.quotes[4], q1)
+        assertEquals(MotivationalQuotes.quotes[5], q2)
+    }
+}

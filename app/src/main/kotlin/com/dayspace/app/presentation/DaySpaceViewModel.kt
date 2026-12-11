@@ -107,7 +107,8 @@ data class DaySpaceUiState(
     val pendingSharePayload: IncomingSharePayload? = null,
     val focusSession: FocusSessionState? = null,
     val reduceMotion: Boolean = false,
-    val celebrationCounter: Int = 0
+    val celebrationCounter: Int = 0,
+    val activeHomePage: Int = 1
 ) {
     val isEnglish: Boolean get() = settings.language == AppLanguage.EN.code
 }
@@ -140,6 +141,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _focusSession = MutableStateFlow<FocusSessionState?>(null)
     private val _reduceMotion = MutableStateFlow(uiPrefs.getBoolean("reduce_motion", false))
     private val _celebrationCounter = MutableStateFlow(0)
+    private val _activeHomePage = MutableStateFlow(1)
     private var focusTickerJob: Job? = null
     private var focusSegmentStartElapsedMs: Long = 0L
     private var focusAccumulatedBeforeSegmentSec: Int = 0
@@ -157,6 +159,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                 _isSettingsLoaded.value = true
                 DailyNotificationManager.scheduleAll(getApplication(), currentSettings)
                 repo.completeExpiredDailyItems()
+                repo.seedHomeSpacesIfNeeded()
                 repo.cleanupOrphanedStorage()
                 _storageBytes.value = repo.getImageStorageBytes()
             }.onFailure {
@@ -195,9 +198,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             _pendingSharePayload,
             _focusSession,
             _reduceMotion,
-            _celebrationCounter
-        ) { searchActive, sharePayload, focus, reduceMotion, celebrationCounter ->
-            UiExtraFlags(searchActive, sharePayload, focus, reduceMotion, celebrationCounter)
+            combine(_celebrationCounter, _activeHomePage) { c, page -> c to page }
+        ) { searchActive, sharePayload, focus, reduceMotion, (celebrationCounter, activeHomePage) ->
+            UiExtraFlags(searchActive, sharePayload, focus, reduceMotion, celebrationCounter, activeHomePage)
         }
     ) { tab, folder, journalTarget, query, extra ->
         UiFlags(
@@ -209,7 +212,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             pendingSharePayload = extra.pendingSharePayload,
             focusSession = extra.focusSession,
             reduceMotion = extra.reduceMotion,
-            celebrationCounter = extra.celebrationCounter
+            celebrationCounter = extra.celebrationCounter,
+            activeHomePage = extra.activeHomePage
         )
     }
 
@@ -293,7 +297,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             pendingSharePayload = ui.pendingSharePayload,
             focusSession = ui.focusSession,
             reduceMotion = ui.reduceMotion,
-            celebrationCounter = ui.celebrationCounter
+            celebrationCounter = ui.celebrationCounter,
+            activeHomePage = ui.activeHomePage
         )
     }.stateIn(
         viewModelScope,
@@ -367,6 +372,11 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
 
     fun triggerCelebration() {
         _celebrationCounter.value += 1
+    }
+
+    fun setActiveHomePage(page: Int) {
+        _activeHomePage.value = page.coerceIn(1, 3)
+        _selectedTab.value = MainTab.HOME
     }
 
     fun startFocusSession(task: TaskEntity?, durationMinutes: Int = 25, isStopwatch: Boolean = false) {
@@ -590,9 +600,19 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun saveFeedPost(post: FeedPostEntity) {
         viewModelScope.launch {
             val isNew = post.id == 0L
-            repo.upsertFeedPost(post)
+            val targetPost = if (isNew && post.spaceId == 1) {
+                post.copy(spaceId = _activeHomePage.value)
+            } else {
+                post
+            }
+            repo.upsertFeedPost(targetPost)
             _storageBytes.value = repo.getImageStorageBytes()
-            postFeedback(if (isNew) "Đã đăng tin lên Trang chủ" else "Đã cập nhật bài đăng")
+            val pageLabel = when (targetPost.spaceId) {
+                2 -> "Trang chủ 2"
+                3 -> "Trang chủ 3"
+                else -> "Trang chủ"
+            }
+            postFeedback(if (isNew) "Đã đăng tin lên $pageLabel" else "Đã cập nhật bài đăng")
         }
     }
 
@@ -999,7 +1019,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val pendingSharePayload: IncomingSharePayload?,
         val focusSession: FocusSessionState?,
         val reduceMotion: Boolean,
-        val celebrationCounter: Int
+        val celebrationCounter: Int,
+        val activeHomePage: Int
     )
 
     private data class UiFlags(
@@ -1011,7 +1032,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val pendingSharePayload: IncomingSharePayload?,
         val focusSession: FocusSessionState?,
         val reduceMotion: Boolean,
-        val celebrationCounter: Int
+        val celebrationCounter: Int,
+        val activeHomePage: Int
     )
 
     private data class QuadFlags(

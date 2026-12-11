@@ -15,6 +15,9 @@ import java.time.ZoneId
 object DailyNotificationManager {
     private const val REQ_EVENING = 20301
     private const val REQ_MORNING = 7301
+    private const val REQ_QUOTE_1 = 30830
+    private const val REQ_QUOTE_2 = 31400
+    private const val REQ_QUOTE_3 = 32030
 
     fun scheduleAll(context: Context, settings: AppSettingsEntity) {
         runCatching {
@@ -45,6 +48,21 @@ object DailyNotificationManager {
                 )
             } else {
                 cancelAlarm(context, alarmManager, REQ_MORNING, DailyReminderWorker.TYPE_MORNING)
+            }
+
+            // 3 daily motivational quote notifications (08:30, 14:00, 20:30) from Home 2
+            listOf(
+                Triple(REQ_QUOTE_1, DailyReminderWorker.TYPE_QUOTE_1, 8 to 30),
+                Triple(REQ_QUOTE_2, DailyReminderWorker.TYPE_QUOTE_2, 14 to 0),
+                Triple(REQ_QUOTE_3, DailyReminderWorker.TYPE_QUOTE_3, 20 to 30)
+            ).forEach { (reqCode, type, hm) ->
+                scheduleExactOrIdle(
+                    context = context,
+                    alarmManager = alarmManager,
+                    requestCode = reqCode,
+                    type = type,
+                    triggerAtMillis = computeTriggerAtMillis(hm.first, hm.second)
+                )
             }
         }
     }

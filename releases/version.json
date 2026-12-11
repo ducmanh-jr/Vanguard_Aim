@@ -1,6 +1,6 @@
 {
-  "versionCode": 47,
-  "versionName": "1.0.46",
+  "versionCode": 48,
+  "versionName": "1.0.47",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Thêm thẻ Điểm Cân Bằng (Focus Score 0–100) tổng hợp từ Thời gian màn hình, Công việc và Thói quen/Deep Work\n• Thêm tính năng Khoảng lặng tập trung (Thở 12s: Hít vào 4s · Giữ 4s · Thở ra 4s) kèm phản hồi rung nhẹ\n• Nâng cấp hiệu ứng nhấn nhún vật lý GPU (BentoSquishSurface) + Haptic cho các thẻ trong Không gian"
+  "changelog": "• Thêm Trang chủ 2 (30 câu nói truyền động lực của Warren Buffett & chỉ cho phép đăng tin) kích hoạt bằng cách vẽ chữ O\n• Thêm Trang chủ 3 (hỗ trợ Markdown, Code Block, đính kèm file .md & đọc hội thoại ChatGPT) kích hoạt bằng cách vẽ chữ X\n• Lên lịch 3 thông báo câu nói truyền động lực mỗi ngày (08:30, 14:00, 20:30) chạm để mở thẳng Trang chủ 2"
 }

@@ -189,6 +189,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntentDeepLink(intent: Intent?) {
+        val openHomePage = intent?.getIntExtra(DailyReminderWorker.EXTRA_OPEN_HOME_PAGE, -1) ?: -1
+        if (openHomePage in 1..3) {
+            viewModel.setActiveHomePage(openHomePage)
+        }
         val journalDate = intent?.getStringExtra(DailyReminderWorker.EXTRA_OPEN_JOURNAL_DATE)
         if (!journalDate.isNullOrBlank()) {
             viewModel.openJournalForDate(journalDate)
@@ -574,6 +578,7 @@ private fun DaySpaceUnlockedContent(
                                     onOpenCreateSheet = { viewModel.setCreateSheetOpen(true) },
                                     onToggleHabitToday = { id, d, done -> viewModel.toggleHabitToday(id, d, done) },
                                     onHideFeedCard = { viewModel.hideHomeFeedCard(it) },
+                                    onSwitchHomePage = { viewModel.setActiveHomePage(it) },
                                     portalController = portalController,
                                     onPortalNavigate = { dest ->
                                         when (dest) {

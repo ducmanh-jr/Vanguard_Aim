@@ -366,3 +366,144 @@ fun RichCodeAndLinkText(
         }
     }
 }
+
+@Composable
+fun MarkdownAndChatGptText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    isEnglish: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val blocks = remember(text) { parseMarkdownCodeBlocks(text) }
+    val boldRegex = remember { Regex("\\*\\*(.+?)\\*\\*") }
+
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        blocks.forEach { block ->
+            when (block) {
+                is RichTextBlock.CodeBlock -> {
+                    CodeBlockCard(
+                        language = block.language,
+                        code = block.code,
+                        isEnglish = isEnglish
+                    )
+                }
+                is RichTextBlock.Prose -> {
+                    block.text.lines().forEach { rawLine ->
+                        val line = rawLine.trimEnd()
+                        val trimmed = line.trimStart()
+                        when {
+                            trimmed == "---" || trimmed == "***" -> {
+                                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                            }
+                            trimmed.startsWith("# ") -> {
+                                Text(
+                                    text = trimmed.removePrefix("# "),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = color
+                                )
+                            }
+                            trimmed.startsWith("## ") -> {
+                                Text(
+                                    text = trimmed.removePrefix("## "),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = color
+                                )
+                            }
+                            trimmed.startsWith("### ") -> {
+                                Text(
+                                    text = trimmed.removePrefix("### "),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = color
+                                )
+                            }
+                            trimmed.startsWith("> ") -> {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = trimmed.removePrefix("> "),
+                                        style = style,
+                                        color = color,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                            trimmed.startsWith("You said:", ignoreCase = true) ||
+                                trimmed.startsWith("User:", ignoreCase = true) -> {
+                                val msg = trimmed.substringAfter(":").trim()
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp)) {
+                                        Text(
+                                            text = if (isEnglish) "You" else "Bạn",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                        Text(
+                                            text = msg,
+                                            style = style,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                }
+                            }
+                            trimmed.startsWith("ChatGPT said:", ignoreCase = true) ||
+                                trimmed.startsWith("Assistant:", ignoreCase = true) -> {
+                                val msg = trimmed.substringAfter(":").trim()
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = DaySpaceTheme.colors.surfaceSubtle,
+                                    border = BorderStroke(1.dp, DaySpaceTheme.colors.divider),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp)) {
+                                        Text(
+                                            text = "ChatGPT",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = DaySpaceTheme.colors.success
+                                        )
+                                        Text(
+                                            text = msg,
+                                            style = style,
+                                            color = color
+                                        )
+                                    }
+                                }
+                            }
+                            trimmed.isNotBlank() -> {
+                                val displayLine = if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+                                    "• " + trimmed.drop(2)
+                                } else {
+                                    line
+                                }
+                                val annotated = buildAnnotatedString {
+                                    var last = 0
+                                    boldRegex.findAll(displayLine).forEach { m ->
+                                        if (m.range.first > last) append(displayLine.substring(last, m.range.first))
+                                        pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+                                        append(m.groupValues[1])
+                                        pop()
+                                        last = m.range.last + 1
+                                    }
+                                    if (last < displayLine.length) append(displayLine.substring(last))
+                                }
+                                Text(text = annotated, style = style, color = color)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -20,6 +20,8 @@ import com.dayspace.app.data.storage.ImageCropSpec
 import com.dayspace.app.data.storage.LocalImageStorage
 import com.dayspace.app.domain.model.DailyExpirationHelper
 import com.dayspace.app.domain.model.GoalScope
+import com.dayspace.app.domain.model.Home3SamplePosts
+import com.dayspace.app.domain.model.MotivationalQuotes
 import com.dayspace.app.domain.model.TaskPriority
 import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.buildMarkdownVaultEntries
@@ -73,6 +75,39 @@ class DaySpaceRepository(private val context: Context) {
     }
 
     // Tasks
+    suspend fun seedHomeSpacesIfNeeded() = withContext(Dispatchers.IO) {
+        val prefs = context.getSharedPreferences("dayspace_ui_prefs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("home_spaces_seeded_v1", false)) return@withContext
+
+        val existing = db.feedPostDao().getAllOnce()
+        val now = System.currentTimeMillis()
+        if (existing.none { it.spaceId == 2 }) {
+            // Seed 30 motivational / Warren Buffett quotes in chronological order
+            MotivationalQuotes.quotes.forEachIndexed { idx, quote ->
+                val ts = now - (MotivationalQuotes.quotes.size - idx) * 60_000L
+                db.feedPostDao().upsert(
+                    FeedPostEntity(
+                        content = "“${quote.text}”\n\n— ${quote.author}",
+                        spaceId = 2,
+                        createdAt = ts,
+                        updatedAt = ts
+                    )
+                )
+            }
+        }
+        if (existing.none { it.spaceId == 3 }) {
+            db.feedPostDao().upsert(
+                FeedPostEntity(
+                    content = Home3SamplePosts.sampleMarkdownPost,
+                    spaceId = 3,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+        }
+        prefs.edit().putBoolean("home_spaces_seeded_v1", true).apply()
+    }
+
     suspend fun completeExpiredDailyItems(
         nowMillis: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault()
@@ -586,6 +621,7 @@ class DaySpaceRepository(private val context: Context) {
             feedPostsArr.put(JSONObject().apply {
                 put("content", p.content)
                 put("imageFiles", fileNames.joinToString("|"))
+                put("spaceId", p.spaceId)
                 put("createdAt", p.createdAt)
                 put("updatedAt", p.updatedAt)
             })
@@ -862,6 +898,7 @@ class DaySpaceRepository(private val context: Context) {
                     FeedPostEntity(
                         content = obj.optString("content", ""),
                         imagePaths = mappedPaths,
+                        spaceId = obj.optInt("spaceId", 1),
                         createdAt = obj.optLong("createdAt", now),
                         updatedAt = obj.optLong("updatedAt", now)
                     )

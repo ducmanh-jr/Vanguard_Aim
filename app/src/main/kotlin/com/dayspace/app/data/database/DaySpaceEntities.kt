@@ -62,6 +62,7 @@ data class FeedPostEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val content: String = "",
     val imagePaths: String = "", // |-separated local file paths
+    val spaceId: Int = 1, // 1 = Trang chủ 1, 2 = Trang chủ 2 (Quotes), 3 = Trang chủ 3 (Markdown/ChatGPT)
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

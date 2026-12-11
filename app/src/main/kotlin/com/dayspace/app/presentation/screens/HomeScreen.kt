@@ -134,8 +134,10 @@ import com.dayspace.app.ui.components.AnimatedStarRatingRow
 import com.dayspace.app.ui.components.DaySpaceMotionSpecs
 import com.dayspace.app.ui.components.DaySpaceSafeImage
 import com.dayspace.app.ui.components.FeedMediaRenderer
+import com.dayspace.app.ui.components.HomeGestureOverlay
 import com.dayspace.app.ui.components.HomeHeaderScrollState
 import com.dayspace.app.ui.components.LocalReduceMotion
+import com.dayspace.app.ui.components.MarkdownAndChatGptText
 import com.dayspace.app.ui.components.OneDriveProgressBar
 import com.dayspace.app.ui.components.RichCodeAndLinkText
 import com.dayspace.app.ui.components.bouncyPress
@@ -331,6 +333,7 @@ fun HomeScreen(
     onOpenCreateSheet: () -> Unit = {},
     onToggleHabitToday: (Long, String, Boolean) -> Unit = { _, _, _ -> },
     onHideFeedCard: (String) -> Unit = {},
+    onSwitchHomePage: (Int) -> Unit = {},
     portalController: SpatialPortalController? = null,
     onPortalNavigate: (PortalDestination) -> Unit = {},
     headerScrollState: HomeHeaderScrollState? = null,
@@ -345,7 +348,9 @@ fun HomeScreen(
         .filter { it.isNotEmpty() }
         .toSet()
 
+    val activeSpace = state.activeHomePage
     val homeFeedItems = remember(
+        activeSpace,
         state.feedPosts,
         state.journals,
         state.tasks,
@@ -359,20 +364,29 @@ fun HomeScreen(
         enabledWidgets,
         state.hiddenHomeFeedKeys
     ) {
-        buildHomeFeedEntries(
-            feedPosts = state.feedPosts,
-            journals = state.journals,
-            tasks = state.tasks,
-            notes = state.notes,
-            goals = state.goals,
-            expenses = state.expenses,
-            habits = state.habits,
-            events = state.calendarEvents,
-            collections = state.collections,
-            collectionImages = state.collectionImages,
-            enabledWidgets = enabledWidgets,
-            hiddenKeys = state.hiddenHomeFeedKeys
-        )
+        val scopedPosts = state.feedPosts.filter { it.spaceId == activeSpace }
+        if (activeSpace == 1) {
+            buildHomeFeedEntries(
+                feedPosts = scopedPosts,
+                journals = state.journals,
+                tasks = state.tasks,
+                notes = state.notes,
+                goals = state.goals,
+                expenses = state.expenses,
+                habits = state.habits,
+                events = state.calendarEvents,
+                collections = state.collections,
+                collectionImages = state.collectionImages,
+                enabledWidgets = enabledWidgets,
+                hiddenKeys = state.hiddenHomeFeedKeys
+            )
+        } else {
+            buildHomeFeedEntries(
+                feedPosts = scopedPosts,
+                enabledWidgets = emptySet(),
+                hiddenKeys = state.hiddenHomeFeedKeys
+            )
+        }
     }
 
     val displayName = state.settings.displayName.ifBlank { if (isEn) "You" else "Bạn" }
@@ -406,6 +420,7 @@ fun HomeScreen(
     var longPressedNote by remember { mutableStateOf<NoteEntity?>(null) }
     var shortHoldSummary by remember { mutableStateOf<ShortHoldSummarySheetData?>(null) }
     var previewPhotoPaths by remember { mutableStateOf<List<String>>(emptyList()) }
+    var showGesturePad by remember { mutableStateOf(false) }
 
     val haptic = LocalHapticFeedback.current
     val listState = rememberLazyListState()
@@ -440,9 +455,10 @@ fun HomeScreen(
         previousTopKey = latestTopKey
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .testTag("home_feed_list")
             .then(
@@ -455,6 +471,71 @@ fun HomeScreen(
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(bottom = 96.dp)
     ) {
+        item(key = "home_space_switcher_bar") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val spaceTitle = when (activeSpace) {
+                        2 -> if (isEn) "Home 2 · Quotes" else "Trang 2 · Động lực"
+                        3 -> if (isEn) "Home 3 · MD & AI" else "Trang 3 · MD & AI"
+                        else -> if (isEn) "Home 1" else "Trang chủ 1"
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = spaceTitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                    if (activeSpace != 1) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = DaySpaceTheme.colors.surfaceSubtle,
+                            modifier = Modifier
+                                .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onSwitchHomePage(1) }
+                        ) {
+                            Text(
+                                text = if (isEn) "← Home 1" else "← Trang 1",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DaySpaceTheme.colors.textSecondary,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = DaySpaceTheme.colors.surfaceSubtle,
+                    modifier = Modifier
+                        .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { showGesturePad = true }
+                ) {
+                    Text(
+                        text = if (isEn) "Draw O / X" else "Vẽ O / X",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
         if (homeFeedItems.isEmpty()) {
             item(key = "feed_empty_home") {
                 FeedPostContainer(
@@ -712,6 +793,7 @@ fun HomeScreen(
             isEnglish = isEn,
             displayName = displayName,
             avatarPath = avatarPath,
+            enableMarkdownTools = post.spaceId == 3,
             onImportImage = onImportRawImage,
             onImportCroppedImage = onImportCroppedRawImage,
             onCropSavedFile = onCropSavedRawImage,
@@ -1021,6 +1103,15 @@ fun HomeScreen(
             }
         )
     }
+
+    if (showGesturePad) {
+        HomeGestureOverlay(
+            isEnglish = isEn,
+            onSwitchHomePage = onSwitchHomePage,
+            onDismiss = { showGesturePad = false }
+        )
+    }
+    }
 }
 
 @Composable
@@ -1068,14 +1159,23 @@ private fun UserFeedPostCard(
         }
     ) {
         if (post.content.isNotBlank()) {
-            ExpandableFeedText(
-                text = post.content,
-                collapsedMaxLines = 5,
-                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-                color = DaySpaceTheme.colors.textPrimary,
-                isEnglish = isEnglish,
-                onClickWhenNotExpanded = onEdit
-            )
+            if (post.spaceId == 3) {
+                MarkdownAndChatGptText(
+                    text = post.content,
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                    color = DaySpaceTheme.colors.textPrimary,
+                    isEnglish = isEnglish
+                )
+            } else {
+                ExpandableFeedText(
+                    text = post.content,
+                    collapsedMaxLines = 5,
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                    color = DaySpaceTheme.colors.textPrimary,
+                    isEnglish = isEnglish,
+                    onClickWhenNotExpanded = onEdit
+                )
+            }
         }
         if (images.isNotEmpty()) {
             if (post.content.isNotBlank()) {

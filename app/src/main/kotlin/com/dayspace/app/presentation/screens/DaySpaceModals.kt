@@ -174,8 +174,10 @@ fun OneDriveCreateFabSheet(
     onImportCroppedRawImage: suspend (Uri, ImageCropSpec?) -> String? = { uri, _ -> onImportRawImage(uri) },
     onCropSavedRawImage: suspend (String, ImageCropSpec) -> String? = { _, _ -> null }
 ) {
-    val initialDialog = remember(state.selectedTab, state.openFolder) {
-        if (state.selectedTab == MainTab.FILES) {
+    val initialDialog = remember(state.selectedTab, state.openFolder, state.activeHomePage) {
+        if (state.selectedTab == MainTab.HOME && state.activeHomePage > 1) {
+            CreateActionType.POST
+        } else if (state.selectedTab == MainTab.FILES) {
             when (state.openFolder) {
                 UtilityFolderType.TASKS -> CreateActionType.TASK
                 UtilityFolderType.GOALS -> CreateActionType.GOAL
@@ -195,7 +197,7 @@ fun OneDriveCreateFabSheet(
         }
     }
 
-    var activeDialog by remember(state.selectedTab, state.openFolder) { mutableStateOf(initialDialog) }
+    var activeDialog by remember(state.selectedTab, state.openFolder, state.activeHomePage) { mutableStateOf(initialDialog) }
     var pendingPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var cameraTempUri by remember { mutableStateOf<Uri?>(null) }
     val context = LocalContext.current
@@ -449,6 +451,7 @@ fun OneDriveCreateFabSheet(
                 isEnglish = isEn,
                 displayName = state.settings.displayName,
                 avatarPath = state.settings.avatarPath,
+                enableMarkdownTools = state.activeHomePage == 3,
                 onImportImage = { uri -> onImportRawImage(uri) },
                 onImportCroppedImage = onImportCroppedRawImage,
                 onCropSavedFile = onCropSavedRawImage,
@@ -865,9 +868,11 @@ fun FeedPostComposerDialog(
     onSave: (FeedPostEntity) -> Unit,
     displayName: String = "",
     avatarPath: String = "",
+    enableMarkdownTools: Boolean = false,
     onImportCroppedImage: suspend (Uri, ImageCropSpec?) -> String? = { uri, _ -> onImportImage(uri) },
     onCropSavedFile: suspend (String, ImageCropSpec) -> String? = { _, _ -> null }
 ) {
+    val context = LocalContext.current
     val decodedInitial = remember(initialPost?.id, initialPost?.imagePaths) {
         decodeFeedMediaPaths(initialPost?.imagePaths.orEmpty())
     }
@@ -884,6 +889,20 @@ fun FeedPostComposerDialog(
     ) { uris ->
         if (uris.isNotEmpty()) {
             pendingCropUris = uris
+        }
+    }
+
+    val mdFilePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()?.let { mdText ->
+                if (mdText.isNotBlank()) {
+                    content = if (content.isBlank()) mdText else "$content\n\n$mdText"
+                }
+            }
         }
     }
 
@@ -935,6 +954,43 @@ fun FeedPostComposerDialog(
                         fontWeight = FontWeight.Medium,
                         color = DaySpaceTheme.colors.textSecondary
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (enableMarkdownTools) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { mdFilePicker.launch(arrayOf("text/markdown", "text/plain", "*/*")) }
+                            ) {
+                                Text(
+                                    text = ".md",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier
+                                    .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        val template = "\nYou said: \nChatGPT said: "
+                                        content = if (content.isBlank()) template.trimStart() else "$content$template"
+                                    }
+                            ) {
+                                Text(
+                                    text = "ChatGPT",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = DaySpaceTheme.colors.textPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surface,
@@ -972,6 +1028,7 @@ fun FeedPostComposerDialog(
                                 color = DaySpaceTheme.colors.textPrimary
                             )
                         }
+                    }
                     }
                 }
             }

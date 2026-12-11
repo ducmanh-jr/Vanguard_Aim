@@ -16,6 +16,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.dayspace.app.MainActivity
 import com.dayspace.app.data.repository.DaySpaceRepository
+import com.dayspace.app.domain.model.MotivationalQuotes
 import java.time.LocalDate
 
 class DailyReminderWorker(
@@ -34,15 +35,46 @@ class DailyReminderWorker(
         const val KEY_REMINDER_TYPE = "reminder_type"
         const val TYPE_EVENING = "evening"
         const val TYPE_MORNING = "morning"
+        const val TYPE_QUOTE_1 = "quote_1"
+        const val TYPE_QUOTE_2 = "quote_2"
+        const val TYPE_QUOTE_3 = "quote_3"
         const val EXTRA_OPEN_JOURNAL_DATE = "extra_open_journal_date"
+        const val EXTRA_OPEN_HOME_PAGE = "extra_open_home_page"
         const val NOTIF_ID_EVENING = 2030
         const val NOTIF_ID_MORNING = 730
+        const val NOTIF_ID_QUOTE_1 = 30830
+        const val NOTIF_ID_QUOTE_2 = 31400
+        const val NOTIF_ID_QUOTE_3 = 32030
         const val NOTIF_ID_TEST = 9999
 
         suspend fun deliverReminder(context: Context, type: String) {
             val repo = DaySpaceRepository(context)
             runCatching { repo.completeExpiredDailyItems() }
             val settings = repo.getSettingsOnce()
+
+            if (type == TYPE_QUOTE_1 || type == TYPE_QUOTE_2 || type == TYPE_QUOTE_3) {
+                val slot = when (type) {
+                    TYPE_QUOTE_1 -> 0
+                    TYPE_QUOTE_2 -> 1
+                    else -> 2
+                }
+                val quote = MotivationalQuotes.quoteForSlot(LocalDate.now().dayOfYear, slot)
+                val notifId = when (slot) {
+                    0 -> NOTIF_ID_QUOTE_1
+                    1 -> NOTIF_ID_QUOTE_2
+                    else -> NOTIF_ID_QUOTE_3
+                }
+                showSystemNotification(
+                    context = context,
+                    title = "Cảm hứng mỗi ngày · ${quote.author}",
+                    body = "“${quote.text}”",
+                    dateKey = "",
+                    notifId = notifId,
+                    openHomePage = 2
+                )
+                DailyNotificationManager.scheduleAll(context, settings)
+                return
+            }
 
             if (type == TYPE_EVENING && !settings.dailyReminderEnabled) return
             if (type == TYPE_MORNING && !settings.morningReminderEnabled) return
@@ -83,7 +115,8 @@ class DailyReminderWorker(
             title: String,
             body: String,
             dateKey: String,
-            notifId: Int
+            notifId: Int,
+            openHomePage: Int = -1
         ): Boolean {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val granted = ContextCompat.checkSelfPermission(
@@ -97,7 +130,8 @@ class DailyReminderWorker(
 
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(EXTRA_OPEN_JOURNAL_DATE, dateKey)
+                if (dateKey.isNotBlank()) putExtra(EXTRA_OPEN_JOURNAL_DATE, dateKey)
+                if (openHomePage in 1..3) putExtra(EXTRA_OPEN_HOME_PAGE, openHomePage)
             }
             val pendingIntent = PendingIntent.getActivity(
                 context,
