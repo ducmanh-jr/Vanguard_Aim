@@ -1070,20 +1070,31 @@ private fun injectReaderModeScript(webView: WebView?) {
                 var st = document.createElement('style');
                 st.id = styleId;
                 st.textContent =
+                    'aside, [class*="sidebar"], [data-testid*="sidebar"], ' +
                     'header, nav, form, #prompt-textarea, [data-testid="composer-background"], ' +
                     '[data-testid="login-button"], [data-testid="signup-button"], ' +
                     'div:has(> form), div:has(> [data-testid="composer-background"]) { display: none !important; } ' +
                     '* { -webkit-mask-image: none !important; mask-image: none !important; } ' +
                     'div[aria-hidden="true"] { background: transparent !important; background-image: none !important; } ' +
-                    'main { padding-top: 8px !important; padding-bottom: 16px !important; }';
+                    'main { width: 100% !important; max-width: 100% !important; padding-top: 8px !important; padding-bottom: 16px !important; }';
                 (document.head || document.documentElement).appendChild(st);
             }
             function cleanOnceAndScrollTop() {
+                // Hide all siblings of <main> (this cleanly removes the ChatGPT sidebar drawer)
+                var main = document.querySelector('main');
+                if (main && main.parentElement) {
+                    Array.prototype.forEach.call(main.parentElement.children, function(sib) {
+                        if (sib !== main && !sib.contains(main)) {
+                            sib.style.setProperty('display', 'none', 'important');
+                        }
+                    });
+                }
                 document.querySelectorAll('button, a').forEach(function(el) {
                     var t = (el.innerText || '').trim().toLowerCase();
                     var aria = (el.getAttribute('aria-label') || '').toLowerCase();
                     if (t === 'log in' || t === 'sign up' || t === 'sign in' || t === 'đăng nhập' || t === 'đăng ký' ||
                         t === 'sign up for free' || t === 'báo cáo hội thoại' || t === 'report conversation' ||
+                        t === 'trò chuyện' ||
                         aria.indexOf('scroll') !== -1 || aria.indexOf('bottom') !== -1 || aria.indexOf('cuộn') !== -1) {
                         el.style.setProperty('display', 'none', 'important');
                     }
@@ -1104,7 +1115,6 @@ private fun injectReaderModeScript(webView: WebView?) {
                         }
                     }
                 });
-                // Remove bottom white fade/fixed overlay without scanning every element repeatedly
                 var vh = window.innerHeight || 0;
                 if (vh > 0) {
                     document.querySelectorAll('[class*="fixed"], [class*="sticky"], [class*="gradient"]').forEach(function(el) {
@@ -1115,7 +1125,6 @@ private fun injectReaderModeScript(webView: WebView?) {
                         }
                     });
                 }
-                // Force scroll to the TOP of the conversation
                 window.scrollTo(0, 0);
                 document.querySelectorAll('main, [class*="overflow-y-auto"]').forEach(function(sc) {
                     sc.scrollTop = 0;

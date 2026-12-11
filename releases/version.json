@@ -1,6 +1,6 @@
 {
-  "versionCode": 67,
-  "versionName": "1.0.66",
+  "versionCode": 68,
+  "versionName": "1.0.67",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Bỏ MutationObserver gây giật lag, bật tăng tốc GPU phần cứng cho WebView\n• Gỡ bỏ lớp phủ mờ trắng (mask-image / gradient) ở cuối khung và dòng 'Báo cáo hội thoại'\n• Tự động cuộn lên ĐẦU đoạn chat thay vì bị tụt xuống cuối"
+  "changelog": "• Ẩn thanh sidebar (ChatGPT / Trò chuyện / Cài đặt) bằng cách cô lập hoàn toàn thẻ <main> chứa nội dung hội thoại"
 }
