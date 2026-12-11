@@ -59,6 +59,20 @@ data class AppUsageItem(
     val sharePercent: Int
 )
 
+data class DailySpanEntry(
+    val dayOffset: Int,
+    val shortLabel: String,
+    val totalMillis: Long,
+    val wakeHourFloat: Float?,
+    val sleepHourFloat: Float?,
+    val evaluation: UsageEvaluation
+)
+
+data class WeeklyUsageSummary(
+    val days: List<DailySpanEntry>,
+    val targetMillis: Long = 4 * 60 * 60 * 1000L
+)
+
 data class DailyUsageSummary(
     val dateLabel: String,
     val dayOffset: Int,

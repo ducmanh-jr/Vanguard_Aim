@@ -14,15 +14,21 @@ import android.os.Process
 import android.provider.Settings
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.dayspace.app.domain.model.DailySpanEntry
 import com.dayspace.app.domain.model.DailyUsageSummary
 import com.dayspace.app.domain.model.PhoneUsageAggregator
 import com.dayspace.app.domain.model.RawUsageEvent
 import com.dayspace.app.domain.model.RawUsageEventType
+import com.dayspace.app.domain.model.WeeklyUsageSummary
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 
 object PhoneUsageRepository {
@@ -144,6 +150,42 @@ object PhoneUsageRepository {
             excludedPackages = excluded,
             appNames = appNames
         )
+    }
+
+    suspend fun loadWeeklyUsage(
+        context: Context,
+        isEnglish: Boolean = false
+    ): WeeklyUsageSummary = withContext(Dispatchers.IO) {
+        val zoneId = ZoneId.systemDefault()
+        val locale = if (isEnglish) Locale.ENGLISH else Locale("vi", "VN")
+        val entries = (6 downTo 0).map { offset ->
+            async {
+                val daily = loadDailyUsage(context, offset, isEnglish)
+                val date = LocalDate.now(zoneId).minusDays(offset.toLong())
+                val shortLabel = if (offset == 0) {
+                    if (isEnglish) "Today" else "Nay"
+                } else {
+                    date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+                }
+                val wakeHour = daily.wakeUpTimeMillis?.let { ms ->
+                    val z = Instant.ofEpochMilli(ms).atZone(zoneId)
+                    z.hour + z.minute / 60f
+                }
+                val sleepHour = daily.sleepTimeMillis?.let { ms ->
+                    val z = Instant.ofEpochMilli(ms).atZone(zoneId)
+                    z.hour + z.minute / 60f
+                }
+                DailySpanEntry(
+                    dayOffset = offset,
+                    shortLabel = shortLabel,
+                    totalMillis = daily.totalMillis,
+                    wakeHourFloat = wakeHour,
+                    sleepHourFloat = sleepHour,
+                    evaluation = daily.evaluation
+                )
+            }
+        }.awaitAll()
+        WeeklyUsageSummary(days = entries)
     }
 
     fun loadAppIconBitmap(context: Context, packageName: String): ImageBitmap? {

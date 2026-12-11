@@ -1,12 +1,17 @@
 package com.dayspace.app.presentation.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +66,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -76,6 +82,7 @@ import com.dayspace.app.data.usage.PhoneUsageRepository
 import com.dayspace.app.domain.model.AppUsageItem
 import com.dayspace.app.domain.model.DailyUsageSummary
 import com.dayspace.app.domain.model.UsageEvaluation
+import com.dayspace.app.domain.model.WeeklyUsageSummary
 import com.dayspace.app.domain.model.formatUsageDuration
 import com.dayspace.app.ui.components.DaySpaceMotionSpecs
 import com.dayspace.app.ui.components.LocalReduceMotion
@@ -86,7 +93,16 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.sin
+
+private enum class HourlyChartMode {
+    BAR_24H,
+    RADIAL_CLOCK
+}
 
 @Composable
 fun PhoneUsageContent(
@@ -100,9 +116,11 @@ fun PhoneUsageContent(
     var dayOffset by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(false) }
     var summary by remember { mutableStateOf<DailyUsageSummary?>(null) }
+    var weeklySummary by remember { mutableStateOf<WeeklyUsageSummary?>(null) }
     var selectedHour by remember { mutableStateOf<Int?>(null) }
+    var chartMode by remember { mutableStateOf(HourlyChartMode.BAR_24H) }
 
-    fun refreshUsage(targetOffset: Int = dayOffset) {
+    fun refreshUsage(targetOffset: Int = dayOffset, reloadWeekly: Boolean = false) {
         if (!PhoneUsageRepository.hasUsageStatsPermission(context)) {
             hasPermission = false
             return
@@ -116,6 +134,12 @@ fun PhoneUsageContent(
                 isEnglish = isEnglish
             )
             selectedHour = summary?.peakHour
+            if (reloadWeekly || weeklySummary == null) {
+                weeklySummary = PhoneUsageRepository.loadWeeklyUsage(
+                    context = context,
+                    isEnglish = isEnglish
+                )
+            }
             isLoading = false
         }
     }
@@ -126,7 +150,7 @@ fun PhoneUsageContent(
                 val granted = PhoneUsageRepository.hasUsageStatsPermission(context)
                 hasPermission = granted
                 if (granted) {
-                    refreshUsage(dayOffset)
+                    refreshUsage(dayOffset, reloadWeekly = true)
                 }
             }
         }
@@ -162,7 +186,7 @@ fun PhoneUsageContent(
                 onSelectOffset = { newOffset ->
                     dayOffset = newOffset.coerceIn(0, 6)
                 },
-                onRefresh = { refreshUsage(dayOffset) }
+                onRefresh = { refreshUsage(dayOffset, reloadWeekly = true) }
             )
         }
 
@@ -181,7 +205,7 @@ fun PhoneUsageContent(
 
         summary?.let { data ->
             item {
-                DailyUsageSummaryCard(
+                DailyUsageDonutSummaryCard(
                     summary = data,
                     isEnglish = isEnglish
                 )
@@ -195,12 +219,25 @@ fun PhoneUsageContent(
             }
 
             item {
-                HourlyBarChartCard(
+                HourlyChartCard(
                     summary = data,
                     selectedHour = selectedHour,
+                    chartMode = chartMode,
                     isEnglish = isEnglish,
-                    onSelectHour = { hour -> selectedHour = hour }
+                    onSelectHour = { hour -> selectedHour = hour },
+                    onChangeChartMode = { mode -> chartMode = mode }
                 )
+            }
+
+            weeklySummary?.let { weekly ->
+                item {
+                    WeeklyTrendsCard(
+                        weekly = weekly,
+                        selectedDayOffset = dayOffset,
+                        isEnglish = isEnglish,
+                        onSelectDayOffset = { offset -> dayOffset = offset }
+                    )
+                }
             }
 
             item {
@@ -376,10 +413,11 @@ private fun DaySelectorRow(
 }
 
 @Composable
-private fun DailyUsageSummaryCard(
+private fun DailyUsageDonutSummaryCard(
     summary: DailyUsageSummary,
     isEnglish: Boolean
 ) {
+    val reduceMotion = LocalReduceMotion.current
     val accentColor = when (summary.evaluation) {
         UsageEvaluation.LOW -> DaySpaceTheme.colors.success
         UsageEvaluation.MODERATE -> MaterialTheme.colorScheme.primary
@@ -396,6 +434,37 @@ private fun DailyUsageSummaryCard(
     } else {
         DaySpaceTheme.colors.divider
     }
+
+    val donutAnim = remember(summary.dateLabel, summary.totalMillis) {
+        Animatable(if (reduceMotion) 1f else 0f)
+    }
+    LaunchedEffect(summary.dateLabel, summary.totalMillis, reduceMotion) {
+        if (reduceMotion) {
+            donutAnim.snapTo(1f)
+        } else {
+            donutAnim.animateTo(1f, DaySpaceMotionSpecs.SoftSpring)
+        }
+    }
+
+    // Build Top 4 + Other slices
+    val slicePalette = listOf(
+        MaterialTheme.colorScheme.primary,
+        DaySpaceTheme.colors.success,
+        DaySpaceTheme.colors.folderAmber,
+        DaySpaceTheme.colors.warning,
+        DaySpaceTheme.colors.textSecondary.copy(alpha = 0.45f)
+    )
+    val topApps = summary.apps.take(4)
+    val otherMillis = summary.apps.drop(4).sumOf { it.totalMillis }
+    val slices = buildList {
+        topApps.forEachIndexed { idx, app ->
+            add(Triple(app.appName, app.totalMillis, slicePalette[idx]))
+        }
+        if (otherMillis > 0L) {
+            add(Triple(if (isEnglish) "Other" else "Khác", otherMillis, slicePalette[4]))
+        }
+    }
+    val trackFallback = DaySpaceTheme.colors.divider.copy(alpha = 0.45f)
 
     Surface(
         modifier = Modifier
@@ -429,14 +498,127 @@ private fun DailyUsageSummaryCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = formatUsageDuration(summary.totalMillis, isEnglish),
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                color = if (summary.evaluation == UsageEvaluation.EXCESSIVE) accentColor else DaySpaceTheme.colors.textPrimary
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Donut + Scaled-up Number + Top App Legend
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier.size(126.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val strokePx = 14.dp.toPx()
+                        val inset = strokePx / 2f
+                        val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                        if (slices.isEmpty() || summary.totalMillis <= 0L) {
+                            drawArc(
+                                color = trackFallback,
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = arcSize,
+                                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                            )
+                        } else {
+                            var startAngle = -90f
+                            val totalFloat = summary.totalMillis.toFloat().coerceAtLeast(1f)
+                            slices.forEach { (_, millis, color) ->
+                                val sweep = (millis / totalFloat) * 360f * donutAnim.value
+                                if (sweep > 0.5f) {
+                                    drawArc(
+                                        color = color,
+                                        startAngle = startAngle,
+                                        sweepAngle = (sweep - 1.5f).coerceAtLeast(0.5f),
+                                        useCenter = false,
+                                        topLeft = Offset(inset, inset),
+                                        size = arcSize,
+                                        style = Stroke(width = strokePx, cap = StrokeCap.Butt)
+                                    )
+                                }
+                                startAngle += sweep
+                            }
+                        }
+                    }
+
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = formatUsageDuration(summary.totalMillis, isEnglish),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (summary.evaluation == UsageEvaluation.EXCESSIVE) {
+                                accentColor
+                            } else {
+                                DaySpaceTheme.colors.textPrimary
+                            }
+                        )
+                        Text(
+                            text = summary.dateLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DaySpaceTheme.colors.textSecondary
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (slices.isEmpty()) {
+                        Text(
+                            text = if (isEnglish) "No activity yet" else "Chưa có dữ liệu",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DaySpaceTheme.colors.textSecondary
+                        )
+                    } else {
+                        slices.forEach { (name, millis, color) ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = DaySpaceTheme.colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = formatUsageDuration(millis, isEnglish),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = DaySpaceTheme.colors.textSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Bullet Graph: 0h -> 8h scale with 2h / 4h (target) / 6h qualitative bands
+            BulletThresholdBar(
+                totalMillis = summary.totalMillis,
+                accentColor = accentColor,
+                isEnglish = isEnglish
             )
-            Spacer(modifier = Modifier.height(4.dp))
+
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = if (isEnglish) summary.evaluation.adviceEn else summary.evaluation.adviceVi,
                 style = MaterialTheme.typography.bodySmall,
@@ -466,6 +648,92 @@ private fun DailyUsageSummaryCard(
                     value = peakText
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun BulletThresholdBar(
+    totalMillis: Long,
+    accentColor: Color,
+    isEnglish: Boolean
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val maxScaleHours = 8f
+    val currentHours = (totalMillis / 3_600_000f).coerceIn(0f, maxScaleHours)
+    val animatedFraction by animateFloatAsState(
+        targetValue = currentHours / maxScaleHours,
+        animationSpec = if (reduceMotion) tween(0) else tween(500),
+        label = "bulletProgress"
+    )
+    val goodColor = DaySpaceTheme.colors.success.copy(alpha = 0.16f)
+    val modColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+    val warnColor = DaySpaceTheme.colors.warning.copy(alpha = 0.16f)
+    val errColor = MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
+    val tickColor = DaySpaceTheme.colors.textPrimary.copy(alpha = 0.7f)
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (isEnglish) "Daily limit gauge (Target: 4h)" else "Thanh ngưỡng ngày (Mục tiêu: 4g)",
+                style = MaterialTheme.typography.labelSmall,
+                color = DaySpaceTheme.colors.textSecondary
+            )
+            Text(
+                text = if (isEnglish) "0h · 2h · 4h · 6h · 8h+" else "0g · 2g · 4g · 6g · 8g+",
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 10.sp,
+                color = DaySpaceTheme.colors.textSecondary
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(16.dp)
+        ) {
+            val h = 10.dp.toPx()
+            val top = (size.height - h) / 2f
+            val q = size.width / 4f // each 2h band = 25%
+
+            drawRoundRect(
+                color = goodColor,
+                topLeft = Offset(0f, top),
+                size = Size(q, h),
+                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+            )
+            drawRect(color = modColor, topLeft = Offset(q, top), size = Size(q, h))
+            drawRect(color = warnColor, topLeft = Offset(q * 2f, top), size = Size(q, h))
+            drawRoundRect(
+                color = errColor,
+                topLeft = Offset(q * 3f, top),
+                size = Size(q, h),
+                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+            )
+
+            // Actual usage inner bar
+            val actualW = (animatedFraction * size.width).coerceAtLeast(if (totalMillis > 0L) 4.dp.toPx() else 0f)
+            if (actualW > 0f) {
+                drawRoundRect(
+                    color = accentColor,
+                    topLeft = Offset(0f, top + 2.dp.toPx()),
+                    size = Size(actualW, h - 4.dp.toPx()),
+                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                )
+            }
+
+            // Target vertical tick at 4h (50%)
+            val targetX = size.width * 0.5f
+            drawLine(
+                color = tickColor,
+                start = Offset(targetX, 0f),
+                end = Offset(targetX, size.height),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
         }
     }
 }
@@ -615,7 +883,6 @@ private fun WakeSleepTimelineCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 24h Day-Night Timeline Diagram
             val trackBg = DaySpaceTheme.colors.divider.copy(alpha = 0.6f)
             val activeColor = MaterialTheme.colorScheme.primary
             val wakeDotColor = DaySpaceTheme.colors.folderAmber
@@ -639,7 +906,6 @@ private fun WakeSleepTimelineCard(
                 val centerY = size.height / 2f
                 val topY = centerY - barHeight / 2f
 
-                // Base 24h track
                 drawRoundRect(
                     color = trackBg,
                     topLeft = Offset(0f, topY),
@@ -647,7 +913,6 @@ private fun WakeSleepTimelineCard(
                     cornerRadius = CornerRadius(barHeight / 2f, barHeight / 2f)
                 )
 
-                // Active span between wake and last screen-off
                 if (wakeFraction != null && sleepFraction != null && sleepFraction >= wakeFraction) {
                     val startX = wakeFraction * size.width
                     val endX = sleepFraction * size.width
@@ -659,14 +924,12 @@ private fun WakeSleepTimelineCard(
                     )
                 }
 
-                // Wake marker
                 wakeFraction?.let { wf ->
                     val x = (wf * size.width).coerceIn(8.dp.toPx(), size.width - 8.dp.toPx())
                     drawCircle(color = Color.White, radius = 7.dp.toPx(), center = Offset(x, centerY))
                     drawCircle(color = wakeDotColor, radius = 5.dp.toPx(), center = Offset(x, centerY))
                 }
 
-                // Sleep / Last screen-off marker
                 sleepFraction?.let { sf ->
                     val x = (sf * size.width).coerceIn(8.dp.toPx(), size.width - 8.dp.toPx())
                     drawCircle(color = Color.White, radius = 7.dp.toPx(), center = Offset(x, centerY))
@@ -692,10 +955,89 @@ private fun WakeSleepTimelineCard(
 }
 
 @Composable
-private fun HourlyBarChartCard(
+private fun HourlyChartCard(
     summary: DailyUsageSummary,
     selectedHour: Int?,
+    chartMode: HourlyChartMode,
     isEnglish: Boolean,
+    onSelectHour: (Int) -> Unit,
+    onChangeChartMode: (HourlyChartMode) -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp)),
+        shape = RoundedCornerShape(16.dp),
+        color = DaySpaceTheme.colors.surfaceSubtle
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isEnglish) "24h Activity" else "Hoạt động 24 giờ",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = DaySpaceTheme.colors.textPrimary
+                )
+                val detailText = selectedHour?.let { h ->
+                    val mins = (summary.hourlyMillis.getOrNull(h) ?: 0L) / 60_000L
+                    if (isEnglish) String.format("%02d:00 · %dm", h, mins) else String.format("%02d:00 · %dp", h, mins)
+                } ?: if (isEnglish) "Tap to inspect" else "Chạm để xem"
+                Text(
+                    text = detailText,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = chartMode == HourlyChartMode.BAR_24H,
+                    onClick = { onChangeChartMode(HourlyChartMode.BAR_24H) },
+                    label = { Text(if (isEnglish) "Bar 24h" else "Biểu đồ cột") }
+                )
+                FilterChip(
+                    selected = chartMode == HourlyChartMode.RADIAL_CLOCK,
+                    onClick = { onChangeChartMode(HourlyChartMode.RADIAL_CLOCK) },
+                    label = { Text(if (isEnglish) "24h Clock" else "Đồng hồ 24h") }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            AnimatedContent(
+                targetState = chartMode,
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+                label = "hourlyChartMode"
+            ) { mode ->
+                when (mode) {
+                    HourlyChartMode.BAR_24H -> HourlyBarCanvas(
+                        summary = summary,
+                        selectedHour = selectedHour,
+                        onSelectHour = onSelectHour
+                    )
+                    HourlyChartMode.RADIAL_CLOCK -> RadialClockCanvas(
+                        summary = summary,
+                        selectedHour = selectedHour,
+                        isEnglish = isEnglish,
+                        onSelectHour = onSelectHour
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HourlyBarCanvas(
+    summary: DailyUsageSummary,
+    selectedHour: Int?,
     onSelectHour: (Int) -> Unit
 ) {
     val reduceMotion = LocalReduceMotion.current
@@ -727,6 +1069,279 @@ private fun HourlyBarChartCard(
     val excessiveBarColor = MaterialTheme.colorScheme.error
     val gridColor = DaySpaceTheme.colors.divider
 
+    Column {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(140.dp)
+                .pointerInput(summary.hourlyMillis) {
+                    detectTapGestures { offset ->
+                        val hour = ((offset.x / size.width) * 24f).toInt().coerceIn(0, 23)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelectHour(hour)
+                    }
+                }
+        ) {
+            val chartHeight = size.height
+            val slotWidth = size.width / 24f
+            val barWidth = (slotWidth * 0.58f).coerceAtLeast(4.dp.toPx())
+
+            drawLine(
+                color = gridColor,
+                start = Offset(0f, chartHeight * 0.5f),
+                end = Offset(size.width, chartHeight * 0.5f),
+                strokeWidth = 1.dp.toPx()
+            )
+            drawLine(
+                color = gridColor,
+                start = Offset(0f, chartHeight),
+                end = Offset(size.width, chartHeight),
+                strokeWidth = 1.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+
+            for (h in 0 until 24) {
+                val minutes = (summary.hourlyMillis.getOrNull(h) ?: 0L) / 60_000f
+                val normalized = (minutes / maxHourlyMinutes).coerceIn(0f, 1f)
+                val animFactor = barProgress[h].value
+                val barHeight = normalized * chartHeight * animFactor
+                val left = h * slotWidth + (slotWidth - barWidth) / 2f
+                val isSelected = selectedHour == h
+
+                val baseColor = when {
+                    minutes >= 50f -> excessiveBarColor
+                    minutes >= 35f -> heavyBarColor
+                    else -> normalBarColor
+                }
+                val finalColor = if (isSelected) baseColor else baseColor.copy(alpha = 0.72f)
+
+                if (barHeight > 0f) {
+                    drawRoundRect(
+                        color = finalColor,
+                        topLeft = Offset(left, chartHeight - barHeight),
+                        size = Size(barWidth, barHeight.coerceAtLeast(3.dp.toPx())),
+                        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                    )
+                } else if (isSelected) {
+                    drawRoundRect(
+                        color = gridColor,
+                        topLeft = Offset(left, chartHeight - 3.dp.toPx()),
+                        size = Size(barWidth, 3.dp.toPx()),
+                        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            listOf("0h", "6h", "12h", "18h", "23h").forEach { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    color = DaySpaceTheme.colors.textSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadialClockCanvas(
+    summary: DailyUsageSummary,
+    selectedHour: Int?,
+    isEnglish: Boolean,
+    onSelectHour: (Int) -> Unit
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val haptic = LocalHapticFeedback.current
+    val zoneId = ZoneId.systemDefault()
+    val radialAnim = remember(summary.dateLabel, summary.totalMillis) {
+        Animatable(if (reduceMotion) 1f else 0f)
+    }
+    LaunchedEffect(summary.dateLabel, summary.totalMillis, reduceMotion) {
+        if (reduceMotion) {
+            radialAnim.snapTo(1f)
+        } else {
+            radialAnim.animateTo(1f, DaySpaceMotionSpecs.SoftSpring)
+        }
+    }
+
+    val maxMinutes = max(30f, (summary.hourlyMillis.maxOrNull() ?: 0L) / 60_000f).coerceAtMost(60f)
+    val normalColor = MaterialTheme.colorScheme.primary
+    val heavyColor = DaySpaceTheme.colors.warning
+    val excessiveColor = MaterialTheme.colorScheme.error
+    val ringColor = DaySpaceTheme.colors.divider
+    val wakeColor = DaySpaceTheme.colors.folderAmber
+    val sleepColor = MaterialTheme.colorScheme.error
+
+    val wakeHourFloat = summary.wakeUpTimeMillis?.let { ms ->
+        val z = Instant.ofEpochMilli(ms).atZone(zoneId)
+        z.hour + z.minute / 60f
+    }
+    val sleepHourFloat = summary.sleepTimeMillis?.let { ms ->
+        val z = Instant.ofEpochMilli(ms).atZone(zoneId)
+        z.hour + z.minute / 60f
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier.size(216.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(summary.hourlyMillis) {
+                        detectTapGestures { offset ->
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            val angleRad = atan2(offset.y - cy, offset.x - cx) + (PI / 2.0)
+                            val normalized = ((angleRad % (2 * PI)) + (2 * PI)) % (2 * PI)
+                            val hour = ((normalized / (2 * PI)) * 24.0).toInt().coerceIn(0, 23)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectHour(hour)
+                        }
+                    }
+            ) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val innerR = size.minDimension * 0.24f
+                val maxBarR = size.minDimension * 0.22f
+
+                // Reference rings
+                drawCircle(
+                    color = ringColor.copy(alpha = 0.6f),
+                    radius = innerR,
+                    center = center,
+                    style = Stroke(width = 1.5.dp.toPx())
+                )
+                drawCircle(
+                    color = ringColor.copy(alpha = 0.35f),
+                    radius = innerR + maxBarR,
+                    center = center,
+                    style = Stroke(width = 1.dp.toPx())
+                )
+
+                for (h in 0 until 24) {
+                    val angleDeg = h * 15.0 - 90.0
+                    val rad = Math.toRadians(angleDeg)
+                    val minutes = (summary.hourlyMillis.getOrNull(h) ?: 0L) / 60_000f
+                    val len = (minutes / maxMinutes).coerceIn(0f, 1f) * maxBarR * radialAnim.value
+                    val isSelected = selectedHour == h
+
+                    val baseColor = when {
+                        minutes >= 50f -> excessiveColor
+                        minutes >= 35f -> heavyColor
+                        else -> normalColor
+                    }
+                    val strokeColor = if (minutes > 0f) {
+                        if (isSelected) baseColor else baseColor.copy(alpha = 0.72f)
+                    } else {
+                        ringColor.copy(alpha = 0.4f)
+                    }
+
+                    val start = Offset(
+                        center.x + (innerR * cos(rad)).toFloat(),
+                        center.y + (innerR * sin(rad)).toFloat()
+                    )
+                    val endR = innerR + len.coerceAtLeast(3.dp.toPx())
+                    val end = Offset(
+                        center.x + (endR * cos(rad)).toFloat(),
+                        center.y + (endR * sin(rad)).toFloat()
+                    )
+                    drawLine(
+                        color = strokeColor,
+                        start = start,
+                        end = end,
+                        strokeWidth = if (isSelected) 7.dp.toPx() else 5.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+
+                // Wake & Sleep markers on inner ring
+                wakeHourFloat?.let { wh ->
+                    val rad = Math.toRadians(wh * 15.0 - 90.0)
+                    val pos = Offset(
+                        center.x + ((innerR - 6.dp.toPx()) * cos(rad)).toFloat(),
+                        center.y + ((innerR - 6.dp.toPx()) * sin(rad)).toFloat()
+                    )
+                    drawCircle(color = wakeColor, radius = 4.5.dp.toPx(), center = pos)
+                }
+                sleepHourFloat?.let { sh ->
+                    val rad = Math.toRadians(sh * 15.0 - 90.0)
+                    val pos = Offset(
+                        center.x + ((innerR - 6.dp.toPx()) * cos(rad)).toFloat(),
+                        center.y + ((innerR - 6.dp.toPx()) * sin(rad)).toFloat()
+                    )
+                    drawCircle(color = sleepColor, radius = 4.5.dp.toPx(), center = pos)
+                }
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = formatUsageDuration(summary.totalMillis, isEnglish),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = DaySpaceTheme.colors.textPrimary
+                )
+                Text(
+                    text = "0h · 12h",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    color = DaySpaceTheme.colors.textSecondary
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ClockLegendDot(wakeColor, if (isEnglish) "Wake" else "Giờ dậy")
+            ClockLegendDot(sleepColor, if (isEnglish) "Last off" else "Tắt máy")
+            ClockLegendDot(normalColor, if (isEnglish) "Screen" else "Hoạt động")
+        }
+    }
+}
+
+@Composable
+private fun ClockLegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = DaySpaceTheme.colors.textSecondary
+        )
+    }
+}
+
+@Composable
+private fun WeeklyTrendsCard(
+    weekly: WeeklyUsageSummary,
+    selectedDayOffset: Int,
+    isEnglish: Boolean,
+    onSelectDayOffset: (Int) -> Unit
+) {
+    val goodColor = DaySpaceTheme.colors.success
+    val overColor = MaterialTheme.colorScheme.error
+    val spanColor = MaterialTheme.colorScheme.primary
+    val gridColor = DaySpaceTheme.colors.divider
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -741,84 +1356,96 @@ private fun HourlyBarChartCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isEnglish) "Hourly usage (24h)" else "Biểu đồ theo giờ (24h)",
+                    text = if (isEnglish) "7-Day Rhythm & Goal Streak" else "Nhịp 7 ngày & Chuỗi mục tiêu",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = DaySpaceTheme.colors.textPrimary
                 )
-                val detailText = selectedHour?.let { h ->
-                    val mins = (summary.hourlyMillis.getOrNull(h) ?: 0L) / 60_000L
-                    if (isEnglish) String.format("%02d:00 · %dm", h, mins) else String.format("%02d:00 · %dp", h, mins)
-                } ?: if (isEnglish) "Tap a bar" else "Chạm vào cột"
+                val metDays = weekly.days.count { it.totalMillis in 1..weekly.targetMillis }
                 Text(
-                    text = detailText,
+                    text = if (isEnglish) "$metDays/7 under 4h" else "$metDays/7 ngày đạt (<4g)",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.primary
+                    color = goodColor
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
+            // Win-loss Sparkline (up = <= 4h target, down = > 4h)
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(140.dp)
-                    .pointerInput(summary.hourlyMillis) {
-                        detectTapGestures { offset ->
-                            val hour = ((offset.x / size.width) * 24f).toInt().coerceIn(0, 23)
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectHour(hour)
-                        }
-                    }
+                    .height(34.dp)
             ) {
-                val chartHeight = size.height
-                val slotWidth = size.width / 24f
-                val barWidth = (slotWidth * 0.58f).coerceAtLeast(4.dp.toPx())
-
-                // Horizontal reference lines (50% and 100%)
+                val midY = size.height / 2f
                 drawLine(
                     color = gridColor,
-                    start = Offset(0f, chartHeight * 0.5f),
-                    end = Offset(size.width, chartHeight * 0.5f),
+                    start = Offset(0f, midY),
+                    end = Offset(size.width, midY),
                     strokeWidth = 1.dp.toPx()
                 )
-                drawLine(
-                    color = gridColor,
-                    start = Offset(0f, chartHeight),
-                    end = Offset(size.width, chartHeight),
-                    strokeWidth = 1.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
+                val slotW = size.width / weekly.days.size.coerceAtLeast(1)
+                val barW = (slotW * 0.36f).coerceAtMost(14.dp.toPx())
 
-                for (h in 0 until 24) {
-                    val minutes = (summary.hourlyMillis.getOrNull(h) ?: 0L) / 60_000f
-                    val normalized = (minutes / maxHourlyMinutes).coerceIn(0f, 1f)
-                    val animFactor = barProgress[h].value
-                    val barHeight = (normalized * chartHeight * animFactor)
-                    val left = h * slotWidth + (slotWidth - barWidth) / 2f
-                    val isSelected = selectedHour == h
-
-                    val baseColor = when {
-                        minutes >= 50f -> excessiveBarColor
-                        minutes >= 35f -> heavyBarColor
-                        else -> normalBarColor
-                    }
-                    val finalColor = if (isSelected) baseColor else baseColor.copy(alpha = 0.72f)
-
-                    if (barHeight > 0f) {
+                weekly.days.forEachIndexed { idx, day ->
+                    if (day.totalMillis > 0L) {
+                        val isWin = day.totalMillis <= weekly.targetMillis
+                        val x = idx * slotW + (slotW - barW) / 2f
+                        val h = 12.dp.toPx()
                         drawRoundRect(
-                            color = finalColor,
-                            topLeft = Offset(left, chartHeight - barHeight),
-                            size = Size(barWidth, barHeight.coerceAtLeast(3.dp.toPx())),
-                            cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                            color = if (isWin) goodColor else overColor,
+                            topLeft = Offset(x, if (isWin) midY - h else midY),
+                            size = Size(barW, h),
+                            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
                         )
-                    } else if (isSelected) {
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = if (isEnglish) "Wake-to-Sleep Window (0h–24h)" else "Khung giờ Thức – Ngủ 7 ngày (0h–24h)",
+                style = MaterialTheme.typography.labelSmall,
+                color = DaySpaceTheme.colors.textSecondary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // 7-day Span Chart (floating vertical bars from wakeHour to sleepHour)
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp)
+            ) {
+                val slotW = size.width / weekly.days.size.coerceAtLeast(1)
+                val barW = (slotW * 0.34f).coerceAtMost(14.dp.toPx())
+
+                // Horizontal lines for 6h, 12h, 18h
+                listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
+                    drawLine(
+                        color = gridColor.copy(alpha = 0.6f),
+                        start = Offset(0f, size.height * frac),
+                        end = Offset(size.width, size.height * frac),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+
+                weekly.days.forEachIndexed { idx, day ->
+                    val wake = day.wakeHourFloat
+                    val sleep = day.sleepHourFloat
+                    val x = idx * slotW + (slotW - barW) / 2f
+                    val isSelected = day.dayOffset == selectedDayOffset
+
+                    if (wake != null && sleep != null && sleep >= wake) {
+                        val topY = (wake / 24f).coerceIn(0f, 1f) * size.height
+                        val bottomY = (sleep / 24f).coerceIn(0f, 1f) * size.height
+                        val spanH = (bottomY - topY).coerceAtLeast(6.dp.toPx())
+
                         drawRoundRect(
-                            color = gridColor,
-                            topLeft = Offset(left, chartHeight - 3.dp.toPx()),
-                            size = Size(barWidth, 3.dp.toPx()),
-                            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                            color = if (isSelected) spanColor else spanColor.copy(alpha = 0.52f),
+                            topLeft = Offset(x, topY),
+                            size = Size(barW, spanH),
+                            cornerRadius = CornerRadius(barW / 2f, barW / 2f)
                         )
                     }
                 }
@@ -829,12 +1456,17 @@ private fun HourlyBarChartCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                listOf("0h", "6h", "12h", "18h", "23h").forEach { label ->
+                weekly.days.forEach { day ->
+                    val isSelected = day.dayOffset == selectedDayOffset
                     Text(
-                        text = label,
+                        text = day.shortLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
-                        color = DaySpaceTheme.colors.textSecondary
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.textSecondary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onSelectDayOffset(day.dayOffset) }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                 }
             }
