@@ -340,6 +340,7 @@ fun HomeScreen(
     onToggleHabitToday: (Long, String, Boolean) -> Unit = { _, _, _ -> },
     onHideFeedCard: (String) -> Unit = {},
     onSwitchHomePage: (Int) -> Unit = {},
+    onDeleteCustomHomeSpace: (Int) -> Unit = {},
     portalController: SpatialPortalController? = null,
     onPortalNavigate: (PortalDestination) -> Unit = {},
     headerScrollState: HomeHeaderScrollState? = null,
@@ -531,20 +532,38 @@ fun HomeScreen(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = DaySpaceTheme.colors.surfaceSubtle,
-                        modifier = Modifier
-                            .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp))
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onSwitchHomePage(1) }
-                    ) {
-                        Text(
-                            text = if (isEn) "← Home 1" else "← Trang 1",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = DaySpaceTheme.colors.textSecondary,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (activeCustomSpace != null) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.error.copy(alpha = 0.10f),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { onDeleteCustomHomeSpace(activeCustomSpace.spaceId) }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.DeleteOutline,
+                                    contentDescription = if (isEn) "Delete space" else "Xóa trang",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(6.dp).size(16.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = DaySpaceTheme.colors.surfaceSubtle,
+                            modifier = Modifier
+                                .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onSwitchHomePage(1) }
+                        ) {
+                            Text(
+                                text = if (isEn) "← Home 1" else "← Trang 1",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DaySpaceTheme.colors.textSecondary,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1177,6 +1196,39 @@ private fun UserFeedPostCard(
                     color = DaySpaceTheme.colors.textPrimary,
                     isEnglish = isEnglish
                 )
+            } else if (post.spaceId == 2 && post.content.contains("\n\n— ")) {
+                val quoteBody = post.content.substringBeforeLast("\n\n— ").trim()
+                val author = post.content.substringAfterLast("\n\n— ").trim()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = quoteBody,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                lineHeight = 22.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = DaySpaceTheme.colors.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "— $author",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             } else {
                 ExpandableFeedText(
                     text = post.content,

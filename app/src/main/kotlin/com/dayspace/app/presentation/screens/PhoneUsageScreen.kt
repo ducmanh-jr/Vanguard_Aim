@@ -1073,6 +1073,18 @@ private fun HourlyBarCanvas(
     val gridColor = DaySpaceTheme.colors.divider
 
     Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            Text(
+                text = "60p / 30p",
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 10.sp,
+                color = DaySpaceTheme.colors.textSecondary
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()

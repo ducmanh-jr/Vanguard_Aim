@@ -37,6 +37,7 @@ object PhoneUsageRepository {
     fun hasUsageStatsPermission(context: Context): Boolean {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
         val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            @Suppress("DEPRECATION")
             appOps.unsafeCheckOpNoThrow(
                 AppOpsManager.OPSTR_GET_USAGE_STATS,
                 Process.myUid(),
@@ -162,7 +163,7 @@ object PhoneUsageRepository {
         val zoneId = ZoneId.systemDefault()
         val nowZoned = ZonedDateTime.now(zoneId)
         val logicalToday = if (nowZoned.hour < 6) nowZoned.toLocalDate().minusDays(1) else nowZoned.toLocalDate()
-        val locale = if (isEnglish) Locale.ENGLISH else Locale("vi", "VN")
+        val locale = if (isEnglish) Locale.ENGLISH else Locale.forLanguageTag("vi-VN")
         val entries = (6 downTo 0).map { offset ->
             async {
                 val daily = loadDailyUsage(context, offset, isEnglish)

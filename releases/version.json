@@ -1,6 +1,6 @@
 {
-  "versionCode": 57,
-  "versionName": "1.0.56",
+  "versionCode": 58,
+  "versionName": "1.0.57",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Giảm thời gian nhấn giữ Avatar từ 2 giây xuống còn 0,7 giây để khởi động bảng vẽ\n• Trang chủ 3 chia rõ đúng 3 chế độ: 1. Link ChatGPT/Gemini, 2. Code Markdown, 3. File Markdown (.md)\n• Thêm tính năng Tự thiết kế trang riêng khi vẽ chữ L (chọn tên, mục đích sử dụng và chữ cái khởi động như P, V, Z, C, S, M)"
+  "changelog": "• Tinh chỉnh thẩm mỹ & trải nghiệm: Thẻ trích dẫn Editorial Quote cho Trang chủ 2 (vạch nhấn xanh + tác giả nổi bật), nút Xóa trang tùy chỉnh ngay trên thanh tiêu đề, nhãn thang đo 60p/30p trên biểu đồ giờ và dọn sạch cảnh báo deprecation"
 }

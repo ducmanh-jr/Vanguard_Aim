@@ -646,7 +646,7 @@ private fun ExpensesOverviewCard(
     modifier: Modifier = Modifier
 ) {
     val totalAmount = expenses.sumOf { it.amount }
-    val formatter = remember { NumberFormat.getNumberInstance(Locale("vi", "VN")) }
+    val formatter = remember { NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")) }
 
     Surface(
         modifier = modifier

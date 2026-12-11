@@ -409,6 +409,16 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         postFeedback("Đã tạo trang '$name' (vẽ ${letter.letter} để mở)")
     }
 
+    fun deleteCustomHomeSpace(spaceId: Int) {
+        val updated = _customSpaces.value.filterNot { it.spaceId == spaceId }
+        _customSpaces.value = updated
+        uiPrefs.edit().putString("custom_home_spaces_json", CustomHomeSpaceCodec.encode(updated)).apply()
+        if (_activeHomePage.value == spaceId) {
+            _activeHomePage.value = 1
+        }
+        postFeedback("Đã xóa trang tùy chỉnh")
+    }
+
     fun startFocusSession(task: TaskEntity?, durationMinutes: Int = 25, isStopwatch: Boolean = false) {
         val safeMinutes = durationMinutes.coerceIn(1, 180)
         focusTickerJob?.cancel()

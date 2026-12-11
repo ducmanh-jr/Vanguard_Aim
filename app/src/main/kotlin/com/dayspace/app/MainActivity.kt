@@ -584,6 +584,7 @@ private fun DaySpaceUnlockedContent(
                                     onToggleHabitToday = { id, d, done -> viewModel.toggleHabitToday(id, d, done) },
                                     onHideFeedCard = { viewModel.hideHomeFeedCard(it) },
                                     onSwitchHomePage = { viewModel.setActiveHomePage(it) },
+                                    onDeleteCustomHomeSpace = { viewModel.deleteCustomHomeSpace(it) },
                                     portalController = portalController,
                                     onPortalNavigate = { dest ->
                                         when (dest) {
