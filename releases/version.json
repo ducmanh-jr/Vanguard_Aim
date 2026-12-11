@@ -1,6 +1,6 @@
 {
-  "versionCode": 60,
-  "versionName": "1.0.59",
+  "versionCode": 61,
+  "versionName": "1.0.60",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Hiển thị trực tiếp nội dung hội thoại ChatGPT/Gemini & bài viết Markdown ngay trên bảng tin Trang chủ 3 (không cần bấm vào popup)\n• Thêm nút 'Xem thêm' / 'Thu gọn' mượt mà khi nội dung dài"
+  "changelog": "• Sửa lỗi không cuộn lên/xuống được bên trong thẻ nội dung ChatGPT/Gemini trên Trang chủ 3 (ngăn LazyColumn cướp sự kiện vuốt của WebView)"
 }
