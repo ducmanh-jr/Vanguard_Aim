@@ -76,7 +76,7 @@ object HomeGestureClassifier {
     }
 
     private fun isCircleO(points: List<Pair<Float, Float>>): Boolean {
-        if (points.size < 8) return false
+        if (points.size < 6) return false
         var minX = Float.MAX_VALUE
         var maxX = -Float.MAX_VALUE
         var minY = Float.MAX_VALUE

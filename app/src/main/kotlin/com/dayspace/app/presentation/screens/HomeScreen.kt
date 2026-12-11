@@ -556,10 +556,13 @@ fun HomeScreen(
                     }
                 ) {
                     Text(
-                        text = if (isEn) {
-                            "Nothing here yet. Tap + to share a post, task, journal, note, or goal."
-                        } else {
-                            "Chưa có nội dung nào. Nhấn + để đăng tin, thêm việc cần làm, viết nhật ký, ghi chú hoặc mục tiêu mới."
+                        text = when {
+                            activeSpace == 2 && isEn -> "No quote posts yet. Tap + to publish a new post."
+                            activeSpace == 2 -> "Chưa có bài đăng nào. Nhấn + để đăng tin mới."
+                            activeSpace == 3 && isEn -> "No Markdown or AI posts yet. Tap + to post .md or ChatGPT."
+                            activeSpace == 3 -> "Chưa có bài viết Markdown nào. Nhấn + để đăng tin, đính kèm .md hoặc ChatGPT."
+                            isEn -> "Nothing here yet. Tap + to share a post, task, journal, note, or goal."
+                            else -> "Chưa có nội dung nào. Nhấn + để đăng tin, thêm việc cần làm, viết nhật ký, ghi chú hoặc mục tiêu mới."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = DaySpaceTheme.colors.textSecondary

@@ -1,6 +1,6 @@
 {
-  "versionCode": 48,
-  "versionName": "1.0.47",
+  "versionCode": 49,
+  "versionName": "1.0.48",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Thêm Trang chủ 2 (30 câu nói truyền động lực của Warren Buffett & chỉ cho phép đăng tin) kích hoạt bằng cách vẽ chữ O\n• Thêm Trang chủ 3 (hỗ trợ Markdown, Code Block, đính kèm file .md & đọc hội thoại ChatGPT) kích hoạt bằng cách vẽ chữ X\n• Lên lịch 3 thông báo câu nói truyền động lực mỗi ngày (08:30, 14:00, 20:30) chạm để mở thẳng Trang chủ 2"
+  "changelog": "• Sửa lỗi bấm Hủy đăng bài trên Trang chủ 2/3 làm bật bảng chọn đa năng (giờ đóng thẳng hộp thoại đúng chuẩn chỉ đăng tin)\n• Sửa hiển thị hội thoại ChatGPT nhiều đoạn trên Trang chủ 3, hỗ trợ bấm mở link và nhận diện vẽ chữ O nhanh hơn"
 }

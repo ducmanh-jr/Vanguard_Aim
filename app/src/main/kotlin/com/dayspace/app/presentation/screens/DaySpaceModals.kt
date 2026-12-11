@@ -455,7 +455,12 @@ fun OneDriveCreateFabSheet(
                 onImportImage = { uri -> onImportRawImage(uri) },
                 onImportCroppedImage = onImportCroppedRawImage,
                 onCropSavedFile = onCropSavedRawImage,
-                onDismiss = { activeDialog = null },
+                onDismiss = {
+                    activeDialog = null
+                    if (state.selectedTab == MainTab.HOME && state.activeHomePage > 1) {
+                        onDismiss()
+                    }
+                },
                 onSave = { post ->
                     onSaveFeedPost(post)
                     activeDialog = null
@@ -467,7 +472,12 @@ fun OneDriveCreateFabSheet(
         CreateActionType.TASK -> {
             TaskComposerSheet(
                 isEnglish = isEn,
-                onDismiss = { activeDialog = null },
+                onDismiss = {
+                    activeDialog = null
+                    if (state.selectedTab == MainTab.HOME && state.activeHomePage > 1) {
+                        onDismiss()
+                    }
+                },
                 onSave = { task ->
                     onSaveTask(task)
                     activeDialog = null
@@ -480,7 +490,12 @@ fun OneDriveCreateFabSheet(
             PlanGoalEditorDialog(
                 initialGoal = null,
                 isEnglish = isEn,
-                onDismiss = { activeDialog = null },
+                onDismiss = {
+                    activeDialog = null
+                    if (state.selectedTab == MainTab.HOME && state.activeHomePage > 1) {
+                        onDismiss()
+                    }
+                },
                 onSave = { goal ->
                     onSaveGoal(goal)
                     activeDialog = null
@@ -493,7 +508,12 @@ fun OneDriveCreateFabSheet(
             HabitEditorDialog(
                 initialHabit = null,
                 isEnglish = isEn,
-                onDismiss = { activeDialog = null },
+                onDismiss = {
+                    activeDialog = null
+                    if (state.selectedTab == MainTab.HOME && state.activeHomePage > 1) {
+                        onDismiss()
+                    }
+                },
                 onSave = { habit ->
                     onSaveHabit(habit)
                     activeDialog = null
@@ -506,7 +526,12 @@ fun OneDriveCreateFabSheet(
             CalendarEventEditorDialog(
                 initialEvent = null,
                 isEnglish = isEn,
-                onDismiss = { activeDialog = null },
+                onDismiss = {
+                    activeDialog = null
+                    if (state.selectedTab == MainTab.HOME && state.activeHomePage > 1) {
+                        onDismiss()
+                    }
+                },
                 onSave = { event ->
                     onSaveEvent(event)
                     activeDialog = null
@@ -518,7 +543,12 @@ fun OneDriveCreateFabSheet(
         CreateActionType.NOTE -> {
             NoteComposerSheet(
                 isEnglish = isEn,
-                onDismiss = { activeDialog = null },
+                onDismiss = {
+                    activeDialog = null
+                    if (state.selectedTab == MainTab.HOME && state.activeHomePage > 1) {
+                        onDismiss()
+                    }
+                },
                 onSave = { note ->
                     onSaveNote(note)
                     activeDialog = null
@@ -530,7 +560,12 @@ fun OneDriveCreateFabSheet(
         CreateActionType.EXPENSE -> {
             ExpenseComposerSheet(
                 isEnglish = isEn,
-                onDismiss = { activeDialog = null },
+                onDismiss = {
+                    activeDialog = null
+                    if (state.selectedTab == MainTab.HOME && state.activeHomePage > 1) {
+                        onDismiss()
+                    }
+                },
                 onSave = { expense ->
                     onSaveExpense(expense)
                     activeDialog = null

@@ -375,6 +375,7 @@ fun MarkdownAndChatGptText(
     isEnglish: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val blocks = remember(text) { parseMarkdownCodeBlocks(text) }
     val boldRegex = remember { Regex("\\*\\*(.+?)\\*\\*") }
 
@@ -389,12 +390,15 @@ fun MarkdownAndChatGptText(
                     )
                 }
                 is RichTextBlock.Prose -> {
-                    block.text.lines().forEach { rawLine ->
-                        val line = rawLine.trimEnd()
+                    val lines = block.text.lines()
+                    var idx = 0
+                    while (idx < lines.size) {
+                        val line = lines[idx].trimEnd()
                         val trimmed = line.trimStart()
                         when {
                             trimmed == "---" || trimmed == "***" -> {
                                 HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                                idx++
                             }
                             trimmed.startsWith("# ") -> {
                                 Text(
@@ -403,6 +407,7 @@ fun MarkdownAndChatGptText(
                                     fontWeight = FontWeight.Bold,
                                     color = color
                                 )
+                                idx++
                             }
                             trimmed.startsWith("## ") -> {
                                 Text(
@@ -411,6 +416,7 @@ fun MarkdownAndChatGptText(
                                     fontWeight = FontWeight.Bold,
                                     color = color
                                 )
+                                idx++
                             }
                             trimmed.startsWith("### ") -> {
                                 Text(
@@ -419,6 +425,7 @@ fun MarkdownAndChatGptText(
                                     fontWeight = FontWeight.SemiBold,
                                     color = color
                                 )
+                                idx++
                             }
                             trimmed.startsWith("> ") -> {
                                 Surface(
@@ -433,53 +440,51 @@ fun MarkdownAndChatGptText(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                     )
                                 }
+                                idx++
                             }
                             trimmed.startsWith("You said:", ignoreCase = true) ||
-                                trimmed.startsWith("User:", ignoreCase = true) -> {
-                                val msg = trimmed.substringAfter(":").trim()
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        Text(
-                                            text = if (isEnglish) "You" else "Bạn",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                        Text(
-                                            text = msg,
-                                            style = style,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                    }
-                                }
-                            }
-                            trimmed.startsWith("ChatGPT said:", ignoreCase = true) ||
+                                trimmed.startsWith("User:", ignoreCase = true) ||
+                                trimmed.startsWith("ChatGPT said:", ignoreCase = true) ||
                                 trimmed.startsWith("Assistant:", ignoreCase = true) -> {
-                                val msg = trimmed.substringAfter(":").trim()
+                                val isUser = trimmed.startsWith("You said:", ignoreCase = true) ||
+                                    trimmed.startsWith("User:", ignoreCase = true)
+                                val buf = StringBuilder(trimmed.substringAfter(":").trim())
+                                var nextIdx = idx + 1
+                                while (nextIdx < lines.size) {
+                                    val nextTrimmed = lines[nextIdx].trimStart()
+                                    val isNextSpeaker = nextTrimmed == "---" || nextTrimmed == "***" ||
+                                        nextTrimmed.startsWith("You said:", ignoreCase = true) ||
+                                        nextTrimmed.startsWith("User:", ignoreCase = true) ||
+                                        nextTrimmed.startsWith("ChatGPT said:", ignoreCase = true) ||
+                                        nextTrimmed.startsWith("Assistant:", ignoreCase = true)
+                                    if (isNextSpeaker) break
+                                    if (nextTrimmed.isNotBlank()) {
+                                        if (buf.isNotEmpty()) buf.append('\n')
+                                        buf.append(lines[nextIdx].trimEnd())
+                                    }
+                                    nextIdx++
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = DaySpaceTheme.colors.surfaceSubtle,
-                                    border = BorderStroke(1.dp, DaySpaceTheme.colors.divider),
+                                    color = if (isUser) MaterialTheme.colorScheme.primaryContainer else DaySpaceTheme.colors.surfaceSubtle,
+                                    border = if (isUser) null else BorderStroke(1.dp, DaySpaceTheme.colors.divider),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
                                         Text(
-                                            text = "ChatGPT",
+                                            text = if (isUser) (if (isEnglish) "You" else "Bạn") else "ChatGPT",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = DaySpaceTheme.colors.success
+                                            color = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer else DaySpaceTheme.colors.success
                                         )
                                         Text(
-                                            text = msg,
+                                            text = buf.toString(),
                                             style = style,
-                                            color = color
+                                            color = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer else color
                                         )
                                     }
                                 }
+                                idx = nextIdx
                             }
                             trimmed.isNotBlank() -> {
                                 val displayLine = if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
@@ -487,19 +492,56 @@ fun MarkdownAndChatGptText(
                                 } else {
                                     line
                                 }
-                                val annotated = buildAnnotatedString {
-                                    var last = 0
-                                    boldRegex.findAll(displayLine).forEach { m ->
-                                        if (m.range.first > last) append(displayLine.substring(last, m.range.first))
-                                        pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
-                                        append(m.groupValues[1])
-                                        pop()
-                                        last = m.range.last + 1
+                                val linkAnnotated = buildLinkifiedAnnotatedString(
+                                    text = displayLine,
+                                    linkColor = MaterialTheme.colorScheme.primary
+                                )
+                                val annotated = remember(displayLine, boldRegex) {
+                                    if (!displayLine.contains("**")) {
+                                        linkAnnotated
+                                    } else {
+                                        buildAnnotatedString {
+                                            var last = 0
+                                            boldRegex.findAll(displayLine).forEach { m ->
+                                                if (m.range.first > last) append(displayLine.substring(last, m.range.first))
+                                                pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+                                                append(m.groupValues[1])
+                                                pop()
+                                                last = m.range.last + 1
+                                            }
+                                            if (last < displayLine.length) append(displayLine.substring(last))
+                                        }
                                     }
-                                    if (last < displayLine.length) append(displayLine.substring(last))
                                 }
-                                Text(text = annotated, style = style, color = color)
+                                var layoutResult by remember(displayLine) { mutableStateOf<TextLayoutResult?>(null) }
+                                Text(
+                                    text = annotated,
+                                    style = style,
+                                    color = color,
+                                    onTextLayout = { layoutResult = it },
+                                    modifier = Modifier.pointerInput(annotated) {
+                                        awaitEachGesture {
+                                            awaitFirstDown(requireUnconsumed = false)
+                                            val up = waitForUpOrCancellation()
+                                            if (up != null && !up.isConsumed) {
+                                                val url = layoutResult?.let { findUrlAtTapOffset(annotated, it, up.position) }
+                                                if (url != null) {
+                                                    up.consume()
+                                                    if (!openExternalLink(context, url)) {
+                                                        Toast.makeText(
+                                                            context,
+                                                            if (isEnglish) "Unable to open link" else "Không thể mở liên kết",
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                )
+                                idx++
                             }
+                            else -> idx++
                         }
                     }
                 }
