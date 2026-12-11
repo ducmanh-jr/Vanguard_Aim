@@ -1067,7 +1067,10 @@ private fun injectReaderModeScript(webView: WebView?) {
                 if (!document.getElementById(styleId)) {
                     var st = document.createElement('style');
                     st.id = styleId;
-                    st.textContent = 'header, nav, form, #prompt-textarea, [data-testid="composer-background"], [data-testid="login-button"], [data-testid="signup-button"] { display: none !important; }';
+                    st.textContent =
+                        'header, nav, form, #prompt-textarea, [data-testid="composer-background"], [data-testid="login-button"], [data-testid="signup-button"], ' +
+                        'div:has(> form), div:has(> [data-testid="composer-background"]) { display: none !important; } ' +
+                        'main { padding-bottom: 16px !important; }';
                     (document.head || document.documentElement).appendChild(st);
                 }
                 document.querySelectorAll('header, nav, form, [data-testid="composer-background"]').forEach(function(el) {
@@ -1077,10 +1080,26 @@ private fun injectReaderModeScript(webView: WebView?) {
                 });
                 document.querySelectorAll('button, a').forEach(function(el) {
                     var t = (el.innerText || '').trim().toLowerCase();
-                    if (t === 'log in' || t === 'sign up' || t === 'sign in' || t === 'đăng nhập' || t === 'đăng ký' || t === 'sign up for free') {
+                    var aria = (el.getAttribute('aria-label') || '').toLowerCase();
+                    if (t === 'log in' || t === 'sign up' || t === 'sign in' || t === 'đăng nhập' || t === 'đăng ký' || t === 'sign up for free' ||
+                        aria.indexOf('scroll') !== -1 || aria.indexOf('bottom') !== -1 || aria.indexOf('cuộn') !== -1) {
                         el.style.setProperty('display', 'none', 'important');
                     }
                 });
+                // Remove fixed/sticky white bottom bar & floating scroll-down button wrappers
+                var vh = window.innerHeight || 0;
+                if (vh > 0) {
+                    document.querySelectorAll('div, section, aside').forEach(function(el) {
+                        if (el.querySelector('article, [data-message-author-role]')) return;
+                        var cs = window.getComputedStyle(el);
+                        if (cs.position === 'fixed' || cs.position === 'sticky') {
+                            var r = el.getBoundingClientRect();
+                            if (r.top > vh * 0.55 && r.height > 0 && r.height < vh * 0.45) {
+                                el.style.setProperty('display', 'none', 'important');
+                            }
+                        }
+                    });
+                }
                 document.querySelectorAll('p, span').forEach(function(el) {
                     if (el.children.length > 0) return;
                     var t = (el.innerText || '').trim().toLowerCase();

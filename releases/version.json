@@ -1,6 +1,6 @@
 {
-  "versionCode": 65,
-  "versionName": "1.0.64",
+  "versionCode": 66,
+  "versionName": "1.0.65",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Sửa lỗi màn hình trắng tinh khi mở link ChatGPT (chỉ ẩn đúng thẻ leaf p/span của dòng disclaimer thay vì ẩn nhầm div gốc đang hydrate)"
+  "changelog": "• Xóa dứt điểm vùng trắng cố định bên dưới và nút cuộn xuống giữa màn hình trong khung đọc ChatGPT"
 }
