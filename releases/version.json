@@ -1,6 +1,6 @@
 {
-  "versionCode": 59,
-  "versionName": "1.0.58",
+  "versionCode": 60,
+  "versionName": "1.0.59",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Hỗ trợ link rút gọn ChatGPT (chatgpt.com/s/...) và Gemini (gemini.google.com/share/...)\n• Thêm thẻ 'Đọc ngay' mở WebView trực tiếp trong app để đọc toàn bộ cuộc hội thoại ChatGPT/Gemini ngay trên Trang chủ 3\n• Gọn nhẹ thanh công cụ dưới cùng trong trình đăng bài Trang chủ 3"
+  "changelog": "• Hiển thị trực tiếp nội dung hội thoại ChatGPT/Gemini & bài viết Markdown ngay trên bảng tin Trang chủ 3 (không cần bấm vào popup)\n• Thêm nút 'Xem thêm' / 'Thu gọn' mượt mà khi nội dung dài"
 }

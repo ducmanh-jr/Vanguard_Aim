@@ -7,6 +7,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -483,7 +484,10 @@ fun MarkdownAndChatGptText(
     val inlineCodeBg = DaySpaceTheme.colors.surfaceSubtle
     val orderedListRegex = remember { Regex("^(\\d+\\.\\s+)(.+)$") }
     val shareUrl = remember(text) { ChatGptShareImporter.extractShareUrl(text) }
-    var activeShareReaderUrl by remember { mutableStateOf<String?>(null) }
+    var isMarkdownExpanded by remember(text) { mutableStateOf(false) }
+    val totalLineCount = remember(text) { text.lines().size }
+    val isLongMarkdown = totalLineCount > 10 || blocks.size > 3
+    val visibleBlocks = if (isLongMarkdown && !isMarkdownExpanded) blocks.take(2) else blocks
 
     @Composable
     fun InlineRichLine(raw: String, lineStyle: TextStyle = style, lineColor: Color = color) {
@@ -518,8 +522,11 @@ fun MarkdownAndChatGptText(
         )
     }
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        blocks.forEach { block ->
+    Column(
+        modifier = modifier.animateContentSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        visibleBlocks.forEachIndexed { blockIdx, block ->
             when (block) {
                 is RichTextBlock.CodeBlock -> {
                     CodeBlockCard(
@@ -529,7 +536,12 @@ fun MarkdownAndChatGptText(
                     )
                 }
                 is RichTextBlock.Prose -> {
-                    val lines = block.text.lines()
+                    val allLines = block.text.lines()
+                    val lines = if (isLongMarkdown && !isMarkdownExpanded && blockIdx == visibleBlocks.lastIndex && allLines.size > 8) {
+                        allLines.take(8)
+                    } else {
+                        allLines
+                    }
                     var idx = 0
                     while (idx < lines.size) {
                         val line = lines[idx].trimEnd()
@@ -687,51 +699,144 @@ fun MarkdownAndChatGptText(
             }
         }
 
-        if (shareUrl != null) {
-            val isGemini = shareUrl.contains("gemini", ignoreCase = true)
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+        if (isLongMarkdown) {
+            Text(
+                text = if (isMarkdownExpanded) {
+                    if (isEnglish) "Show less" else "Thu gọn"
+                } else {
+                    if (isEnglish) "See more" else "Xem thêm"
+                },
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { activeShareReaderUrl = shareUrl }
-            ) {
-                Row(
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { isMarkdownExpanded = !isMarkdownExpanded }
+                    .padding(vertical = 4.dp, horizontal = 2.dp)
+            )
+        }
+
+        if (shareUrl != null) {
+            InlineAiShareWebViewCard(
+                url = shareUrl,
+                isEnglish = isEnglish
+            )
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun InlineAiShareWebViewCard(
+    url: String,
+    isEnglish: Boolean
+) {
+    val context = LocalContext.current
+    var loadProgress by remember(url) { mutableStateOf(15) }
+    var loadError by remember(url) { mutableStateOf<String?>(null) }
+    var isExpanded by remember(url) { mutableStateOf(false) }
+    var showFullscreen by remember(url) { mutableStateOf(false) }
+    val cardHeight = if (isExpanded) 560.dp else 280.dp
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = DaySpaceTheme.colors.surfaceSubtle,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
+            if (loadProgress in 1..99) {
+                LinearProgressIndicator(
+                    progress = { loadProgress / 100f },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (loadError != null) {
+                Text(
+                    text = loadError!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(12.dp)
+                )
+            } else {
+                AndroidView(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isGemini) {
-                                if (isEnglish) "Gemini Shared Conversation" else "Hội thoại Gemini chia sẻ"
-                            } else {
-                                if (isEnglish) "ChatGPT Shared Conversation" else "Hội thoại ChatGPT chia sẻ"
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = DaySpaceTheme.colors.textPrimary
-                        )
-                        Text(
-                            text = if (isEnglish) "Tap to read inside Continental DM" else "Chạm để mở đọc trực tiếp trong app",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = DaySpaceTheme.colors.textSecondary
-                        )
+                        .height(cardHeight),
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.loadsImagesAutomatically = true
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                    loadProgress = newProgress
+                                }
+                            }
+                            webViewClient = object : WebViewClient() {
+                                override fun onReceivedError(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                    error: WebResourceError?
+                                ) {
+                                    if (request?.isForMainFrame == true) {
+                                        loadError = if (isEnglish) {
+                                            "Unable to load shared link (${error?.description})."
+                                        } else {
+                                            "Không thể tải nội dung link chia sẻ (${error?.description})."
+                                        }
+                                    }
+                                }
+                            }
+                            loadUrl(url)
+                        }
                     }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isExpanded) {
+                        if (isEnglish) "Show less" else "Thu gọn"
+                    } else {
+                        if (isEnglish) "See more" else "Xem thêm"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { isExpanded = !isExpanded }
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (isEnglish) "Fullscreen" else "Toàn màn hình",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = DaySpaceTheme.colors.textSecondary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { showFullscreen = true }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                    IconButton(
+                        onClick = { openExternalLink(context, url) },
+                        modifier = Modifier.size(28.dp)
                     ) {
-                        Text(
-                            text = if (isEnglish) "Read" else "Đọc ngay",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        Icon(
+                            imageVector = Icons.Filled.OpenInBrowser,
+                            contentDescription = if (isEnglish) "Open in browser" else "Mở trình duyệt",
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -739,11 +844,11 @@ fun MarkdownAndChatGptText(
         }
     }
 
-    activeShareReaderUrl?.let { urlToRead ->
+    if (showFullscreen) {
         AiShareWebViewDialog(
-            url = urlToRead,
+            url = url,
             isEnglish = isEnglish,
-            onDismiss = { activeShareReaderUrl = null }
+            onDismiss = { showFullscreen = false }
         )
     }
 }
