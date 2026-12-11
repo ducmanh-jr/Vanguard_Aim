@@ -46,6 +46,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.dayspace.app.data.usage.ChatGptShareImporter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +58,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.abs
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -734,11 +738,14 @@ private fun InlineAiShareWebViewCard(
     isEnglish: Boolean
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     var loadProgress by remember(url) { mutableStateOf(15) }
     var loadError by remember(url) { mutableStateOf<String?>(null) }
     var isExpanded by remember(url) { mutableStateOf(false) }
     var showFullscreen by remember(url) { mutableStateOf(false) }
-    val cardHeight = if (isExpanded) 560.dp else 280.dp
+    var isHoldGestureActive by remember(url) { mutableStateOf(false) }
+    var holdDragX by remember(url) { mutableStateOf(0f) }
+    val cardHeight = if (isExpanded) 560.dp else 300.dp
 
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -748,118 +755,161 @@ private fun InlineAiShareWebViewCard(
             .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(12.dp))
             .clip(RoundedCornerShape(12.dp))
     ) {
-        Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
-            if (loadProgress in 1..99) {
-                LinearProgressIndicator(
-                    progress = { loadProgress / 100f },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize()
+                .pointerInput(url, isExpanded) {
+                    val touchSlopPx = 20.dp.toPx()
+                    val triggerThresholdPx = 56.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val downPos = down.position
+                        var holdEngaged = false
+                        var movedTooEarly = false
+                        val startMs = System.currentTimeMillis()
+                        var lastX = downPos.x
 
-            if (loadError != null) {
-                Text(
-                    text = loadError!!,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(12.dp)
-                )
-            } else {
-                AndroidView(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(cardHeight),
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.loadsImagesAutomatically = true
-                            settings.useWideViewPort = true
-                            settings.loadWithOverviewMode = true
-                            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-                            setOnTouchListener { v, event ->
-                                when (event.actionMasked) {
-                                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                                        v.parent?.requestDisallowInterceptTouchEvent(true)
-                                    }
-                                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                        v.parent?.requestDisallowInterceptTouchEvent(false)
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                if (holdEngaged) {
+                                    change.consume()
+                                    val dx = lastX - downPos.x
+                                    if (dx < -triggerThresholdPx) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        isExpanded = !isExpanded
+                                    } else if (dx > triggerThresholdPx) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showFullscreen = true
                                     }
                                 }
-                                false
+                                isHoldGestureActive = false
+                                holdDragX = 0f
+                                break
                             }
-                            webChromeClient = object : WebChromeClient() {
-                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                    loadProgress = newProgress
-                                }
-                            }
-                            webViewClient = object : WebViewClient() {
-                                override fun onPageFinished(view: WebView?, finishedUrl: String?) {
-                                    super.onPageFinished(view, finishedUrl)
-                                    injectReaderModeScript(view)
-                                }
 
-                                override fun onReceivedError(
-                                    view: WebView?,
-                                    request: WebResourceRequest?,
-                                    error: WebResourceError?
-                                ) {
-                                    if (request?.isForMainFrame == true) {
-                                        loadError = if (isEnglish) {
-                                            "Unable to load shared link (${error?.description})."
-                                        } else {
-                                            "Không thể tải nội dung link chia sẻ (${error?.description})."
+                            lastX = change.position.x
+                            val distFromDown = kotlin.math.hypot(
+                                change.position.x - downPos.x,
+                                change.position.y - downPos.y
+                            )
+                            val elapsed = System.currentTimeMillis() - startMs
+
+                            if (!holdEngaged && !movedTooEarly) {
+                                if (distFromDown > touchSlopPx) {
+                                    movedTooEarly = true
+                                } else if (elapsed >= 380L) {
+                                    holdEngaged = true
+                                    isHoldGestureActive = true
+                                    holdDragX = 0f
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    change.consume()
+                                }
+                            } else if (holdEngaged) {
+                                holdDragX = change.position.x - downPos.x
+                                change.consume()
+                            }
+                        }
+                    }
+                }
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (loadProgress in 1..99) {
+                    LinearProgressIndicator(
+                        progress = { loadProgress / 100f },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                if (loadError != null) {
+                    Text(
+                        text = loadError!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                } else {
+                    AndroidView(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(cardHeight),
+                        factory = { ctx ->
+                            WebView(ctx).apply {
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.loadsImagesAutomatically = true
+                                settings.useWideViewPort = true
+                                settings.loadWithOverviewMode = true
+                                overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                                setOnTouchListener { v, event ->
+                                    when (event.actionMasked) {
+                                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                                            v.parent?.requestDisallowInterceptTouchEvent(true)
+                                        }
+                                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                            v.parent?.requestDisallowInterceptTouchEvent(false)
+                                        }
+                                    }
+                                    false
+                                }
+                                webChromeClient = object : WebChromeClient() {
+                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                        loadProgress = newProgress
+                                    }
+                                }
+                                webViewClient = object : WebViewClient() {
+                                    override fun onPageFinished(view: WebView?, finishedUrl: String?) {
+                                        super.onPageFinished(view, finishedUrl)
+                                        injectReaderModeScript(view)
+                                    }
+
+                                    override fun onReceivedError(
+                                        view: WebView?,
+                                        request: WebResourceRequest?,
+                                        error: WebResourceError?
+                                    ) {
+                                        if (request?.isForMainFrame == true) {
+                                            loadError = if (isEnglish) {
+                                                "Unable to load shared link (${error?.description})."
+                                            } else {
+                                                "Không thể tải nội dung link chia sẻ (${error?.description})."
+                                            }
                                         }
                                     }
                                 }
+                                loadUrl(url)
                             }
-                            loadUrl(url)
                         }
-                    }
-                )
+                    )
+                }
             }
 
-            HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (isExpanded) {
-                        if (isEnglish) "Show less" else "Thu gọn"
+            if (isHoldGestureActive) {
+                val actionHint = when {
+                    holdDragX < -100f -> if (isExpanded) {
+                        if (isEnglish) "← Release to collapse" else "← Thả để thu gọn"
                     } else {
-                        if (isEnglish) "See more" else "Xem thêm"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { isExpanded = !isExpanded }
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (isEnglish) "Fullscreen" else "Toàn màn hình",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = DaySpaceTheme.colors.textSecondary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { showFullscreen = true }
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                    )
-                    IconButton(
-                        onClick = { openExternalLink(context, url) },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.OpenInBrowser,
-                            contentDescription = if (isEnglish) "Open in browser" else "Mở trình duyệt",
-                            modifier = Modifier.size(16.dp)
-                        )
+                        if (isEnglish) "← Release to see more" else "← Thả để xem thêm"
                     }
+                    holdDragX > 100f -> if (isEnglish) "Release for fullscreen →" else "Thả để toàn màn hình →"
+                    else -> if (isEnglish) "← See more · Fullscreen →" else "← Xem thêm · Toàn màn hình →"
+                }
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Text(
+                        text = actionHint,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
                 }
             }
         }

@@ -1,6 +1,6 @@
 {
-  "versionCode": 62,
-  "versionName": "1.0.61",
+  "versionCode": 63,
+  "versionName": "1.0.62",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Ẩn thanh Đăng nhập, Đăng ký và ô nhập chat dư thừa trong khung đọc link ChatGPT/Gemini trên Trang chủ 3 để chỉ hiển thị nội dung hội thoại sạch sẽ"
+  "changelog": "• Bỏ thanh nút Xem thêm / Toàn màn hình và khoảng đen dư thừa dưới thẻ ChatGPT/Gemini\n• Thay bằng cử chỉ trực tiếp trên thẻ: nhấn giữ rồi kéo sang trái để Xem thêm / Thu gọn, nhấn giữ kéo sang phải để mở Toàn màn hình"
 }
