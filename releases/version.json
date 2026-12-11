@@ -1,6 +1,6 @@
 {
-  "versionCode": 50,
-  "versionName": "1.0.49",
+  "versionCode": 51,
+  "versionName": "1.0.50",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Thêm cơ chế kiểm tra & từ chối rõ ràng khi đọc link chia sẻ ChatGPT trên Trang chủ 3 (thông báo lý do nếu bị Cloudflare/anti-bot chặn hoặc link hết hạn thay vì lỗi âm thầm)"
+  "changelog": "• Nâng cấp trình đọc Markdown (GFM) trên Trang chủ 3: hỗ trợ Bảng (Table), Checklist (- [ ] / - [x]), Danh sách đánh số, *In nghiêng*, ~~Gạch ngang~~, `inline code` và link [tên](url)"
 }
