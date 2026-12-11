@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="#FFFFFF">
+    <!-- Custom minimalist dual-quote mark for Motivational Quote notifications -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M5.5,7C3.57,7 2,8.57 2,10.5C2,12.22 3.24,13.65 4.88,13.94C4.68,15.22 3.85,16.29 2.65,16.83C2.25,17.01 2.09,17.49 2.31,17.87C2.5,18.21 2.92,18.35 3.28,18.2C6.19,17.01 8.5,14.48 8.5,10.5C8.5,8.57 7.16,7 5.5,7ZM15.5,7C13.57,7 12,8.57 12,10.5C12,12.22 13.24,13.65 14.88,13.94C14.68,15.22 13.85,16.29 12.65,16.83C12.25,17.01 12.09,17.49 12.31,17.87C12.5,18.21 12.92,18.35 13.28,18.2C16.19,17.01 18.5,14.48 18.5,10.5C18.5,8.57 17.16,7 15.5,7Z" />
+</vector>

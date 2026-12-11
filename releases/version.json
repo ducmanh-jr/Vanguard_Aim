@@ -1,6 +1,6 @@
 {
-  "versionCode": 53,
-  "versionName": "1.0.52",
+  "versionCode": 54,
+  "versionName": "1.0.53",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Nâng cấp giao diện Thông báo câu nói truyền động lực (kênh riêng, icon app tròn, màu xanh OneDrive, nhãn Sáng/Chiều/Tối, nút 'Mở Trang chủ 2')\n• Thêm nút 'Xem thử thông báo Động lực (Trang 2)' trong Cài đặt thông báo để xem trước ngay lập tức"
+  "changelog": "• Tự thiết kế 2 icon vector đơn sắc riêng cho thanh thông báo Android: ic_notif_brand (biểu tượng kim cương Vanguard Aim) và ic_notif_quote (biểu tượng trích dẫn cho thông báo Động lực Trang chủ 2)"
 }

@@ -148,7 +148,7 @@ class DailyReminderWorker(
             )
 
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_notif_brand)
                 .setColor(0xFF0F6CBD.toInt())
                 .setContentTitle(title)
                 .setContentText(body)
@@ -196,11 +196,11 @@ class DailyReminderWorker(
                 BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher_round)
             }.getOrNull()
 
-            val title = "💡 ${quote.author}"
+            val title = "${quote.author} · Cảm hứng"
             val quoteBody = "“${quote.text}”"
 
             val builder = NotificationCompat.Builder(context, QUOTE_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_notif_quote)
                 .setColor(0xFF0F6CBD.toInt())
                 .setSubText(slotBadge)
                 .setContentTitle(title)
@@ -217,7 +217,7 @@ class DailyReminderWorker(
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
-                .addAction(0, "Mở Trang chủ 2", pendingIntent)
+                .addAction(R.drawable.ic_notif_quote, "Mở Trang chủ 2", pendingIntent)
 
             if (largeIcon != null) {
                 builder.setLargeIcon(largeIcon)
