@@ -850,8 +850,8 @@ private fun InlineAiShareWebViewCard(
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.loadsImagesAutomatically = true
-                                settings.useWideViewPort = true
-                                settings.loadWithOverviewMode = true
+                                settings.useWideViewPort = false
+                                settings.loadWithOverviewMode = false
                                 settings.cacheMode = WebSettings.LOAD_DEFAULT
                                 overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
                                 setOnTouchListener { v, event ->
@@ -1065,22 +1065,27 @@ private fun injectReaderModeScript(webView: WebView?) {
     if (webView == null) return
     val js = """
         (function() {
+            if (!window.__cdmTouchBound) {
+                window.__cdmTouchBound = true;
+                window.__cdmUserTouched = false;
+                window.addEventListener('touchstart', function() { window.__cdmUserTouched = true; }, { passive: true });
+            }
             var styleId = 'cdm-reader-style';
             if (!document.getElementById(styleId)) {
                 var st = document.createElement('style');
                 st.id = styleId;
                 st.textContent =
+                    'html, body, main { max-width: 100% !important; width: 100% !important; overflow-x: hidden !important; } ' +
                     'aside, [class*="sidebar"], [data-testid*="sidebar"], ' +
                     'header, nav, form, #prompt-textarea, [data-testid="composer-background"], ' +
                     '[data-testid="login-button"], [data-testid="signup-button"], ' +
                     'div:has(> form), div:has(> [data-testid="composer-background"]) { display: none !important; } ' +
                     '* { -webkit-mask-image: none !important; mask-image: none !important; } ' +
-                    'div[aria-hidden="true"] { background: transparent !important; background-image: none !important; } ' +
-                    'main { width: 100% !important; max-width: 100% !important; padding-top: 8px !important; padding-bottom: 16px !important; }';
+                    'div[aria-hidden="true"], [class*="bg-gradient"] { background: transparent !important; background-image: none !important; } ' +
+                    'main { padding-top: 8px !important; padding-bottom: 16px !important; }';
                 (document.head || document.documentElement).appendChild(st);
             }
             function cleanOnceAndScrollTop() {
-                // Hide all siblings of <main> (this cleanly removes the ChatGPT sidebar drawer)
                 var main = document.querySelector('main');
                 if (main && main.parentElement) {
                     Array.prototype.forEach.call(main.parentElement.children, function(sib) {
@@ -1088,6 +1093,21 @@ private fun injectReaderModeScript(webView: WebView?) {
                             sib.style.setProperty('display', 'none', 'important');
                         }
                     });
+                    // Hide any trailing empty/bottom-bar siblings inside <main> after the conversation thread
+                    var threadContainer = main.querySelector('[data-message-author-role], article');
+                    if (threadContainer) {
+                        var curr = threadContainer;
+                        while (curr && curr.parentElement && curr.parentElement !== main) {
+                            curr = curr.parentElement;
+                        }
+                        if (curr && curr.parentElement === main) {
+                            var sib = curr.nextElementSibling;
+                            while (sib) {
+                                sib.style.setProperty('display', 'none', 'important');
+                                sib = sib.nextElementSibling;
+                            }
+                        }
+                    }
                 }
                 document.querySelectorAll('button, a').forEach(function(el) {
                     var t = (el.innerText || '').trim().toLowerCase();
@@ -1120,19 +1140,23 @@ private fun injectReaderModeScript(webView: WebView?) {
                     document.querySelectorAll('[class*="fixed"], [class*="sticky"], [class*="gradient"]').forEach(function(el) {
                         if (el.querySelector('article, [data-message-author-role]')) return;
                         var r = el.getBoundingClientRect();
-                        if (r.top > vh * 0.50 && r.height > 0 && r.height < vh * 0.50) {
+                        if (r.top > vh * 0.45 && r.height > 0 && r.height < vh * 0.55) {
                             el.style.setProperty('display', 'none', 'important');
                         }
                     });
                 }
-                window.scrollTo(0, 0);
-                document.querySelectorAll('main, [class*="overflow-y-auto"]').forEach(function(sc) {
-                    sc.scrollTop = 0;
-                });
+                if (!window.__cdmUserTouched) {
+                    window.scrollTo(0, 0);
+                    document.querySelectorAll('*').forEach(function(sc) {
+                        if (sc.scrollTop > 0) sc.scrollTop = 0;
+                    });
+                }
             }
             cleanOnceAndScrollTop();
-            setTimeout(cleanOnceAndScrollTop, 250);
-            setTimeout(cleanOnceAndScrollTop, 700);
+            setTimeout(cleanOnceAndScrollTop, 300);
+            setTimeout(cleanOnceAndScrollTop, 800);
+            setTimeout(cleanOnceAndScrollTop, 1600);
+            setTimeout(cleanOnceAndScrollTop, 2600);
         })();
     """.trimIndent()
     webView.evaluateJavascript(js, null)

@@ -1,6 +1,6 @@
 {
-  "versionCode": 68,
-  "versionName": "1.0.67",
+  "versionCode": 69,
+  "versionName": "1.0.68",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Ẩn thanh sidebar (ChatGPT / Trò chuyện / Cài đặt) bằng cách cô lập hoàn toàn thẻ <main> chứa nội dung hội thoại"
+  "changelog": "• Gỡ bỏ toàn bộ phần tử dư phía sau luồng hội thoại trong <main> và lớp gradient trắng che chữ\n• Khóa cuộn về đầu trang (0ms–2600ms) cho tới khi người dùng chạm cuộn, và sửa tràn chữ lề phải"
 }
