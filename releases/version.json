@@ -1,6 +1,6 @@
 {
-  "versionCode": 54,
-  "versionName": "1.0.53",
+  "versionCode": 55,
+  "versionName": "1.0.54",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Tự thiết kế 2 icon vector đơn sắc riêng cho thanh thông báo Android: ic_notif_brand (biểu tượng kim cương Vanguard Aim) và ic_notif_quote (biểu tượng trích dẫn cho thông báo Động lực Trang chủ 2)"
+  "changelog": "• Bỏ nút 'Vẽ O / X' trên Trang chủ; thay bằng thao tác nhấn giữ 2 giây vào Avatar ở góc trên bên trái (có vòng tiến trình) rồi kéo tay ra giữa màn hình vẽ O (Trang 2) hoặc X (Trang 3)"
 }

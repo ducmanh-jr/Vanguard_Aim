@@ -21,6 +21,14 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -112,6 +120,7 @@ fun OneDriveTopBar(
     selectedTab: MainTab,
     isEnglish: Boolean,
     onAvatarClick: () -> Unit,
+    onAvatarHoldActivate: () -> Unit = {},
     onQuickSwitchTab: (MainTab) -> Unit,
     onNotificationClick: () -> Unit,
     pendingNotificationCount: Int = 0,
@@ -128,30 +137,85 @@ fun OneDriveTopBar(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left circular Avatar (shows real photo if set, otherwise clean initials)
+        // Left circular Avatar (tap -> Me tab, hold 2s -> Home 2/3 O/X gesture pad)
         val hasAvatar = avatarPath.isNotBlank() && File(avatarPath).exists()
+        val haptic = LocalHapticFeedback.current
+        var isHoldingAvatar by remember { mutableStateOf(false) }
+        var holdActivated by remember { mutableStateOf(false) }
+        val holdProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+
+        LaunchedEffect(isHoldingAvatar) {
+            if (isHoldingAvatar) {
+                holdActivated = false
+                holdProgress.snapTo(0f)
+                holdProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = 2000,
+                        easing = androidx.compose.animation.core.LinearEasing
+                    )
+                )
+                if (isHoldingAvatar) {
+                    holdActivated = true
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onAvatarHoldActivate()
+                }
+            } else {
+                holdProgress.snapTo(0f)
+            }
+        }
+
         Box(
             modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
-                .clickable(onClick = onAvatarClick),
+                .size(38.dp),
             contentAlignment = Alignment.Center
         ) {
-            if (hasAvatar) {
-                AsyncImage(
-                    model = File(avatarPath),
-                    contentDescription = "Avatar",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(34.dp).clip(CircleShape)
-                )
-            } else {
-                Text(
-                    text = userInitials.ifBlank { "CD" }.take(2).uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    fontWeight = FontWeight.SemiBold
-                )
+            if (isHoldingAvatar && holdProgress.value > 0f) {
+                val ringColor = MaterialTheme.colorScheme.primary
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawArc(
+                        color = ringColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * holdProgress.value,
+                        useCenter = false,
+                        style = Stroke(width = 2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .pointerInput(onAvatarClick, onAvatarHoldActivate) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            isHoldingAvatar = true
+                            val up = waitForUpOrCancellation()
+                            val wasActivated = holdActivated
+                            isHoldingAvatar = false
+                            if (up != null && !wasActivated) {
+                                onAvatarClick()
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                if (hasAvatar) {
+                    AsyncImage(
+                        model = File(avatarPath),
+                        contentDescription = "Avatar",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(34.dp).clip(CircleShape)
+                    )
+                } else {
+                    Text(
+                        text = userInitials.ifBlank { "CD" }.take(2).uppercase(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
 

@@ -235,51 +235,14 @@ fun HomeGestureOverlay(
 
         Surface(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 56.dp, start = 20.dp, end = 20.dp)
-                .border(1.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp)),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface
+                .align(Alignment.TopEnd)
+                .padding(top = 52.dp, end = 16.dp)
+                .border(1.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(20.dp)),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Gesture,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isEnglish) "Draw O → Home 2 · Draw X → Home 3" else "Vẽ chữ O → Trang 2 · Vẽ chữ X → Trang 3",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = DaySpaceTheme.colors.textPrimary
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(1, 2, 3).forEach { page ->
-                            Text(
-                                text = if (isEnglish) "Page $page" else "Trang $page",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable {
-                                        onSwitchHomePage(page)
-                                        onDismiss()
-                                    }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
-                }
+            IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Filled.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
             }
         }
     }

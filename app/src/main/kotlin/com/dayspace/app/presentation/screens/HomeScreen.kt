@@ -134,7 +134,6 @@ import com.dayspace.app.ui.components.AnimatedStarRatingRow
 import com.dayspace.app.ui.components.DaySpaceMotionSpecs
 import com.dayspace.app.ui.components.DaySpaceSafeImage
 import com.dayspace.app.ui.components.FeedMediaRenderer
-import com.dayspace.app.ui.components.HomeGestureOverlay
 import com.dayspace.app.ui.components.HomeHeaderScrollState
 import com.dayspace.app.ui.components.LocalReduceMotion
 import com.dayspace.app.ui.components.MarkdownAndChatGptText
@@ -420,7 +419,6 @@ fun HomeScreen(
     var longPressedNote by remember { mutableStateOf<NoteEntity?>(null) }
     var shortHoldSummary by remember { mutableStateOf<ShortHoldSummarySheetData?>(null) }
     var previewPhotoPaths by remember { mutableStateOf<List<String>>(emptyList()) }
-    var showGesturePad by remember { mutableStateOf(false) }
 
     val haptic = LocalHapticFeedback.current
     val listState = rememberLazyListState()
@@ -471,22 +469,18 @@ fun HomeScreen(
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(bottom = 96.dp)
     ) {
-        item(key = "home_space_switcher_bar") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        if (activeSpace != 1) {
+            item(key = "home_space_switcher_bar") {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val spaceTitle = when (activeSpace) {
                         2 -> if (isEn) "Home 2 · Quotes" else "Trang 2 · Động lực"
-                        3 -> if (isEn) "Home 3 · MD & AI" else "Trang 3 · MD & AI"
-                        else -> if (isEn) "Home 1" else "Trang chủ 1"
+                        else -> if (isEn) "Home 3 · MD & AI" else "Trang 3 · MD & AI"
                     }
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -500,39 +494,21 @@ fun HomeScreen(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
-                    if (activeSpace != 1) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = DaySpaceTheme.colors.surfaceSubtle,
-                            modifier = Modifier
-                                .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp))
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable { onSwitchHomePage(1) }
-                        ) {
-                            Text(
-                                text = if (isEn) "← Home 1" else "← Trang 1",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = DaySpaceTheme.colors.textSecondary,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                            )
-                        }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = DaySpaceTheme.colors.surfaceSubtle,
+                        modifier = Modifier
+                            .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onSwitchHomePage(1) }
+                    ) {
+                        Text(
+                            text = if (isEn) "← Home 1" else "← Trang 1",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DaySpaceTheme.colors.textSecondary,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        )
                     }
-                }
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = DaySpaceTheme.colors.surfaceSubtle,
-                    modifier = Modifier
-                        .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp))
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { showGesturePad = true }
-                ) {
-                    Text(
-                        text = if (isEn) "Draw O / X" else "Vẽ O / X",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
                 }
             }
         }
@@ -1104,14 +1080,6 @@ fun HomeScreen(
                 onSaveNote(updated)
                 editingNote = null
             }
-        )
-    }
-
-    if (showGesturePad) {
-        HomeGestureOverlay(
-            isEnglish = isEn,
-            onSwitchHomePage = onSwitchHomePage,
-            onDismiss = { showGesturePad = false }
         )
     }
     }

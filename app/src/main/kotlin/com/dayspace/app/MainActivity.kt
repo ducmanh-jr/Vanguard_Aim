@@ -118,6 +118,7 @@ import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.presentation.DaySpaceViewModel
 import com.dayspace.app.presentation.IncomingSharePayload
 import com.dayspace.app.presentation.components.PortalDestination
+import com.dayspace.app.ui.components.HomeGestureOverlay
 import com.dayspace.app.presentation.components.SpatialPortalController
 import com.dayspace.app.presentation.components.SpatialPortalOverlay
 import com.dayspace.app.presentation.components.SpatialPortalPhase
@@ -397,6 +398,7 @@ private fun DaySpaceUnlockedContent(
     val maxWorldScrubPx = with(density) { 42.dp.toPx() }
     val maxChromeScrubPx = with(density) { 12.dp.toPx() }
     var blockMainTabSwipe by remember { mutableStateOf(false) }
+    var isHomeGesturePadOpen by remember { mutableStateOf(false) }
 
     val todayDate = LocalDate.now()
     val todayKey = todayDate.toString()
@@ -777,6 +779,7 @@ private fun DaySpaceUnlockedContent(
                             selectedTab = displayTab,
                             isEnglish = state.isEnglish,
                             onAvatarClick = { navigateToTab(MainTab.ME) },
+                            onAvatarHoldActivate = { isHomeGesturePadOpen = true },
                             onQuickSwitchTab = { navigateToTab(it) },
                             onNotificationClick = { showNotificationSheet = true },
                             pendingNotificationCount = pendingNotificationCount,
@@ -892,6 +895,15 @@ private fun DaySpaceUnlockedContent(
             controller = portalController,
             isEnglish = state.isEnglish
         )
+
+        if (isHomeGesturePadOpen) {
+            BackHandler(enabled = allowDialogs) { isHomeGesturePadOpen = false }
+            HomeGestureOverlay(
+                isEnglish = state.isEnglish,
+                onSwitchHomePage = { page -> viewModel.setActiveHomePage(page) },
+                onDismiss = { isHomeGesturePadOpen = false }
+            )
+        }
 
         AnimatedVisibility(
             visible = state.isSearchActive && activeJournalTarget == null,
