@@ -1,6 +1,6 @@
 {
-  "versionCode": 52,
-  "versionName": "1.0.51",
+  "versionCode": 53,
+  "versionName": "1.0.52",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Kiểm tra nghiêm ngặt với Android Lint & toàn bộ Unit Test\n• Hoàn thiện hỗ trợ _in nghiêng_, định dạng Markdown bên trong ô bảng (Table) và gộp trích dẫn (> quote) nhiều dòng trên Trang chủ 3"
+  "changelog": "• Nâng cấp giao diện Thông báo câu nói truyền động lực (kênh riêng, icon app tròn, màu xanh OneDrive, nhãn Sáng/Chiều/Tối, nút 'Mở Trang chủ 2')\n• Thêm nút 'Xem thử thông báo Động lực (Trang 2)' trong Cài đặt thông báo để xem trước ngay lập tức"
 }

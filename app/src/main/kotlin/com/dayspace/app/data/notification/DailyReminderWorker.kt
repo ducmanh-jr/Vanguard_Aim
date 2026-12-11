@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -15,7 +16,9 @@ import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.dayspace.app.MainActivity
+import com.dayspace.app.R
 import com.dayspace.app.data.repository.DaySpaceRepository
+import com.dayspace.app.domain.model.MotivationalQuote
 import com.dayspace.app.domain.model.MotivationalQuotes
 import java.time.LocalDate
 
@@ -32,6 +35,7 @@ class DailyReminderWorker(
 
     companion object {
         const val CHANNEL_ID = "dayspace_daily_reminder"
+        const val QUOTE_CHANNEL_ID = "dayspace_quote_inspiration"
         const val KEY_REMINDER_TYPE = "reminder_type"
         const val TYPE_EVENING = "evening"
         const val TYPE_MORNING = "morning"
@@ -64,13 +68,16 @@ class DailyReminderWorker(
                     1 -> NOTIF_ID_QUOTE_2
                     else -> NOTIF_ID_QUOTE_3
                 }
-                showSystemNotification(
+                val slotBadge = when (slot) {
+                    0 -> "Sáng · Khởi đầu"
+                    1 -> "Chiều · Giữ nhịp"
+                    else -> "Tối · Chiêm nghiệm"
+                }
+                showQuoteNotification(
                     context = context,
-                    title = "Cảm hứng mỗi ngày · ${quote.author}",
-                    body = "“${quote.text}”",
-                    dateKey = "",
-                    notifId = notifId,
-                    openHomePage = 2
+                    quote = quote,
+                    slotBadge = slotBadge,
+                    notifId = notifId
                 )
                 DailyNotificationManager.scheduleAll(context, settings)
                 return
@@ -141,7 +148,8 @@ class DailyReminderWorker(
             )
 
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setColor(0xFF0F6CBD.toInt())
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -157,6 +165,68 @@ class DailyReminderWorker(
             return true
         }
 
+        fun showQuoteNotification(
+            context: Context,
+            quote: MotivationalQuote,
+            slotBadge: String,
+            notifId: Int
+        ): Boolean {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) return false
+            }
+
+            ensureChannel(context)
+
+            val intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_OPEN_HOME_PAGE, 2)
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                notifId,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val largeIcon = runCatching {
+                BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher_round)
+            }.getOrNull()
+
+            val title = "💡 ${quote.author}"
+            val quoteBody = "“${quote.text}”"
+
+            val builder = NotificationCompat.Builder(context, QUOTE_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setColor(0xFF0F6CBD.toInt())
+                .setSubText(slotBadge)
+                .setContentTitle(title)
+                .setContentText(quoteBody)
+                .setStyle(
+                    NotificationCompat.BigTextStyle()
+                        .setBigContentTitle(title)
+                        .setSummaryText("Trang chủ 2 · Cảm hứng mỗi ngày")
+                        .bigText(quoteBody)
+                )
+                .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .addAction(0, "Mở Trang chủ 2", pendingIntent)
+
+            if (largeIcon != null) {
+                builder.setLargeIcon(largeIcon)
+            }
+
+            NotificationManagerCompat.from(context).notify(notifId, builder.build())
+            return true
+        }
+
         fun ensureChannel(context: Context) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val channel = NotificationChannel(
@@ -169,7 +239,18 @@ class DailyReminderWorker(
                 enableLights(true)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
+            val quoteChannel = NotificationChannel(
+                QUOTE_CHANNEL_ID,
+                "Cảm hứng & Tư duy mỗi ngày",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Thông báo câu nói truyền động lực từ Trang chủ 2"
+                enableVibration(true)
+                enableLights(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
             manager.createNotificationChannel(channel)
+            manager.createNotificationChannel(quoteChannel)
         }
     }
 }

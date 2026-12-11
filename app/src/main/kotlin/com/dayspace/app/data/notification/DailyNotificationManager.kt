@@ -77,6 +77,19 @@ object DailyNotificationManager {
         )
     }
 
+    fun sendTestQuoteNotification(context: Context): Boolean {
+        val quote = com.dayspace.app.domain.model.MotivationalQuotes.quoteForSlot(
+            dayOfYear = LocalDate.now().dayOfYear,
+            slotIndex = (System.currentTimeMillis() / 1000L).toInt().mod(3)
+        )
+        return DailyReminderWorker.showQuoteNotification(
+            context = context,
+            quote = quote,
+            slotBadge = "Xem trước · Cảm hứng",
+            notifId = DailyReminderWorker.NOTIF_ID_QUOTE_1
+        )
+    }
+
     fun showFocusCompleteNotification(context: Context, taskTitle: String, minutes: Int): Boolean {
         val label = taskTitle.ifBlank { "Deep Work" }
         return DailyReminderWorker.showSystemNotification(

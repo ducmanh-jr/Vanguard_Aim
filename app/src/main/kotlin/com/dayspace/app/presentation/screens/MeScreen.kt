@@ -544,6 +544,22 @@ fun MeScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(if (isEn) "Send test notification" else "Gửi thông báo thử ngay")
                     }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            val sent = DailyNotificationManager.sendTestQuoteNotification(context)
+                            testStatus = if (sent) {
+                                if (isEn) "Quote notification sent! Tap it to open Home 2." else "Đã gửi thông báo Động lực! Chạm vào thông báo để mở Trang chủ 2."
+                            } else {
+                                if (isEn) "Notification permission is not granted. Enable it in Settings." else "Ứng dụng chưa được cấp quyền Thông báo. Hãy bật quyền thông báo trong Cài đặt."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.Notifications, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if (isEn) "Preview quote notification (Home 2)" else "Xem thử thông báo Động lực (Trang 2)")
+                    }
                     if (testStatus != null) {
                         Text(
                             text = testStatus!!,
