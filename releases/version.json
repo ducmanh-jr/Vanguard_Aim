@@ -1,6 +1,6 @@
 {
-  "versionCode": 43,
-  "versionName": "1.0.42",
+  "versionCode": 44,
+  "versionName": "1.0.43",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Nâng cấp màn hình Thời gian sử dụng với biểu đồ Donut + con số tổng quan, thanh ngưỡng mục tiêu Bullet Graph (2g/4g/6g)\n• Thêm chế độ Đồng hồ 24h (Radial Clock) kèm dấu giờ dậy/tắt máy và thẻ Nhịp 7 ngày (Win-loss Sparkline + Span Chart)"
+  "changelog": "• Thiết kế lại toàn bộ tab Không gian thành màn hình Tổng quan Bento trực quan (hiển thị sẵn Thời gian dùng điện thoại, Giờ dậy/ngủ, Top 3 app, Công việc tick nhanh, Chi tiêu, Nhật ký, Mục tiêu)\n• Thêm dải truy cập nhanh và nút 'Chi tiết ›' gọn nhẹ ở từng thẻ để mở sâu khi cần"
 }

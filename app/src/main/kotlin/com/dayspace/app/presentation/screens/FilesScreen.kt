@@ -209,46 +209,14 @@ fun FilesScreen(
         ) { targetFolder ->
             when (targetFolder) {
             null -> {
-                // Root My Files: Folders first, then recent files (1:1 OneDrive structure)
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 96.dp)
-                ) {
-                    val folderCounts = mapOf(
-                        UtilityFolderType.TASKS to if (isEn) "${state.tasks.size} tasks" else "${state.tasks.size} công việc",
-                        UtilityFolderType.JOURNALS to if (isEn) "${state.journals.size} journals" else "${state.journals.size} nhật ký",
-                        UtilityFolderType.GOALS to if (isEn) "${state.goals.size} goals" else "${state.goals.size} mục tiêu",
-                        UtilityFolderType.NOTES to if (isEn) "${state.notes.count { it.noteType == "NOTE" }} notes" else "${state.notes.count { it.noteType == "NOTE" }} ghi chú",
-                        UtilityFolderType.SHOPPING to if (isEn) "${state.notes.count { it.noteType == "SHOPPING" }} items" else "${state.notes.count { it.noteType == "SHOPPING" }} mục mua sắm",
-                        UtilityFolderType.EXPENSES to if (isEn) "${state.expenses.size} entries" else "${state.expenses.size} giao dịch",
-                        UtilityFolderType.REMINDERS to if (isEn) "${state.notes.count { it.noteType == "REMINDER" }} reminders" else "${state.notes.count { it.noteType == "REMINDER" }} việc cần nhớ",
-                        UtilityFolderType.DOCUMENTS to if (isEn) "${state.notes.count { it.noteType == "DOCUMENT" }} docs" else "${state.notes.count { it.noteType == "DOCUMENT" }} tài liệu",
-                        UtilityFolderType.CODE_SNIPPETS to if (isEn) "${state.notes.count { it.noteType == "SNIPPET" }} snippets" else "${state.notes.count { it.noteType == "SNIPPET" }} đoạn code",
-                        UtilityFolderType.DEV_TOOLS to if (isEn) "JSON · JWT · Regex · Epoch · UUID" else "JSON · JWT · Regex · Epoch · UUID",
-                        UtilityFolderType.SCREEN_TIME to if (isEn) "Daily chart · Wake & Sleep · Per app" else "Biểu đồ ngày · Giờ dậy/ngủ · Theo app"
-                    )
-
-                    itemsIndexed(UtilityFolderType.entries) { idx, folder ->
-                        StaggeredItemReveal(index = idx) {
-                            OneDriveFolderRow(
-                                title = if (state.isEnglish) folder.titleEn else folder.titleVi,
-                                subtitle = folderCounts[folder] ?: "",
-                                onClick = {
-                                    when (folder) {
-                                        UtilityFolderType.GOALS -> onNavigatePlans()
-                                        else -> onOpenFolder(folder)
-                                    }
-                                },
-                                onMoreClick = {
-                                    when (folder) {
-                                        UtilityFolderType.GOALS -> onNavigatePlans()
-                                        else -> onOpenFolder(folder)
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
+                SpaceOverviewContent(
+                    state = state,
+                    onOpenFolder = { folder -> onOpenFolder(folder) },
+                    onNavigatePlans = onNavigatePlans,
+                    onOpenJournalToday = onOpenJournalToday,
+                    onOpenJournal = onOpenJournal,
+                    onToggleTaskDone = onToggleTaskDone
+                )
             }
 
             UtilityFolderType.TASKS -> {
