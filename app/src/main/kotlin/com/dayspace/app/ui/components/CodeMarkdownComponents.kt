@@ -375,6 +375,7 @@ private val MD_INLINE_TOKEN_REGEX = Regex(
         "|(\\*\\*[^*\\n]+\\*\\*)" +              // **bold**
         "|(~~[^~\\n]+~~)" +                      // ~~strikethrough~~
         "|(\\*[^*\\n]+\\*)" +                    // *italic*
+        "|((?<!\\w)_[^_\\n]+_(?!\\w))" +         // _italic_ (not snake_case)
         "|(https?://[^\\s)\\]]+)"                // bare url
 )
 
@@ -427,6 +428,11 @@ private fun buildMarkdownInlineAnnotated(
                 pop()
             }
             token.startsWith("*") && token.endsWith("*") -> {
+                pushStyle(SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic))
+                append(token.substring(1, token.length - 1))
+                pop()
+            }
+            token.startsWith("_") && token.endsWith("_") && token.length > 2 -> {
                 pushStyle(SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic))
                 append(token.substring(1, token.length - 1))
                 pop()
@@ -536,13 +542,15 @@ fun MarkdownAndChatGptText(
                                         tableRows.forEachIndexed { rowIndex, cells ->
                                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                                 cells.forEach { cell ->
-                                                    Text(
-                                                        text = cell,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        fontWeight = if (rowIndex == 0) FontWeight.Bold else FontWeight.Normal,
-                                                        color = color,
-                                                        modifier = Modifier.width(104.dp)
-                                                    )
+                                                    Box(modifier = Modifier.width(112.dp)) {
+                                                        InlineRichLine(
+                                                            raw = cell,
+                                                            lineStyle = MaterialTheme.typography.bodySmall.copy(
+                                                                fontWeight = if (rowIndex == 0) FontWeight.Bold else FontWeight.Normal
+                                                            ),
+                                                            lineColor = color
+                                                        )
+                                                    }
                                                 }
                                             }
                                             if (rowIndex == 0 && tableRows.size > 1) {
@@ -571,16 +579,22 @@ fun MarkdownAndChatGptText(
                                 idx++
                             }
                             trimmed.startsWith("> ") -> {
+                                val quoteBuf = StringBuilder(trimmed.removePrefix("> "))
+                                var qIdx = idx + 1
+                                while (qIdx < lines.size && lines[qIdx].trimStart().startsWith("> ")) {
+                                    quoteBuf.append('\n').append(lines[qIdx].trimStart().removePrefix("> "))
+                                    qIdx++
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                                        InlineRichLine(trimmed.removePrefix("> "))
+                                        InlineRichLine(quoteBuf.toString())
                                     }
                                 }
-                                idx++
+                                idx = qIdx
                             }
                             trimmed.startsWith("- [x] ", ignoreCase = true) || trimmed.startsWith("- [ ] ") -> {
                                 val checked = trimmed.startsWith("- [x] ", ignoreCase = true)

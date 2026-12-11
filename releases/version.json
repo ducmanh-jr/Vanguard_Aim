@@ -1,6 +1,6 @@
 {
-  "versionCode": 51,
-  "versionName": "1.0.50",
+  "versionCode": 52,
+  "versionName": "1.0.51",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Nâng cấp trình đọc Markdown (GFM) trên Trang chủ 3: hỗ trợ Bảng (Table), Checklist (- [ ] / - [x]), Danh sách đánh số, *In nghiêng*, ~~Gạch ngang~~, `inline code` và link [tên](url)"
+  "changelog": "• Kiểm tra nghiêm ngặt với Android Lint & toàn bộ Unit Test\n• Hoàn thiện hỗ trợ _in nghiêng_, định dạng Markdown bên trong ô bảng (Table) và gộp trích dẫn (> quote) nhiều dòng trên Trang chủ 3"
 }
