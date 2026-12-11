@@ -6,6 +6,7 @@ import android.view.View
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -845,11 +846,13 @@ private fun InlineAiShareWebViewCard(
                             .height(cardHeight),
                         factory = { ctx ->
                             WebView(ctx).apply {
+                                setLayerType(View.LAYER_TYPE_HARDWARE, null)
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.loadsImagesAutomatically = true
                                 settings.useWideViewPort = true
                                 settings.loadWithOverviewMode = true
+                                settings.cacheMode = WebSettings.LOAD_DEFAULT
                                 overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
                                 setOnTouchListener { v, event ->
                                     when (event.actionMasked) {
@@ -1062,44 +1065,29 @@ private fun injectReaderModeScript(webView: WebView?) {
     if (webView == null) return
     val js = """
         (function() {
-            function cleanChrome() {
-                var styleId = 'cdm-reader-style';
-                if (!document.getElementById(styleId)) {
-                    var st = document.createElement('style');
-                    st.id = styleId;
-                    st.textContent =
-                        'header, nav, form, #prompt-textarea, [data-testid="composer-background"], [data-testid="login-button"], [data-testid="signup-button"], ' +
-                        'div:has(> form), div:has(> [data-testid="composer-background"]) { display: none !important; } ' +
-                        'main { padding-bottom: 16px !important; }';
-                    (document.head || document.documentElement).appendChild(st);
-                }
-                document.querySelectorAll('header, nav, form, [data-testid="composer-background"]').forEach(function(el) {
-                    if (!el.querySelector('article, [data-message-author-role]')) {
-                        el.style.setProperty('display', 'none', 'important');
-                    }
-                });
+            var styleId = 'cdm-reader-style';
+            if (!document.getElementById(styleId)) {
+                var st = document.createElement('style');
+                st.id = styleId;
+                st.textContent =
+                    'header, nav, form, #prompt-textarea, [data-testid="composer-background"], ' +
+                    '[data-testid="login-button"], [data-testid="signup-button"], ' +
+                    'div:has(> form), div:has(> [data-testid="composer-background"]) { display: none !important; } ' +
+                    '* { -webkit-mask-image: none !important; mask-image: none !important; } ' +
+                    'div[aria-hidden="true"] { background: transparent !important; background-image: none !important; } ' +
+                    'main { padding-top: 8px !important; padding-bottom: 16px !important; }';
+                (document.head || document.documentElement).appendChild(st);
+            }
+            function cleanOnceAndScrollTop() {
                 document.querySelectorAll('button, a').forEach(function(el) {
                     var t = (el.innerText || '').trim().toLowerCase();
                     var aria = (el.getAttribute('aria-label') || '').toLowerCase();
-                    if (t === 'log in' || t === 'sign up' || t === 'sign in' || t === 'đăng nhập' || t === 'đăng ký' || t === 'sign up for free' ||
+                    if (t === 'log in' || t === 'sign up' || t === 'sign in' || t === 'đăng nhập' || t === 'đăng ký' ||
+                        t === 'sign up for free' || t === 'báo cáo hội thoại' || t === 'report conversation' ||
                         aria.indexOf('scroll') !== -1 || aria.indexOf('bottom') !== -1 || aria.indexOf('cuộn') !== -1) {
                         el.style.setProperty('display', 'none', 'important');
                     }
                 });
-                // Remove fixed/sticky white bottom bar & floating scroll-down button wrappers
-                var vh = window.innerHeight || 0;
-                if (vh > 0) {
-                    document.querySelectorAll('div, section, aside').forEach(function(el) {
-                        if (el.querySelector('article, [data-message-author-role]')) return;
-                        var cs = window.getComputedStyle(el);
-                        if (cs.position === 'fixed' || cs.position === 'sticky') {
-                            var r = el.getBoundingClientRect();
-                            if (r.top > vh * 0.55 && r.height > 0 && r.height < vh * 0.45) {
-                                el.style.setProperty('display', 'none', 'important');
-                            }
-                        }
-                    });
-                }
                 document.querySelectorAll('p, span').forEach(function(el) {
                     if (el.children.length > 0) return;
                     var t = (el.innerText || '').trim().toLowerCase();
@@ -1109,17 +1097,33 @@ private fun injectReaderModeScript(webView: WebView?) {
                             t.indexOf('chatgpt có thể mắc lỗi') !== -1 ||
                             t.indexOf('chatgpt can make mistakes') !== -1 ||
                             t.indexOf('kiểm tra thông tin quan trọng') !== -1 ||
-                            t.indexOf('check important info') !== -1) {
+                            t.indexOf('check important info') !== -1 ||
+                            t === 'báo cáo hội thoại' ||
+                            t === 'report conversation') {
                             el.style.setProperty('display', 'none', 'important');
                         }
                     }
                 });
+                // Remove bottom white fade/fixed overlay without scanning every element repeatedly
+                var vh = window.innerHeight || 0;
+                if (vh > 0) {
+                    document.querySelectorAll('[class*="fixed"], [class*="sticky"], [class*="gradient"]').forEach(function(el) {
+                        if (el.querySelector('article, [data-message-author-role]')) return;
+                        var r = el.getBoundingClientRect();
+                        if (r.top > vh * 0.50 && r.height > 0 && r.height < vh * 0.50) {
+                            el.style.setProperty('display', 'none', 'important');
+                        }
+                    });
+                }
+                // Force scroll to the TOP of the conversation
+                window.scrollTo(0, 0);
+                document.querySelectorAll('main, [class*="overflow-y-auto"]').forEach(function(sc) {
+                    sc.scrollTop = 0;
+                });
             }
-            cleanChrome();
-            if (!window.__cdmObserver && document.body) {
-                window.__cdmObserver = new MutationObserver(cleanChrome);
-                window.__cdmObserver.observe(document.body, { childList: true, subtree: true });
-            }
+            cleanOnceAndScrollTop();
+            setTimeout(cleanOnceAndScrollTop, 250);
+            setTimeout(cleanOnceAndScrollTop, 700);
         })();
     """.trimIndent()
     webView.evaluateJavascript(js, null)

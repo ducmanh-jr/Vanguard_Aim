@@ -1,6 +1,6 @@
 {
-  "versionCode": 66,
-  "versionName": "1.0.65",
+  "versionCode": 67,
+  "versionName": "1.0.66",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Xóa dứt điểm vùng trắng cố định bên dưới và nút cuộn xuống giữa màn hình trong khung đọc ChatGPT"
+  "changelog": "• Bỏ MutationObserver gây giật lag, bật tăng tốc GPU phần cứng cho WebView\n• Gỡ bỏ lớp phủ mờ trắng (mask-image / gradient) ở cuối khung và dòng 'Báo cáo hội thoại'\n• Tự động cuộn lên ĐẦU đoạn chat thay vì bị tụt xuống cuối"
 }
