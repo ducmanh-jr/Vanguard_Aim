@@ -2,8 +2,14 @@ package com.dayspace.app.presentation.screens
 
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -453,7 +459,20 @@ fun HomeScreen(
         previousTopKey = latestTopKey
     }
 
+    val reduceMotion = LocalReduceMotion.current
     Box(modifier = modifier.fillMaxSize()) {
+    AnimatedContent(
+        targetState = activeSpace,
+        transitionSpec = {
+            if (reduceMotion) {
+                fadeIn(tween(1)) togetherWith fadeOut(tween(1))
+            } else {
+                (scaleIn(tween(260), initialScale = 0.94f) + fadeIn(tween(240))) togetherWith
+                    (scaleOut(tween(180), targetScale = 1.03f) + fadeOut(tween(160)))
+            }
+        },
+        label = "homeSpaceTransition"
+    ) { currentSpace ->
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -469,7 +488,7 @@ fun HomeScreen(
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(bottom = 96.dp)
     ) {
-        if (activeSpace != 1) {
+        if (currentSpace != 1) {
             item(key = "home_space_switcher_bar") {
                 Row(
                     modifier = Modifier
@@ -478,7 +497,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val spaceTitle = when (activeSpace) {
+                    val spaceTitle = when (currentSpace) {
                         2 -> if (isEn) "Home 2 · Quotes" else "Trang 2 · Động lực"
                         else -> if (isEn) "Home 3 · MD & AI" else "Trang 3 · MD & AI"
                     }
@@ -763,6 +782,7 @@ fun HomeScreen(
                 }
             }
         }
+    }
     }
 
     // Inline Edit & Quick Create Dialogs for Home Feed Items

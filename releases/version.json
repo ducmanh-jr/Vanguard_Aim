@@ -1,6 +1,6 @@
 {
-  "versionCode": 55,
-  "versionName": "1.0.54",
+  "versionCode": 56,
+  "versionName": "1.0.55",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Bỏ nút 'Vẽ O / X' trên Trang chủ; thay bằng thao tác nhấn giữ 2 giây vào Avatar ở góc trên bên trái (có vòng tiến trình) rồi kéo tay ra giữa màn hình vẽ O (Trang 2) hoặc X (Trang 3)"
+  "changelog": "• Nâng cấp hiệu ứng chuyển Trang chủ: Avatar phóng nhẹ + vòng hào quang lan tỏa khi giữ 2s, nét vẽ O/X phát sáng kèm sóng xung kích (shockwave burst) khi nhận diện và hiệu ứng chuyển cảnh AnimatedContent mượt mà giữa Trang 1/2/3"
 }

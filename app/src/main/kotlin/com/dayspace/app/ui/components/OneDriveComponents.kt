@@ -20,7 +20,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -90,6 +90,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -165,20 +166,45 @@ fun OneDriveTopBar(
             }
         }
 
+        val avatarScale by animateFloatAsState(
+            targetValue = if (isHoldingAvatar) 1.16f else 1f,
+            animationSpec = DaySpaceMotionSpecs.SnappySpring,
+            label = "avatarHoldScale"
+        )
+
         Box(
             modifier = Modifier
-                .size(38.dp),
+                .size(42.dp)
+                .graphicsLayer {
+                    scaleX = avatarScale
+                    scaleY = avatarScale
+                },
             contentAlignment = Alignment.Center
         ) {
             if (isHoldingAvatar && holdProgress.value > 0f) {
                 val ringColor = MaterialTheme.colorScheme.primary
+                val p = holdProgress.value
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    // Expanding outer halo pulse
+                    val haloRadius = (size.minDimension / 2f) * (0.85f + 0.35f * p)
+                    drawCircle(
+                        color = ringColor.copy(alpha = (1f - p) * 0.35f),
+                        radius = haloRadius
+                    )
+                    // Glowing progress arc
+                    drawArc(
+                        color = ringColor.copy(alpha = 0.25f),
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = Stroke(width = 3.dp.toPx())
+                    )
                     drawArc(
                         color = ringColor,
                         startAngle = -90f,
-                        sweepAngle = 360f * holdProgress.value,
+                        sweepAngle = 360f * p,
                         useCenter = false,
-                        style = Stroke(width = 2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                        style = Stroke(width = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
                     )
                 }
             }

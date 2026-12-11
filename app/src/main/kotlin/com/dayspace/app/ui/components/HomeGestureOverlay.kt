@@ -1,38 +1,34 @@
 package com.dayspace.app.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -42,9 +38,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dayspace.app.ui.theme.DaySpaceTheme
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -162,14 +158,33 @@ fun HomeGestureOverlay(
     onDismiss: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     var activeStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
     val inkColor = MaterialTheme.colorScheme.primary
+    val backdropAlpha = remember { Animatable(0f) }
+    val burstProgress = remember { Animatable(0f) }
+    var burstCenter by remember { mutableStateOf<Offset?>(null) }
+
+    LaunchedEffect(Unit) {
+        backdropAlpha.animateTo(0.52f, tween(220))
+    }
+
+    fun triggerRecognizedBurst(targetPage: Int, center: Offset) {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        burstCenter = center
+        scope.launch {
+            burstProgress.snapTo(0f)
+            burstProgress.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
+            onSwitchHomePage(targetPage)
+            onDismiss()
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
+            .background(Color.Black.copy(alpha = backdropAlpha.value))
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -193,17 +208,12 @@ fun HomeGestureOverlay(
                         strokes.add(current.toList())
                         activeStroke = emptyList()
                         val raw = strokes.map { s -> s.map { it.x to it.y } }
+                        val avgX = current.map { it.x }.average().toFloat()
+                        val avgY = current.map { it.y }.average().toFloat()
+                        val center = Offset(avgX, avgY)
                         when (HomeGestureClassifier.classify(raw)) {
-                            RecognizedHomeGesture.CIRCLE_O -> {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onSwitchHomePage(2)
-                                onDismiss()
-                            }
-                            RecognizedHomeGesture.CROSS_X -> {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onSwitchHomePage(3)
-                                onDismiss()
-                            }
+                            RecognizedHomeGesture.CIRCLE_O -> triggerRecognizedBurst(2, center)
+                            RecognizedHomeGesture.CROSS_X -> triggerRecognizedBurst(3, center)
                             RecognizedHomeGesture.NONE -> {
                                 if (strokes.size >= 3) strokes.clear()
                             }
@@ -215,8 +225,13 @@ fun HomeGestureOverlay(
             }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeStyle = Stroke(
-                width = 8.dp.toPx(),
+            val glowStyle = Stroke(
+                width = 18.dp.toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
+            val coreStyle = Stroke(
+                width = 6.dp.toPx(),
                 cap = StrokeCap.Round,
                 join = StrokeJoin.Round
             )
@@ -228,7 +243,24 @@ fun HomeGestureOverlay(
                             lineTo(pts[i].x, pts[i].y)
                         }
                     }
-                    drawPath(path, color = inkColor, style = strokeStyle)
+                    drawPath(path, color = inkColor.copy(alpha = 0.28f), style = glowStyle)
+                    drawPath(path, color = Color.White.copy(alpha = 0.92f), style = coreStyle)
+                }
+            }
+            activeStroke.lastOrNull()?.let { tip ->
+                drawCircle(color = inkColor.copy(alpha = 0.35f), radius = 16.dp.toPx(), center = tip)
+                drawCircle(color = Color.White, radius = 6.dp.toPx(), center = tip)
+            }
+            burstCenter?.let { center ->
+                val p = burstProgress.value
+                if (p > 0f) {
+                    val radius = (size.minDimension * 0.45f) * p
+                    drawCircle(
+                        color = inkColor.copy(alpha = (1f - p) * 0.6f),
+                        radius = radius,
+                        center = center,
+                        style = Stroke(width = 6.dp.toPx() * (1f - p * 0.5f))
+                    )
                 }
             }
         }
