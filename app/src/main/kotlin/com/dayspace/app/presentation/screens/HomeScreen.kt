@@ -1162,13 +1162,14 @@ private fun UserFeedPostCard(
     val images = remember(decodedMedia) {
         decodedMedia.paths.filter { File(it).exists() }
     }
+    var suppressLongPress by remember { mutableStateOf(false) }
     FeedPostContainer(
         displayName = displayName,
         initials = initials,
         avatarPath = avatarPath,
         metaLabel = formatRelativeTime(post.createdAt, isEnglish),
         showThreadLine = images.isNotEmpty(),
-        onLongClick = onLongClick,
+        onLongClick = { if (!suppressLongPress) onLongClick() },
         menuContent = { dismiss ->
             DropdownMenuItem(
                 text = { Text(if (isEnglish) "Edit post" else "Sửa bài đăng") },
@@ -1194,7 +1195,8 @@ private fun UserFeedPostCard(
                     text = post.content,
                     style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
                     color = DaySpaceTheme.colors.textPrimary,
-                    isEnglish = isEnglish
+                    isEnglish = isEnglish,
+                    onWebViewTouchActive = { suppressLongPress = it }
                 )
             } else if (post.spaceId == 2 && post.content.contains("\n\n— ")) {
                 val quoteBody = post.content.substringBeforeLast("\n\n— ").trim()

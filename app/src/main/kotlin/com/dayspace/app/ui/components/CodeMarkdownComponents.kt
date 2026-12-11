@@ -482,6 +482,7 @@ fun MarkdownAndChatGptText(
     style: TextStyle,
     color: Color,
     isEnglish: Boolean,
+    onWebViewTouchActive: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -725,7 +726,8 @@ fun MarkdownAndChatGptText(
         if (shareUrl != null) {
             InlineAiShareWebViewCard(
                 url = shareUrl,
-                isEnglish = isEnglish
+                isEnglish = isEnglish,
+                onTouchActive = onWebViewTouchActive
             )
         }
     }
@@ -735,7 +737,8 @@ fun MarkdownAndChatGptText(
 @Composable
 private fun InlineAiShareWebViewCard(
     url: String,
-    isEnglish: Boolean
+    isEnglish: Boolean,
+    onTouchActive: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -764,12 +767,14 @@ private fun InlineAiShareWebViewCard(
                     val triggerThresholdPx = 56.dp.toPx()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        onTouchActive(true)
                         val downPos = down.position
                         var holdEngaged = false
                         var movedTooEarly = false
                         val startMs = System.currentTimeMillis()
                         var lastX = downPos.x
 
+                        try {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -811,6 +816,9 @@ private fun InlineAiShareWebViewCard(
                                 holdDragX = change.position.x - downPos.x
                                 change.consume()
                             }
+                        }
+                        } finally {
+                            onTouchActive(false)
                         }
                     }
                 }
@@ -1069,6 +1077,19 @@ private fun injectReaderModeScript(webView: WebView?) {
                     var t = (el.innerText || '').trim().toLowerCase();
                     if (t === 'log in' || t === 'sign up' || t === 'sign in' || t === 'đăng nhập' || t === 'đăng ký' || t === 'sign up for free') {
                         el.style.setProperty('display', 'none', 'important');
+                    }
+                });
+                document.querySelectorAll('p, span, div').forEach(function(el) {
+                    var t = (el.innerText || '').trim().toLowerCase();
+                    if (t.length > 0 && t.length < 240) {
+                        if (t.indexOf('đây là bản sao') !== -1 ||
+                            t.indexOf('copy of a conversation') !== -1 ||
+                            t.indexOf('chatgpt có thể mắc lỗi') !== -1 ||
+                            t.indexOf('chatgpt can make mistakes') !== -1 ||
+                            t.indexOf('kiểm tra thông tin quan trọng') !== -1 ||
+                            t.indexOf('check important info') !== -1) {
+                            el.style.setProperty('display', 'none', 'important');
+                        }
                     }
                 });
             }

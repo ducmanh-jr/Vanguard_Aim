@@ -1,6 +1,6 @@
 {
-  "versionCode": 63,
-  "versionName": "1.0.62",
+  "versionCode": 64,
+  "versionName": "1.0.63",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Bỏ thanh nút Xem thêm / Toàn màn hình và khoảng đen dư thừa dưới thẻ ChatGPT/Gemini\n• Thay bằng cử chỉ trực tiếp trên thẻ: nhấn giữ rồi kéo sang trái để Xem thêm / Thu gọn, nhấn giữ kéo sang phải để mở Toàn màn hình"
+  "changelog": "• Ngăn bảng Sửa/Xóa bài đăng bật nhầm khi nhấn giữ kéo bên trong khung WebView ChatGPT/Gemini (chỉ bật khi nhấn giữ vào đường dẫn/tiêu đề)\n• Ẩn luôn dòng thông báo 'Đây là bản sao...' và 'ChatGPT có thể mắc lỗi...' bên trong khung đọc"
 }
