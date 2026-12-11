@@ -1075,13 +1075,15 @@ private fun injectReaderModeScript(webView: WebView?) {
                 var st = document.createElement('style');
                 st.id = styleId;
                 st.textContent =
-                    'html, body, main { max-width: 100% !important; width: 100% !important; overflow-x: hidden !important; } ' +
+                    'html, body, main, article, div { box-sizing: border-box !important; max-width: 100% !important; } ' +
+                    'html, body, main { width: 100% !important; overflow-x: hidden !important; } ' +
+                    'article, [data-message-author-role] { width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; padding-left: 10px !important; padding-right: 10px !important; } ' +
                     'aside, [class*="sidebar"], [data-testid*="sidebar"], ' +
                     'header, nav, form, #prompt-textarea, [data-testid="composer-background"], ' +
                     '[data-testid="login-button"], [data-testid="signup-button"], ' +
                     'div:has(> form), div:has(> [data-testid="composer-background"]) { display: none !important; } ' +
-                    '* { -webkit-mask-image: none !important; mask-image: none !important; } ' +
-                    'div[aria-hidden="true"], [class*="bg-gradient"] { background: transparent !important; background-image: none !important; } ' +
+                    '*, *::before, *::after { -webkit-mask-image: none !important; mask-image: none !important; -webkit-mask: none !important; mask: none !important; } ' +
+                    'div::before, div::after, div[aria-hidden="true"], [class*="bg-gradient"] { background: transparent !important; background-image: none !important; } ' +
                     'main { padding-top: 8px !important; padding-bottom: 16px !important; }';
                 (document.head || document.documentElement).appendChild(st);
             }
