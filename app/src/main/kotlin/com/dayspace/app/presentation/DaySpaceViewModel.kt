@@ -28,6 +28,10 @@ import com.dayspace.app.data.update.UpdateCheckResult
 import com.dayspace.app.data.update.UpdateDownloadState
 import com.dayspace.app.domain.model.AppLanguage
 import com.dayspace.app.domain.model.AppThemeMode
+import com.dayspace.app.domain.model.CustomGestureLetter
+import com.dayspace.app.domain.model.CustomHomeSpace
+import com.dayspace.app.domain.model.CustomHomeSpaceCodec
+import com.dayspace.app.domain.model.CustomSpacePurpose
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.UtilityFolderType
@@ -108,7 +112,8 @@ data class DaySpaceUiState(
     val focusSession: FocusSessionState? = null,
     val reduceMotion: Boolean = false,
     val celebrationCounter: Int = 0,
-    val activeHomePage: Int = 1
+    val activeHomePage: Int = 1,
+    val customSpaces: List<CustomHomeSpace> = emptyList()
 ) {
     val isEnglish: Boolean get() = settings.language == AppLanguage.EN.code
 }
@@ -142,6 +147,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _reduceMotion = MutableStateFlow(uiPrefs.getBoolean("reduce_motion", false))
     private val _celebrationCounter = MutableStateFlow(0)
     private val _activeHomePage = MutableStateFlow(1)
+    private val _customSpaces = MutableStateFlow(
+        CustomHomeSpaceCodec.decode(uiPrefs.getString("custom_home_spaces_json", null))
+    )
     private var focusTickerJob: Job? = null
     private var focusSegmentStartElapsedMs: Long = 0L
     private var focusAccumulatedBeforeSegmentSec: Int = 0
@@ -198,9 +206,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             _pendingSharePayload,
             _focusSession,
             _reduceMotion,
-            combine(_celebrationCounter, _activeHomePage) { c, page -> c to page }
-        ) { searchActive, sharePayload, focus, reduceMotion, (celebrationCounter, activeHomePage) ->
-            UiExtraFlags(searchActive, sharePayload, focus, reduceMotion, celebrationCounter, activeHomePage)
+            combine(_celebrationCounter, _activeHomePage, _customSpaces) { c, page, spaces -> Triple(c, page, spaces) }
+        ) { searchActive, sharePayload, focus, reduceMotion, (celebrationCounter, activeHomePage, customSpaces) ->
+            UiExtraFlags(searchActive, sharePayload, focus, reduceMotion, celebrationCounter, activeHomePage, customSpaces)
         }
     ) { tab, folder, journalTarget, query, extra ->
         UiFlags(
@@ -213,7 +221,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             focusSession = extra.focusSession,
             reduceMotion = extra.reduceMotion,
             celebrationCounter = extra.celebrationCounter,
-            activeHomePage = extra.activeHomePage
+            activeHomePage = extra.activeHomePage,
+            customSpaces = extra.customSpaces
         )
     }
 
@@ -298,7 +307,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             focusSession = ui.focusSession,
             reduceMotion = ui.reduceMotion,
             celebrationCounter = ui.celebrationCounter,
-            activeHomePage = ui.activeHomePage
+            activeHomePage = ui.activeHomePage,
+            customSpaces = ui.customSpaces
         )
     }.stateIn(
         viewModelScope,
@@ -375,8 +385,28 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setActiveHomePage(page: Int) {
-        _activeHomePage.value = page.coerceIn(1, 3)
+        _activeHomePage.value = page.coerceAtLeast(1)
         _selectedTab.value = MainTab.HOME
+    }
+
+    fun createCustomHomeSpace(
+        name: String,
+        purpose: CustomSpacePurpose,
+        letter: CustomGestureLetter
+    ) {
+        val existing = _customSpaces.value.filterNot { it.gestureLetter == letter }
+        val nextId = ((_customSpaces.value.maxOfOrNull { it.spaceId } ?: 99) + 1).coerceAtLeast(100)
+        val created = CustomHomeSpace(
+            spaceId = nextId,
+            name = name,
+            purpose = purpose,
+            gestureLetter = letter
+        )
+        val updated = existing + created
+        _customSpaces.value = updated
+        uiPrefs.edit().putString("custom_home_spaces_json", CustomHomeSpaceCodec.encode(updated)).apply()
+        setActiveHomePage(nextId)
+        postFeedback("Đã tạo trang '$name' (vẽ ${letter.letter} để mở)")
     }
 
     fun startFocusSession(task: TaskEntity?, durationMinutes: Int = 25, isStopwatch: Boolean = false) {
@@ -1020,7 +1050,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val focusSession: FocusSessionState?,
         val reduceMotion: Boolean,
         val celebrationCounter: Int,
-        val activeHomePage: Int
+        val activeHomePage: Int,
+        val customSpaces: List<CustomHomeSpace>
     )
 
     private data class UiFlags(
@@ -1033,7 +1064,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val focusSession: FocusSessionState?,
         val reduceMotion: Boolean,
         val celebrationCounter: Int,
-        val activeHomePage: Int
+        val activeHomePage: Int,
+        val customSpaces: List<CustomHomeSpace>
     )
 
     private data class QuadFlags(

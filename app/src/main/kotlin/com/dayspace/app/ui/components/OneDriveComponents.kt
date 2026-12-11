@@ -152,7 +152,7 @@ fun OneDriveTopBar(
                 holdProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = androidx.compose.animation.core.tween(
-                        durationMillis = 2000,
+                        durationMillis = 700,
                         easing = androidx.compose.animation.core.LinearEasing
                     )
                 )

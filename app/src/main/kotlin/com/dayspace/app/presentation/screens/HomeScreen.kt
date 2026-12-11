@@ -118,6 +118,7 @@ import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.storage.ImageCropSpec
+import com.dayspace.app.domain.model.CustomSpacePurpose
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.domain.model.TaskPriority
@@ -354,8 +355,12 @@ fun HomeScreen(
         .toSet()
 
     val activeSpace = state.activeHomePage
+    val activeCustomSpace = remember(activeSpace, state.customSpaces) {
+        state.customSpaces.find { it.spaceId == activeSpace }
+    }
     val homeFeedItems = remember(
         activeSpace,
+        activeCustomSpace,
         state.feedPosts,
         state.journals,
         state.tasks,
@@ -370,8 +375,8 @@ fun HomeScreen(
         state.hiddenHomeFeedKeys
     ) {
         val scopedPosts = state.feedPosts.filter { it.spaceId == activeSpace }
-        if (activeSpace == 1) {
-            buildHomeFeedEntries(
+        when {
+            activeSpace == 1 -> buildHomeFeedEntries(
                 feedPosts = scopedPosts,
                 journals = state.journals,
                 tasks = state.tasks,
@@ -385,8 +390,19 @@ fun HomeScreen(
                 enabledWidgets = enabledWidgets,
                 hiddenKeys = state.hiddenHomeFeedKeys
             )
-        } else {
-            buildHomeFeedEntries(
+            activeCustomSpace?.purpose == CustomSpacePurpose.TASKS -> buildHomeFeedEntries(
+                feedPosts = scopedPosts,
+                tasks = state.tasks,
+                enabledWidgets = setOf("TASKS"),
+                hiddenKeys = state.hiddenHomeFeedKeys
+            )
+            activeCustomSpace?.purpose == CustomSpacePurpose.NOTES -> buildHomeFeedEntries(
+                feedPosts = scopedPosts,
+                notes = state.notes,
+                enabledWidgets = setOf("RECENT"),
+                hiddenKeys = state.hiddenHomeFeedKeys
+            )
+            else -> buildHomeFeedEntries(
                 feedPosts = scopedPosts,
                 enabledWidgets = emptySet(),
                 hiddenKeys = state.hiddenHomeFeedKeys
@@ -499,7 +515,9 @@ fun HomeScreen(
                 ) {
                     val spaceTitle = when (currentSpace) {
                         2 -> if (isEn) "Home 2 · Quotes" else "Trang 2 · Động lực"
-                        else -> if (isEn) "Home 3 · MD & AI" else "Trang 3 · MD & AI"
+                        3 -> if (isEn) "Home 3 · MD & AI" else "Trang 3 · MD & AI"
+                        else -> activeCustomSpace?.let { "${it.name} · [${it.gestureLetter.letter}]" }
+                            ?: (if (isEn) "Custom Space" else "Trang riêng")
                     }
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -581,6 +599,7 @@ fun HomeScreen(
                             avatarPath = avatarPath,
                             post = post,
                             isEnglish = isEn,
+                            forceMarkdown = post.spaceId == 3 || activeCustomSpace?.purpose == CustomSpacePurpose.MARKDOWN_ONLY,
                             onEdit = { editingPost = post },
                             onDelete = { onDeleteFeedPost(post) },
                             onLongClick = { longPressedPost = post },
@@ -792,7 +811,7 @@ fun HomeScreen(
             isEnglish = isEn,
             displayName = displayName,
             avatarPath = avatarPath,
-            enableMarkdownTools = post.spaceId == 3,
+            enableMarkdownTools = post.spaceId == 3 || activeCustomSpace?.purpose == CustomSpacePurpose.MARKDOWN_ONLY,
             onImportImage = onImportRawImage,
             onImportCroppedImage = onImportCroppedRawImage,
             onCropSavedFile = onCropSavedRawImage,
@@ -1112,6 +1131,7 @@ private fun UserFeedPostCard(
     avatarPath: String,
     post: FeedPostEntity,
     isEnglish: Boolean,
+    forceMarkdown: Boolean = false,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onLongClick: () -> Unit = {},
@@ -1150,7 +1170,7 @@ private fun UserFeedPostCard(
         }
     ) {
         if (post.content.isNotBlank()) {
-            if (post.spaceId == 3) {
+            if (forceMarkdown || post.spaceId == 3) {
                 MarkdownAndChatGptText(
                     text = post.content,
                     style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),

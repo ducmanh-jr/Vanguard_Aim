@@ -118,7 +118,9 @@ import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.presentation.DaySpaceViewModel
 import com.dayspace.app.presentation.IncomingSharePayload
 import com.dayspace.app.presentation.components.PortalDestination
+import com.dayspace.app.presentation.screens.CustomHomeSpaceDesignerDialog
 import com.dayspace.app.ui.components.HomeGestureOverlay
+import com.dayspace.app.ui.components.RecognizedHomeGesture
 import com.dayspace.app.presentation.components.SpatialPortalController
 import com.dayspace.app.presentation.components.SpatialPortalOverlay
 import com.dayspace.app.presentation.components.SpatialPortalPhase
@@ -399,6 +401,7 @@ private fun DaySpaceUnlockedContent(
     val maxChromeScrubPx = with(density) { 12.dp.toPx() }
     var blockMainTabSwipe by remember { mutableStateOf(false) }
     var isHomeGesturePadOpen by remember { mutableStateOf(false) }
+    var showCustomSpaceDesigner by remember { mutableStateOf(false) }
 
     val todayDate = LocalDate.now()
     val todayKey = todayDate.toString()
@@ -899,9 +902,35 @@ private fun DaySpaceUnlockedContent(
         if (isHomeGesturePadOpen) {
             BackHandler(enabled = allowDialogs) { isHomeGesturePadOpen = false }
             HomeGestureOverlay(
-                isEnglish = state.isEnglish,
-                onSwitchHomePage = { page -> viewModel.setActiveHomePage(page) },
+                enabledCustomLetters = state.customSpaces.map { it.gestureLetter }.toSet(),
+                onGestureRecognized = { gesture ->
+                    when (gesture) {
+                        RecognizedHomeGesture.CIRCLE_O -> viewModel.setActiveHomePage(2)
+                        RecognizedHomeGesture.CROSS_X -> viewModel.setActiveHomePage(3)
+                        RecognizedHomeGesture.LETTER_L -> showCustomSpaceDesigner = true
+                        RecognizedHomeGesture.NONE -> Unit
+                        else -> {
+                            val letter = gesture.toCustomLetter()
+                            val target = state.customSpaces.find { it.gestureLetter == letter }
+                            if (target != null) {
+                                viewModel.setActiveHomePage(target.spaceId)
+                            }
+                        }
+                    }
+                },
                 onDismiss = { isHomeGesturePadOpen = false }
+            )
+        }
+
+        if (showCustomSpaceDesigner) {
+            CustomHomeSpaceDesignerDialog(
+                usedLetters = state.customSpaces.map { it.gestureLetter }.toSet(),
+                isEnglish = state.isEnglish,
+                onDismiss = { showCustomSpaceDesigner = false },
+                onCreate = { name, purpose, letter ->
+                    showCustomSpaceDesigner = false
+                    viewModel.createCustomHomeSpace(name, purpose, letter)
+                }
             )
         }
 

@@ -11,15 +11,18 @@ sealed interface ChatGptImportResult {
 }
 
 object ChatGptShareImporter {
-    private val SHARE_URL_REGEX = Regex("https?://(chatgpt\\.com|chat\\.openai\\.com)/share/[^\\s)\\]]+", RegexOption.IGNORE_CASE)
+    private val SHARE_URL_REGEX = Regex(
+        "https?://(chatgpt\\.com/share|chat\\.openai\\.com/share|gemini\\.google\\.com/share|g\\.co/gemini/share)/[^\\s)\\]]+",
+        RegexOption.IGNORE_CASE
+    )
 
     fun extractShareUrl(text: String): String? = SHARE_URL_REGEX.find(text)?.value
 
     suspend fun tryImportShareLink(rawUrl: String): ChatGptImportResult = withContext(Dispatchers.IO) {
         val urlStr = extractShareUrl(rawUrl.trim())
             ?: return@withContext ChatGptImportResult.Rejected(
-                reasonVi = "Link không hợp lệ. Chỉ hỗ trợ link chia sẻ dạng https://chatgpt.com/share/...",
-                reasonEn = "Invalid link. Only https://chatgpt.com/share/... URLs are supported."
+                reasonVi = "Link không hợp lệ. Chỉ hỗ trợ link chia sẻ ChatGPT (chatgpt.com/share/...) hoặc Gemini (gemini.google.com/share/...).",
+                reasonEn = "Invalid link. Only ChatGPT (chatgpt.com/share/...) or Gemini (gemini.google.com/share/...) URLs are supported."
             )
 
         runCatching {

@@ -74,6 +74,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -122,6 +123,9 @@ import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.storage.ImageCropSpec
 import com.dayspace.app.data.usage.ChatGptImportResult
 import com.dayspace.app.data.usage.ChatGptShareImporter
+import com.dayspace.app.domain.model.CustomGestureLetter
+import com.dayspace.app.domain.model.CustomHomeSpace
+import com.dayspace.app.domain.model.CustomSpacePurpose
 import com.dayspace.app.domain.model.DevTemplate
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.MainTab
@@ -176,9 +180,14 @@ fun OneDriveCreateFabSheet(
     onImportCroppedRawImage: suspend (Uri, ImageCropSpec?) -> String? = { uri, _ -> onImportRawImage(uri) },
     onCropSavedRawImage: suspend (String, ImageCropSpec) -> String? = { _, _ -> null }
 ) {
-    val initialDialog = remember(state.selectedTab, state.openFolder, state.activeHomePage) {
+    val initialDialog = remember(state.selectedTab, state.openFolder, state.activeHomePage, state.customSpaces) {
         if (state.selectedTab == MainTab.HOME && state.activeHomePage > 1) {
-            CreateActionType.POST
+            val custom = state.customSpaces.find { it.spaceId == state.activeHomePage }
+            when (custom?.purpose) {
+                CustomSpacePurpose.TASKS -> CreateActionType.TASK
+                CustomSpacePurpose.NOTES -> CreateActionType.NOTE
+                else -> CreateActionType.POST
+            }
         } else if (state.selectedTab == MainTab.FILES) {
             when (state.openFolder) {
                 UtilityFolderType.TASKS -> CreateActionType.TASK
@@ -448,12 +457,13 @@ fun OneDriveCreateFabSheet(
 
     when (activeDialog) {
         CreateActionType.POST -> {
+            val activeCustom = state.customSpaces.find { it.spaceId == state.activeHomePage }
             FeedPostComposerDialog(
                 initialPost = null,
                 isEnglish = isEn,
                 displayName = state.settings.displayName,
                 avatarPath = state.settings.avatarPath,
-                enableMarkdownTools = state.activeHomePage == 3,
+                enableMarkdownTools = state.activeHomePage == 3 || activeCustom?.purpose == CustomSpacePurpose.MARKDOWN_ONLY,
                 onImportImage = { uri -> onImportRawImage(uri) },
                 onImportCroppedImage = onImportCroppedRawImage,
                 onCropSavedFile = onCropSavedRawImage,
@@ -1114,11 +1124,97 @@ fun FeedPostComposerDialog(
             displayName = displayName.ifBlank { if (isEnglish) "You" else "Bạn" },
             avatarPath = avatarPath,
             badgeLabel = if (enableMarkdownTools) {
-                if (isEnglish) "Markdown · .md · ChatGPT" else "Markdown · File .md · ChatGPT"
+                if (isEnglish) "3 Modes: AI Link · Code MD · .md File" else "3 chế độ: Link AI · Code MD · File .md"
             } else {
                 if (isEnglish) "Personal feed · Private" else "Bảng tin cá nhân · Riêng tư"
             }
         )
+        if (enableMarkdownTools) {
+            var selectedMode by remember { mutableIntStateOf(0) }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    0 to (if (isEnglish) "1. ChatGPT / Gemini" else "1. Link ChatGPT / Gemini"),
+                    1 to (if (isEnglish) "2. Code Markdown" else "2. Code Markdown"),
+                    2 to (if (isEnglish) "3. File .md" else "3. File Markdown")
+                ).forEach { (mode, label) ->
+                    FilterChip(
+                        selected = selectedMode == mode,
+                        onClick = { selectedMode = mode },
+                        label = { Text(label, style = MaterialTheme.typography.labelMedium) }
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            when (selectedMode) {
+                0 -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            val tpl = "You said: \nChatGPT said: "
+                            content = if (content.isBlank()) tpl else "$content\n\n$tpl"
+                        }) {
+                            Text(if (isEnglish) "Insert AI Q&A" else "Chèn mẫu hỏi đáp AI")
+                        }
+                        val detectedShareUrl = remember(content) { ChatGptShareImporter.extractShareUrl(content) }
+                        if (detectedShareUrl != null) {
+                            Button(
+                                enabled = !isImportingChatGpt,
+                                onClick = {
+                                    isImportingChatGpt = true
+                                    chatGptImportStatus = null
+                                    scope.launch {
+                                        when (val res = ChatGptShareImporter.tryImportShareLink(detectedShareUrl)) {
+                                            is ChatGptImportResult.Success -> {
+                                                content = "$content\n\n${res.formattedMarkdown}"
+                                                chatGptImportStatus = null
+                                            }
+                                            is ChatGptImportResult.Rejected -> {
+                                                chatGptImportStatus = if (isEnglish) res.reasonEn else res.reasonVi
+                                            }
+                                        }
+                                        isImportingChatGpt = false
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    if (isImportingChatGpt) {
+                                        if (isEnglish) "Checking..." else "Đang đọc..."
+                                    } else {
+                                        if (isEnglish) "Read AI Link" else "Đọc link AI"
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                1 -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            val snippet = "\n```kotlin\n// code\n```\n"
+                            content = if (content.isBlank()) snippet.trimStart() else "$content$snippet"
+                        }) {
+                            Text("```Code```")
+                        }
+                        OutlinedButton(onClick = {
+                            val tbl = "\n| Cột 1 | Cột 2 |\n|---|---|\n| A | B |\n"
+                            content = if (content.isBlank()) tbl.trimStart() else "$content$tbl"
+                        }) {
+                            Text(if (isEnglish) "Table" else "Bảng MD")
+                        }
+                    }
+                }
+                2 -> {
+                    Button(onClick = { mdFilePicker.launch(arrayOf("text/markdown", "text/plain", "*/*")) }) {
+                        Text(if (isEnglish) "Choose .md file" else "Chọn file .md từ máy")
+                    }
+                }
+            }
+        }
         chatGptImportStatus?.let { rejectionMsg ->
             Spacer(modifier = Modifier.height(8.dp))
             Surface(
@@ -2635,4 +2731,95 @@ fun GlobalSearchOverlay(
             }
         )
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CustomHomeSpaceDesignerDialog(
+    usedLetters: Set<CustomGestureLetter>,
+    isEnglish: Boolean,
+    onDismiss: () -> Unit,
+    onCreate: (name: String, purpose: CustomSpacePurpose, letter: CustomGestureLetter) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var selectedPurpose by remember { mutableStateOf(CustomSpacePurpose.FEED_ONLY) }
+    val availableLetters = CustomGestureLetter.entries.filter { it !in usedLetters }
+        .ifEmpty { CustomGestureLetter.entries }
+    var selectedLetter by remember { mutableStateOf(availableLetters.first()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (isEnglish) "Design Custom Space" else "Tự thiết kế trang riêng",
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(if (isEnglish) "Space name" else "Tên trang của bạn") },
+                    placeholder = { Text(if (isEnglish) "e.g. Quick Ideas" else "VD: Ý tưởng nhanh") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = if (isEnglish) "What is this space for?" else "Trang này bạn để làm gì?",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CustomSpacePurpose.entries.forEach { purpose ->
+                        FilterChip(
+                            selected = selectedPurpose == purpose,
+                            onClick = { selectedPurpose = purpose },
+                            label = { Text(if (isEnglish) purpose.labelEn else purpose.labelVi) }
+                        )
+                    }
+                }
+
+                Text(
+                    text = if (isEnglish) "Draw which letter to launch?" else "Chọn chữ cái vẽ để khởi động:",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    availableLetters.forEach { letter ->
+                        FilterChip(
+                            selected = selectedLetter == letter,
+                            onClick = { selectedLetter = letter },
+                            label = { Text(letter.letter, fontWeight = FontWeight.Bold) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = name.isNotBlank(),
+                onClick = { onCreate(name.trim(), selectedPurpose, selectedLetter) }
+            ) {
+                Text(if (isEnglish) "Create & Open" else "Tạo & Mở ngay")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isEnglish) "Cancel" else "Hủy")
+            }
+        }
+    )
 }
