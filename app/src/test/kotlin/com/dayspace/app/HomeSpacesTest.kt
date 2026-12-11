@@ -59,6 +59,10 @@ class HomeSpacesTest {
             "https://gemini.google.com/share/xyz789",
             ChatGptShareImporter.extractShareUrl("Link: https://gemini.google.com/share/xyz789")
         )
+        assertEquals(
+            "https://chatgpt.com/s/t_6b1c3883f0408191aaf032d09dc142d3",
+            ChatGptShareImporter.extractShareUrl("https://chatgpt.com/s/t_6b1c3883f0408191aaf032d09dc142d3")
+        )
     }
 
     @Test

@@ -1,8 +1,15 @@
 package com.dayspace.app.ui.components
 
+import android.annotation.SuppressLint
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -13,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,12 +29,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.dayspace.app.data.usage.ChatGptShareImporter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -466,6 +482,8 @@ fun MarkdownAndChatGptText(
     val linkColor = MaterialTheme.colorScheme.primary
     val inlineCodeBg = DaySpaceTheme.colors.surfaceSubtle
     val orderedListRegex = remember { Regex("^(\\d+\\.\\s+)(.+)$") }
+    val shareUrl = remember(text) { ChatGptShareImporter.extractShareUrl(text) }
+    var activeShareReaderUrl by remember { mutableStateOf<String?>(null) }
 
     @Composable
     fun InlineRichLine(raw: String, lineStyle: TextStyle = style, lineColor: Color = color) {
@@ -666,6 +684,172 @@ fun MarkdownAndChatGptText(
                         }
                     }
                 }
+            }
+        }
+
+        if (shareUrl != null) {
+            val isGemini = shareUrl.contains("gemini", ignoreCase = true)
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { activeShareReaderUrl = shareUrl }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isGemini) {
+                                if (isEnglish) "Gemini Shared Conversation" else "Hội thoại Gemini chia sẻ"
+                            } else {
+                                if (isEnglish) "ChatGPT Shared Conversation" else "Hội thoại ChatGPT chia sẻ"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = DaySpaceTheme.colors.textPrimary
+                        )
+                        Text(
+                            text = if (isEnglish) "Tap to read inside Continental DM" else "Chạm để mở đọc trực tiếp trong app",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DaySpaceTheme.colors.textSecondary
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Text(
+                            text = if (isEnglish) "Read" else "Đọc ngay",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    activeShareReaderUrl?.let { urlToRead ->
+        AiShareWebViewDialog(
+            url = urlToRead,
+            isEnglish = isEnglish,
+            onDismiss = { activeShareReaderUrl = null }
+        )
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun AiShareWebViewDialog(
+    url: String,
+    isEnglish: Boolean,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var loadProgress by remember { mutableStateOf(15) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close")
+                        }
+                        Text(
+                            text = if (url.contains("gemini", ignoreCase = true)) "Gemini" else "ChatGPT",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = DaySpaceTheme.colors.textPrimary
+                        )
+                    }
+                    IconButton(onClick = { openExternalLink(context, url) }) {
+                        Icon(
+                            imageVector = Icons.Filled.OpenInBrowser,
+                            contentDescription = if (isEnglish) "Open in browser" else "Mở trình duyệt"
+                        )
+                    }
+                }
+
+                if (loadProgress in 1..99) {
+                    LinearProgressIndicator(
+                        progress = { loadProgress / 100f },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                if (loadError != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.08f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                            .border(0.75.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            text = loadError!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.loadsImagesAutomatically = true
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                    loadProgress = newProgress
+                                }
+                            }
+                            webViewClient = object : WebViewClient() {
+                                override fun onReceivedError(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                    error: WebResourceError?
+                                ) {
+                                    if (request?.isForMainFrame == true) {
+                                        loadError = if (isEnglish) {
+                                            "Unable to load shared conversation (${error?.description}). Try opening in browser."
+                                        } else {
+                                            "Không thể tải trang chia sẻ (${error?.description}). Hãy thử mở bằng trình duyệt ngoài."
+                                        }
+                                    }
+                                }
+                            }
+                            loadUrl(url)
+                        }
+                    }
+                )
             }
         }
     }
