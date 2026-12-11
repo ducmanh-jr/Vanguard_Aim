@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.abs
@@ -741,6 +742,17 @@ private fun InlineAiShareWebViewCard(
     isEnglish: Boolean,
     onTouchActive: (Boolean) -> Unit = {}
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val bgArgb = MaterialTheme.colorScheme.background.toArgb()
+    val surfaceColor = DaySpaceTheme.colors.surfaceSubtle
+    val borderColor = DaySpaceTheme.colors.divider
+    val textColor = DaySpaceTheme.colors.textPrimary
+    val accentColor = MaterialTheme.colorScheme.primary
+    val bgHex = remember(bgArgb) { String.format("#%06X", 0xFFFFFF and bgArgb) }
+    val surfaceHex = remember(surfaceColor) { String.format("#%06X", 0xFFFFFF and surfaceColor.toArgb()) }
+    val borderHex = remember(borderColor) { String.format("#%06X", 0xFFFFFF and borderColor.toArgb()) }
+    val textHex = remember(textColor) { String.format("#%06X", 0xFFFFFF and textColor.toArgb()) }
+    val accentHex = remember(accentColor) { String.format("#%06X", 0xFFFFFF and accentColor.toArgb()) }
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var loadProgress by remember(url) { mutableStateOf(15) }
@@ -847,6 +859,7 @@ private fun InlineAiShareWebViewCard(
                         factory = { ctx ->
                             WebView(ctx).apply {
                                 setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                                setBackgroundColor(bgArgb)
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.loadsImagesAutomatically = true
@@ -873,7 +886,16 @@ private fun InlineAiShareWebViewCard(
                                 webViewClient = object : WebViewClient() {
                                     override fun onPageFinished(view: WebView?, finishedUrl: String?) {
                                         super.onPageFinished(view, finishedUrl)
-                                        injectReaderModeScript(view)
+                                        injectCleanReaderMode(
+                                            webView = view,
+                                            isDark = isDark,
+                                            bgHex = bgHex,
+                                            surfaceHex = surfaceHex,
+                                            borderHex = borderHex,
+                                            textHex = textHex,
+                                            accentHex = accentHex,
+                                            isEnglish = isEnglish
+                                        )
                                     }
 
                                     override fun onReceivedError(
@@ -946,6 +968,18 @@ private fun AiShareWebViewDialog(
     var loadProgress by remember { mutableStateOf(15) }
     var loadError by remember { mutableStateOf<String?>(null) }
 
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val bgArgb = MaterialTheme.colorScheme.background.toArgb()
+    val surfaceColor = DaySpaceTheme.colors.surfaceSubtle
+    val borderColor = DaySpaceTheme.colors.divider
+    val textColor = DaySpaceTheme.colors.textPrimary
+    val accentColor = MaterialTheme.colorScheme.primary
+    val bgHex = remember(bgArgb) { String.format("#%06X", 0xFFFFFF and bgArgb) }
+    val surfaceHex = remember(surfaceColor) { String.format("#%06X", 0xFFFFFF and surfaceColor.toArgb()) }
+    val borderHex = remember(borderColor) { String.format("#%06X", 0xFFFFFF and borderColor.toArgb()) }
+    val textHex = remember(textColor) { String.format("#%06X", 0xFFFFFF and textColor.toArgb()) }
+    val accentHex = remember(accentColor) { String.format("#%06X", 0xFFFFFF and accentColor.toArgb()) }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1010,6 +1044,7 @@ private fun AiShareWebViewDialog(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
                         WebView(ctx).apply {
+                            setBackgroundColor(bgArgb)
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.loadsImagesAutomatically = true
@@ -1035,7 +1070,16 @@ private fun AiShareWebViewDialog(
                             webViewClient = object : WebViewClient() {
                                 override fun onPageFinished(view: WebView?, finishedUrl: String?) {
                                     super.onPageFinished(view, finishedUrl)
-                                    injectReaderModeScript(view)
+                                    injectCleanReaderMode(
+                                        webView = view,
+                                        isDark = isDark,
+                                        bgHex = bgHex,
+                                        surfaceHex = surfaceHex,
+                                        borderHex = borderHex,
+                                        textHex = textHex,
+                                        accentHex = accentHex,
+                                        isEnglish = isEnglish
+                                    )
                                 }
 
                                 override fun onReceivedError(
@@ -1061,104 +1105,92 @@ private fun AiShareWebViewDialog(
     }
 }
 
-private fun injectReaderModeScript(webView: WebView?) {
+private fun injectCleanReaderMode(
+    webView: WebView?,
+    isDark: Boolean,
+    bgHex: String,
+    surfaceHex: String,
+    borderHex: String,
+    textHex: String,
+    accentHex: String,
+    isEnglish: Boolean
+) {
     if (webView == null) return
+    val userLabel = if (isEnglish) "You" else "Bạn"
+    val userBgHex = if (isDark) "#163859" else "#EBF3FC"
+    val codeBgHex = if (isDark) "#11161D" else "#F3F2F1"
+    val aiBadgeHex = if (isDark) "#54B054" else "#107C10"
+
     val js = """
         (function() {
-            if (!window.__cdmTouchBound) {
-                window.__cdmTouchBound = true;
-                window.__cdmUserTouched = false;
-                window.addEventListener('touchstart', function() { window.__cdmUserTouched = true; }, { passive: true });
-            }
-            var styleId = 'cdm-reader-style';
-            if (!document.getElementById(styleId)) {
+            if (window.__cdmExtracted) return;
+            var attempts = 0;
+            function tryExtract() {
+                if (window.__cdmExtracted) return;
+                attempts++;
+                var nodes = document.querySelectorAll('[data-message-author-role], user-query, model-response');
+                if (!nodes || nodes.length === 0) {
+                    if (attempts < 16) {
+                        setTimeout(tryExtract, 250);
+                    }
+                    return;
+                }
+                window.__cdmExtracted = true;
+                var items = [];
+                nodes.forEach(function(node) {
+                    var roleAttr = (node.getAttribute('data-message-author-role') || node.tagName || '').toLowerCase();
+                    var isUser = roleAttr === 'user' || roleAttr === 'user-query';
+                    var contentNode = node.querySelector('.markdown, .whitespace-pre-wrap, [class*="query-text"], [class*="model-response-text"]') || node;
+                    var clone = contentNode.cloneNode(true);
+                    clone.querySelectorAll('button, svg, form, input, textarea, [aria-hidden="true"]').forEach(function(bad) {
+                        bad.remove();
+                    });
+                    var html = clone.innerHTML || '';
+                    if (html.replace(/<[^>]*>/g, '').trim().length > 0) {
+                        items.push({ isUser: isUser, html: html });
+                    }
+                });
+                if (items.length === 0) return;
+
+                var root = document.createElement('div');
+                root.id = 'cdm-clean-reader';
+                items.forEach(function(item) {
+                    var card = document.createElement('div');
+                    card.className = 'cdm-turn ' + (item.isUser ? 'user' : 'ai');
+                    var badge = document.createElement('div');
+                    badge.className = 'cdm-badge ' + (item.isUser ? 'user' : 'ai');
+                    badge.textContent = item.isUser ? '$userLabel' : 'AI';
+                    var body = document.createElement('div');
+                    body.className = 'cdm-body';
+                    body.innerHTML = item.html;
+                    card.appendChild(badge);
+                    card.appendChild(body);
+                    root.appendChild(card);
+                });
+
+                document.head.innerHTML = '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">';
                 var st = document.createElement('style');
-                st.id = styleId;
                 st.textContent =
-                    'html, body, main, article, div { box-sizing: border-box !important; max-width: 100% !important; } ' +
-                    'html, body, main { width: 100% !important; overflow-x: hidden !important; } ' +
-                    'article, [data-message-author-role] { width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; padding-left: 10px !important; padding-right: 10px !important; } ' +
-                    'aside, [class*="sidebar"], [data-testid*="sidebar"], ' +
-                    'header, nav, form, #prompt-textarea, [data-testid="composer-background"], ' +
-                    '[data-testid="login-button"], [data-testid="signup-button"], ' +
-                    'div:has(> form), div:has(> [data-testid="composer-background"]) { display: none !important; } ' +
-                    '*, *::before, *::after { -webkit-mask-image: none !important; mask-image: none !important; -webkit-mask: none !important; mask: none !important; } ' +
-                    'div::before, div::after, div[aria-hidden="true"], [class*="bg-gradient"] { background: transparent !important; background-image: none !important; } ' +
-                    'main { padding-top: 8px !important; padding-bottom: 16px !important; }';
-                (document.head || document.documentElement).appendChild(st);
+                    'html, body { margin: 0; padding: 6px; background: $bgHex; color: $textHex; font-family: -apple-system, Roboto, sans-serif; font-size: 14.5px; line-height: 1.55; max-width: 100%; overflow-x: hidden; word-wrap: break-word; box-sizing: border-box; } ' +
+                    '*, *::before, *::after { box-sizing: border-box; max-width: 100%; } ' +
+                    '.cdm-turn { padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; background: $surfaceHex; border: 1px solid $borderHex; } ' +
+                    '.cdm-turn.user { background: $userBgHex; border-color: transparent; } ' +
+                    '.cdm-badge { font-size: 11px; font-weight: 700; margin-bottom: 4px; letter-spacing: 0.3px; } ' +
+                    '.cdm-badge.user { color: $accentHex; } ' +
+                    '.cdm-badge.ai { color: $aiBadgeHex; } ' +
+                    '.cdm-body p { margin: 6px 0; } ' +
+                    '.cdm-body ul, .cdm-body ol { padding-left: 18px; margin: 6px 0; } ' +
+                    '.cdm-body li { margin: 3px 0; } ' +
+                    '.cdm-body pre { background: $codeBgHex; padding: 8px 10px; border-radius: 8px; overflow-x: auto; font-size: 12.5px; } ' +
+                    '.cdm-body code { background: $codeBgHex; padding: 1px 4px; border-radius: 4px; font-size: 12.5px; } ' +
+                    '.cdm-body a { color: $accentHex; text-decoration: underline; } ' +
+                    '.cdm-body img { max-width: 100%; height: auto; border-radius: 8px; }';
+                document.head.appendChild(st);
+                document.body.innerHTML = '';
+                document.body.appendChild(root);
+                window.scrollTo(0, 0);
             }
-            function cleanOnceAndScrollTop() {
-                var main = document.querySelector('main');
-                if (main && main.parentElement) {
-                    Array.prototype.forEach.call(main.parentElement.children, function(sib) {
-                        if (sib !== main && !sib.contains(main)) {
-                            sib.style.setProperty('display', 'none', 'important');
-                        }
-                    });
-                    // Hide any trailing empty/bottom-bar siblings inside <main> after the conversation thread
-                    var threadContainer = main.querySelector('[data-message-author-role], article');
-                    if (threadContainer) {
-                        var curr = threadContainer;
-                        while (curr && curr.parentElement && curr.parentElement !== main) {
-                            curr = curr.parentElement;
-                        }
-                        if (curr && curr.parentElement === main) {
-                            var sib = curr.nextElementSibling;
-                            while (sib) {
-                                sib.style.setProperty('display', 'none', 'important');
-                                sib = sib.nextElementSibling;
-                            }
-                        }
-                    }
-                }
-                document.querySelectorAll('button, a').forEach(function(el) {
-                    var t = (el.innerText || '').trim().toLowerCase();
-                    var aria = (el.getAttribute('aria-label') || '').toLowerCase();
-                    if (t === 'log in' || t === 'sign up' || t === 'sign in' || t === 'đăng nhập' || t === 'đăng ký' ||
-                        t === 'sign up for free' || t === 'báo cáo hội thoại' || t === 'report conversation' ||
-                        t === 'trò chuyện' ||
-                        aria.indexOf('scroll') !== -1 || aria.indexOf('bottom') !== -1 || aria.indexOf('cuộn') !== -1) {
-                        el.style.setProperty('display', 'none', 'important');
-                    }
-                });
-                document.querySelectorAll('p, span').forEach(function(el) {
-                    if (el.children.length > 0) return;
-                    var t = (el.innerText || '').trim().toLowerCase();
-                    if (t.length > 0 && t.length < 220) {
-                        if (t.indexOf('đây là bản sao') !== -1 ||
-                            t.indexOf('copy of a conversation') !== -1 ||
-                            t.indexOf('chatgpt có thể mắc lỗi') !== -1 ||
-                            t.indexOf('chatgpt can make mistakes') !== -1 ||
-                            t.indexOf('kiểm tra thông tin quan trọng') !== -1 ||
-                            t.indexOf('check important info') !== -1 ||
-                            t === 'báo cáo hội thoại' ||
-                            t === 'report conversation') {
-                            el.style.setProperty('display', 'none', 'important');
-                        }
-                    }
-                });
-                var vh = window.innerHeight || 0;
-                if (vh > 0) {
-                    document.querySelectorAll('[class*="fixed"], [class*="sticky"], [class*="gradient"]').forEach(function(el) {
-                        if (el.querySelector('article, [data-message-author-role]')) return;
-                        var r = el.getBoundingClientRect();
-                        if (r.top > vh * 0.45 && r.height > 0 && r.height < vh * 0.55) {
-                            el.style.setProperty('display', 'none', 'important');
-                        }
-                    });
-                }
-                if (!window.__cdmUserTouched) {
-                    window.scrollTo(0, 0);
-                    document.querySelectorAll('*').forEach(function(sc) {
-                        if (sc.scrollTop > 0) sc.scrollTop = 0;
-                    });
-                }
-            }
-            cleanOnceAndScrollTop();
-            setTimeout(cleanOnceAndScrollTop, 300);
-            setTimeout(cleanOnceAndScrollTop, 800);
-            setTimeout(cleanOnceAndScrollTop, 1600);
-            setTimeout(cleanOnceAndScrollTop, 2600);
+            tryExtract();
         })();
     """.trimIndent()
     webView.evaluateJavascript(js, null)

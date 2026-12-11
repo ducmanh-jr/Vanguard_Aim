@@ -1,6 +1,6 @@
 {
-  "versionCode": 70,
-  "versionName": "1.0.69",
+  "versionCode": 71,
+  "versionName": "1.0.70",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Gỡ bỏ triệt để lớp phủ mờ trắng trên pseudo-element (::before / ::after / mask) ở cuối khung đọc ChatGPT\n• Ép box-sizing: border-box và thu gọn padding lề ngang để chữ không bị cắt mất ở cạnh phải"
+  "changelog": "• Nâng cấp trình đọc ChatGPT/Gemini sang chế độ Trích xuất HTML sạch đồng bộ Dark/Light theme của Continental DM — hết hoàn toàn vệt mờ trắng, sidebar, tràn chữ lề phải, giật lag và tự cuộn xuống cuối"
 }
