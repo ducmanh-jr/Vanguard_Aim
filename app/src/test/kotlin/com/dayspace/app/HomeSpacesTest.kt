@@ -1,9 +1,14 @@
 package com.dayspace.app
 
+import com.dayspace.app.data.usage.ChatGptImportResult
+import com.dayspace.app.data.usage.ChatGptShareImporter
 import com.dayspace.app.domain.model.MotivationalQuotes
 import com.dayspace.app.ui.components.HomeGestureClassifier
 import com.dayspace.app.ui.components.RecognizedHomeGesture
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.cos
 import kotlin.math.sin
@@ -35,5 +40,16 @@ class HomeSpacesTest {
         assertEquals(MotivationalQuotes.quotes[3], q0)
         assertEquals(MotivationalQuotes.quotes[4], q1)
         assertEquals(MotivationalQuotes.quotes[5], q2)
+    }
+
+    @Test
+    fun extractsAndRejectsInvalidChatGptShareLinksCleanly() = runTest {
+        assertEquals(
+            "https://chatgpt.com/share/abc-123",
+            ChatGptShareImporter.extractShareUrl("Xem bài này: https://chatgpt.com/share/abc-123 nhé")
+        )
+        assertNull(ChatGptShareImporter.extractShareUrl("https://google.com"))
+        val rejected = ChatGptShareImporter.tryImportShareLink("https://google.com")
+        assertTrue(rejected is ChatGptImportResult.Rejected)
     }
 }

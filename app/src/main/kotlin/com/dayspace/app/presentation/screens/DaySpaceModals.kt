@@ -120,6 +120,8 @@ import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.storage.ImageCropSpec
+import com.dayspace.app.data.usage.ChatGptImportResult
+import com.dayspace.app.data.usage.ChatGptShareImporter
 import com.dayspace.app.domain.model.DevTemplate
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.MainTab
@@ -917,6 +919,8 @@ fun FeedPostComposerDialog(
     var isImporting by remember { mutableStateOf(false) }
     var pendingCropUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var recroppingPath by remember { mutableStateOf<String?>(null) }
+    var chatGptImportStatus by remember { mutableStateOf<String?>(null) }
+    var isImportingChatGpt by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val multiPhotoPicker = rememberLauncherForActivityResult(
@@ -1025,6 +1029,43 @@ fun FeedPostComposerDialog(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
+                            val detectedShareUrl = remember(content) { ChatGptShareImporter.extractShareUrl(content) }
+                            if (detectedShareUrl != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable(enabled = !isImportingChatGpt) {
+                                            isImportingChatGpt = true
+                                            chatGptImportStatus = null
+                                            scope.launch {
+                                                when (val res = ChatGptShareImporter.tryImportShareLink(detectedShareUrl)) {
+                                                    is ChatGptImportResult.Success -> {
+                                                        content = "$content\n\n${res.formattedMarkdown}"
+                                                        chatGptImportStatus = null
+                                                    }
+                                                    is ChatGptImportResult.Rejected -> {
+                                                        chatGptImportStatus = if (isEnglish) res.reasonEn else res.reasonVi
+                                                    }
+                                                }
+                                                isImportingChatGpt = false
+                                            }
+                                        }
+                                ) {
+                                    Text(
+                                        text = if (isImportingChatGpt) {
+                                            if (isEnglish) "Checking..." else "Đang thử..."
+                                        } else {
+                                            if (isEnglish) "Read link" else "Đọc link"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
                         }
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -1072,8 +1113,29 @@ fun FeedPostComposerDialog(
         ComposerAvatarRow(
             displayName = displayName.ifBlank { if (isEnglish) "You" else "Bạn" },
             avatarPath = avatarPath,
-            badgeLabel = if (isEnglish) "Personal feed · Private" else "Bảng tin cá nhân · Riêng tư"
+            badgeLabel = if (enableMarkdownTools) {
+                if (isEnglish) "Markdown · .md · ChatGPT" else "Markdown · File .md · ChatGPT"
+            } else {
+                if (isEnglish) "Personal feed · Private" else "Bảng tin cá nhân · Riêng tư"
+            }
         )
+        chatGptImportStatus?.let { rejectionMsg ->
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.error.copy(alpha = 0.08f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(0.75.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+            ) {
+                Text(
+                    text = rejectionMsg,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
