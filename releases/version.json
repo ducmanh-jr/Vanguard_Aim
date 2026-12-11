@@ -1,6 +1,6 @@
 {
-  "versionCode": 44,
-  "versionName": "1.0.43",
+  "versionCode": 45,
+  "versionName": "1.0.44",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Thiết kế lại toàn bộ tab Không gian thành màn hình Tổng quan Bento trực quan (hiển thị sẵn Thời gian dùng điện thoại, Giờ dậy/ngủ, Top 3 app, Công việc tick nhanh, Chi tiêu, Nhật ký, Mục tiêu)\n• Thêm dải truy cập nhanh và nút 'Chi tiết ›' gọn nhẹ ở từng thẻ để mở sâu khi cần"
+  "changelog": "• Đổi chuẩn tính 1 ngày từ 00:00 sang 06:00 sáng hôm nay đến 05:59 sáng hôm sau cho toàn bộ thống kê Thời gian sử dụng, Biểu đồ 24h, Nhịp 7 ngày và Giờ dậy/ngủ"
 }

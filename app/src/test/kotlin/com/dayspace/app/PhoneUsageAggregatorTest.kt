@@ -15,15 +15,16 @@ class PhoneUsageAggregatorTest {
 
     private val zoneId = ZoneId.of("Asia/Ho_Chi_Minh")
     private val date = LocalDate.of(2026, 12, 11)
-    private val dayStart = date.atStartOfDay(zoneId).toInstant().toEpochMilli()
-    private val dayEnd = date.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
+    // Logical day: 2026-12-11 06:00 -> 2026-12-12 05:59:59.999
+    private val dayStart = date.atTime(6, 0).atZone(zoneId).toInstant().toEpochMilli()
+    private val dayEnd = date.plusDays(1).atTime(6, 0).atZone(zoneId).toInstant().toEpochMilli() - 1L
 
-    private fun atTime(hour: Int, minute: Int = 0): Long {
-        return date.atTime(hour, minute).atZone(zoneId).toInstant().toEpochMilli()
+    private fun atTime(hour: Int, minute: Int = 0, plusDays: Long = 0L): Long {
+        return date.plusDays(plusDays).atTime(hour, minute).atZone(zoneId).toInstant().toEpochMilli()
     }
 
     @Test
-    fun aggregatesPerAppHourlyAndDetectsWakeSleep() {
+    fun aggregatesPerAppHourlyFrom6amTo6amAndDetectsWakeSleep() {
         val prevNightOff = date.minusDays(1).atTime(23, 30).atZone(zoneId).toInstant().toEpochMilli()
         val events = listOf(
             RawUsageEvent("", prevNightOff, RawUsageEventType.SCREEN_OFF),
@@ -31,7 +32,10 @@ class PhoneUsageAggregatorTest {
             RawUsageEvent("com.example.youtube", atTime(6, 50), RawUsageEventType.FOREGROUND),
             RawUsageEvent("com.example.youtube", atTime(7, 20), RawUsageEventType.BACKGROUND),
             RawUsageEvent("com.example.chrome", atTime(21, 0), RawUsageEventType.FOREGROUND),
-            RawUsageEvent("", atTime(22, 15), RawUsageEventType.SCREEN_OFF)
+            RawUsageEvent("com.example.chrome", atTime(22, 0), RawUsageEventType.BACKGROUND),
+            // Post-midnight usage (00:30 -> 01:15 next calendar day) belongs to this 6am-6am logical day!
+            RawUsageEvent("com.example.chrome", atTime(0, 30, plusDays = 1), RawUsageEventType.FOREGROUND),
+            RawUsageEvent("", atTime(1, 15, plusDays = 1), RawUsageEventType.SCREEN_OFF)
         )
 
         val summary = PhoneUsageAggregator.aggregateDailyUsage(
@@ -47,23 +51,24 @@ class PhoneUsageAggregatorTest {
             )
         )
 
-        // YouTube: 30m (10m in 6h, 20m in 7h)
-        // Chrome: 75m (60m in 21h, 15m in 22h)
-        assertEquals(105 * 60_000L, summary.totalMillis)
-        assertEquals(UsageEvaluation.LOW, summary.evaluation)
+        // YouTube: 30m (10m in 6h [bucket 0], 20m in 7h [bucket 1])
+        // Chrome: 60m in 21h [bucket 15] + 45m post-midnight (30m in 0h [bucket 18], 15m in 1h [bucket 19]) = 105m
+        assertEquals(135 * 60_000L, summary.totalMillis)
+        assertEquals(UsageEvaluation.MODERATE, summary.evaluation)
         assertEquals(21, summary.peakHour)
         assertEquals(60 * 60_000L, summary.peakHourMillis)
-        assertEquals(10 * 60_000L, summary.hourlyMillis[6])
-        assertEquals(20 * 60_000L, summary.hourlyMillis[7])
-        assertEquals(60 * 60_000L, summary.hourlyMillis[21])
-        assertEquals(15 * 60_000L, summary.hourlyMillis[22])
+        assertEquals(10 * 60_000L, summary.hourlyMillis[0])   // 06:00
+        assertEquals(20 * 60_000L, summary.hourlyMillis[1])   // 07:00
+        assertEquals(60 * 60_000L, summary.hourlyMillis[15])  // 21:00
+        assertEquals(30 * 60_000L, summary.hourlyMillis[18])  // 00:00
+        assertEquals(15 * 60_000L, summary.hourlyMillis[19])  // 01:00
 
         assertEquals(2, summary.apps.size)
         assertEquals("Chrome", summary.apps[0].appName)
         assertEquals("YouTube", summary.apps[1].appName)
 
         assertEquals(atTime(6, 45), summary.wakeUpTimeMillis)
-        assertEquals(atTime(22, 15), summary.sleepTimeMillis)
+        assertEquals(atTime(1, 15, plusDays = 1), summary.sleepTimeMillis)
         assertNotNull(summary.estimatedNightRestMillis)
         // 23:30 -> 06:45 = 7h 15m
         assertEquals((7 * 60 + 15) * 60_000L, summary.estimatedNightRestMillis)

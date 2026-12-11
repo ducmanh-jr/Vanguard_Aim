@@ -2,6 +2,7 @@ package com.dayspace.app.domain.model
 
 import java.time.Instant
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -190,14 +191,15 @@ object PhoneUsageAggregator {
             )
         }
 
-        var peakHour: Int? = null
+        var peakBucket: Int? = null
         var peakHourMillis = 0L
-        for (h in 0 until 24) {
-            if (hourlyMillis[h] > peakHourMillis) {
-                peakHourMillis = hourlyMillis[h]
-                peakHour = h
+        for (bucket in 0 until 24) {
+            if (hourlyMillis[bucket] > peakHourMillis) {
+                peakHourMillis = hourlyMillis[bucket]
+                peakBucket = bucket
             }
         }
+        val peakHour = peakBucket?.let { (it + 6) % 24 }
 
         val evaluation = when {
             totalMillis < TWO_HOURS_MS -> UsageEvaluation.LOW
@@ -243,11 +245,11 @@ object PhoneUsageAggregator {
         dayEndMillis: Long,
         zoneId: ZoneId
     ): WakeSleepResult {
-        val dayDate = Instant.ofEpochMilli(dayStartMillis).atZone(zoneId).toLocalDate()
-        val morningThresholdMillis = dayDate.atTime(4, 0).atZone(zoneId).toInstant().toEpochMilli()
-        val prevEveningStartMillis = dayDate.minusDays(1).atTime(18, 0).atZone(zoneId).toInstant().toEpochMilli()
+        // dayStartMillis is 06:00 local time; check overnight gap starting from 18:00 the previous evening
+        val prevEveningStartMillis = dayStartMillis - 12 * 60 * 60 * 1000L
+        val noonMillis = dayStartMillis + 6 * 60 * 60 * 1000L
+        val morningThresholdMillis = dayStartMillis - 2 * 60 * 60 * 1000L // 04:00 AM
 
-        // Prefer SCREEN_ON / SCREEN_OFF; fall back to FOREGROUND if device lacks SCREEN_ON events
         val wakeCandidates = sortedEvents.filter {
             it.timestampMillis in dayStartMillis..dayEndMillis &&
                 (it.eventType == RawUsageEventType.SCREEN_ON || it.eventType == RawUsageEventType.FOREGROUND)
@@ -255,9 +257,8 @@ object PhoneUsageAggregator {
         val screenOnCandidates = wakeCandidates.filter { it.eventType == RawUsageEventType.SCREEN_ON }
         val effectiveWakeEvents = screenOnCandidates.ifEmpty { wakeCandidates }
 
-        // Find longest overnight idle gap between [prevEveningStart .. morning+8h] if available
         val overnightEvents = sortedEvents.filter {
-            it.timestampMillis in prevEveningStartMillis..min(dayEndMillis, dayDate.atTime(12, 0).atZone(zoneId).toInstant().toEpochMilli())
+            it.timestampMillis in prevEveningStartMillis..min(dayEndMillis, noonMillis)
         }
         var bestSleepStart: Long? = null
         var bestWakeEnd: Long? = null
@@ -284,11 +285,10 @@ object PhoneUsageAggregator {
             }
         }
 
-        val wakeUpTimeMillis = if (bestGap >= MIN_NIGHT_REST_MS && bestWakeEnd != null) {
+        val wakeUpTimeMillis = if (bestGap >= MIN_NIGHT_REST_MS && bestWakeEnd != null && bestWakeEnd >= dayStartMillis) {
             bestWakeEnd
         } else {
-            effectiveWakeEvents.firstOrNull { it.timestampMillis >= morningThresholdMillis }?.timestampMillis
-                ?: effectiveWakeEvents.firstOrNull()?.timestampMillis
+            effectiveWakeEvents.firstOrNull()?.timestampMillis
         }
 
         val prevNightSleepMillis = if (bestGap >= MIN_NIGHT_REST_MS) bestSleepStart else null
@@ -319,15 +319,15 @@ object PhoneUsageAggregator {
         zoneId: ZoneId,
         hourlyMillis: LongArray
     ) {
-        val dayDate = Instant.ofEpochMilli(dayStartMillis).atZone(zoneId).toLocalDate()
         var cursor = startMillis
         while (cursor < endMillis) {
             val zoned = Instant.ofEpochMilli(cursor).atZone(zoneId)
-            val hour = zoned.hour.coerceIn(0, 23)
-            val nextHourStart = dayDate.atTime(hour, 0).plusHours(1).atZone(zoneId).toInstant().toEpochMilli()
+            // Bucket 0 = 06:00..07:00, ..., Bucket 18 = 00:00..01:00, ..., Bucket 23 = 05:00..06:00
+            val bucket = ((zoned.hour - 6 + 24) % 24).coerceIn(0, 23)
+            val nextHourStart = zoned.truncatedTo(ChronoUnit.HOURS).plusHours(1).toInstant().toEpochMilli()
             val sliceEnd = min(endMillis, nextHourStart)
             if (sliceEnd > cursor) {
-                hourlyMillis[hour] += (sliceEnd - cursor)
+                hourlyMillis[bucket] += (sliceEnd - cursor)
                 cursor = sliceEnd
             } else {
                 break

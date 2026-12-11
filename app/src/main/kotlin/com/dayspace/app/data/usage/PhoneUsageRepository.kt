@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
@@ -65,12 +66,14 @@ object PhoneUsageRepository {
         isEnglish: Boolean = false
     ): DailyUsageSummary = withContext(Dispatchers.IO) {
         val zoneId = ZoneId.systemDefault()
-        val targetDate = LocalDate.now(zoneId).minusDays(dayOffset.toLong().coerceAtLeast(0L))
-        val dayStartMillis = targetDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val nowZoned = ZonedDateTime.now(zoneId)
+        val logicalToday = if (nowZoned.hour < 6) nowZoned.toLocalDate().minusDays(1) else nowZoned.toLocalDate()
+        val targetDate = logicalToday.minusDays(dayOffset.toLong().coerceAtLeast(0L))
+        val dayStartMillis = targetDate.atTime(6, 0).atZone(zoneId).toInstant().toEpochMilli()
         val dayEndMillis = if (dayOffset == 0) {
             System.currentTimeMillis()
         } else {
-            targetDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
+            targetDate.plusDays(1).atTime(6, 0).atZone(zoneId).toInstant().toEpochMilli() - 1L
         }
 
         val dateLabel = when (dayOffset) {
@@ -89,8 +92,8 @@ object PhoneUsageRepository {
                 zoneId = zoneId
             )
 
-        // Query from 18:00 the previous evening to capture overnight sleep/wake gap + midnight-crossing sessions
-        val queryStart = dayStartMillis - 6 * 60 * 60 * 1000L
+        // Query 12h before 06:00 (from 18:00 the previous evening) to capture overnight sleep/wake gap + 6am-crossing sessions
+        val queryStart = dayStartMillis - 12 * 60 * 60 * 1000L
         val usageEvents = usageStatsManager.queryEvents(queryStart, dayEndMillis)
         val rawEvents = mutableListOf<RawUsageEvent>()
         val event = UsageEvents.Event()
@@ -157,23 +160,26 @@ object PhoneUsageRepository {
         isEnglish: Boolean = false
     ): WeeklyUsageSummary = withContext(Dispatchers.IO) {
         val zoneId = ZoneId.systemDefault()
+        val nowZoned = ZonedDateTime.now(zoneId)
+        val logicalToday = if (nowZoned.hour < 6) nowZoned.toLocalDate().minusDays(1) else nowZoned.toLocalDate()
         val locale = if (isEnglish) Locale.ENGLISH else Locale("vi", "VN")
         val entries = (6 downTo 0).map { offset ->
             async {
                 val daily = loadDailyUsage(context, offset, isEnglish)
-                val date = LocalDate.now(zoneId).minusDays(offset.toLong())
+                val date = logicalToday.minusDays(offset.toLong())
                 val shortLabel = if (offset == 0) {
                     if (isEnglish) "Today" else "Nay"
                 } else {
                     date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
                 }
+                // Hours elapsed since 06:00 AM (0f..24f) so post-midnight hours render cleanly at the end of the day
                 val wakeHour = daily.wakeUpTimeMillis?.let { ms ->
                     val z = Instant.ofEpochMilli(ms).atZone(zoneId)
-                    z.hour + z.minute / 60f
+                    ((z.hour - 6 + 24) % 24) + z.minute / 60f
                 }
                 val sleepHour = daily.sleepTimeMillis?.let { ms ->
                     val z = Instant.ofEpochMilli(ms).atZone(zoneId)
-                    z.hour + z.minute / 60f
+                    ((z.hour - 6 + 24) % 24) + z.minute / 60f
                 }
                 DailySpanEntry(
                     dayOffset = offset,

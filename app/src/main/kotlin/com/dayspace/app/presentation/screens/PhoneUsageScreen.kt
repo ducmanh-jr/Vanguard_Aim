@@ -890,11 +890,13 @@ private fun WakeSleepTimelineCard(
 
             val wakeFraction = summary.wakeUpTimeMillis?.let { millis ->
                 val z = Instant.ofEpochMilli(millis).atZone(zoneId)
-                ((z.hour * 60 + z.minute) / 1440f).coerceIn(0f, 1f)
+                val minsSince6am = ((z.hour - 6 + 24) % 24) * 60 + z.minute
+                (minsSince6am / 1440f).coerceIn(0f, 1f)
             }
             val sleepFraction = summary.sleepTimeMillis?.let { millis ->
                 val z = Instant.ofEpochMilli(millis).atZone(zoneId)
-                ((z.hour * 60 + z.minute) / 1440f).coerceIn(0f, 1f)
+                val minsSince6am = ((z.hour - 6 + 24) % 24) * 60 + z.minute
+                (minsSince6am / 1440f).coerceIn(0f, 1f)
             }
 
             Canvas(
@@ -941,7 +943,7 @@ private fun WakeSleepTimelineCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                listOf("0h", "6h", "12h", "18h", "24h").forEach { label ->
+                listOf("6h", "12h", "18h", "0h", "6h").forEach { label ->
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
@@ -983,7 +985,8 @@ private fun HourlyChartCard(
                     color = DaySpaceTheme.colors.textPrimary
                 )
                 val detailText = selectedHour?.let { h ->
-                    val mins = (summary.hourlyMillis.getOrNull(h) ?: 0L) / 60_000L
+                    val bucket = (h - 6 + 24) % 24
+                    val mins = (summary.hourlyMillis.getOrNull(bucket) ?: 0L) / 60_000L
                     if (isEnglish) String.format("%02d:00 · %dm", h, mins) else String.format("%02d:00 · %dp", h, mins)
                 } ?: if (isEnglish) "Tap to inspect" else "Chạm để xem"
                 Text(
@@ -1076,9 +1079,10 @@ private fun HourlyBarCanvas(
                 .height(140.dp)
                 .pointerInput(summary.hourlyMillis) {
                     detectTapGestures { offset ->
-                        val hour = ((offset.x / size.width) * 24f).toInt().coerceIn(0, 23)
+                        val bucket = ((offset.x / size.width) * 24f).toInt().coerceIn(0, 23)
+                        val clockHour = (bucket + 6) % 24
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelectHour(hour)
+                        onSelectHour(clockHour)
                     }
                 }
         ) {
@@ -1100,13 +1104,14 @@ private fun HourlyBarCanvas(
                 cap = StrokeCap.Round
             )
 
-            for (h in 0 until 24) {
-                val minutes = (summary.hourlyMillis.getOrNull(h) ?: 0L) / 60_000f
+            for (bucket in 0 until 24) {
+                val clockHour = (bucket + 6) % 24
+                val minutes = (summary.hourlyMillis.getOrNull(bucket) ?: 0L) / 60_000f
                 val normalized = (minutes / maxHourlyMinutes).coerceIn(0f, 1f)
-                val animFactor = barProgress[h].value
+                val animFactor = barProgress[bucket].value
                 val barHeight = normalized * chartHeight * animFactor
-                val left = h * slotWidth + (slotWidth - barWidth) / 2f
-                val isSelected = selectedHour == h
+                val left = bucket * slotWidth + (slotWidth - barWidth) / 2f
+                val isSelected = selectedHour == clockHour
 
                 val baseColor = when {
                     minutes >= 50f -> excessiveBarColor
@@ -1138,7 +1143,7 @@ private fun HourlyBarCanvas(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            listOf("0h", "6h", "12h", "18h", "23h").forEach { label ->
+            listOf("6h", "12h", "18h", "0h", "5h").forEach { label ->
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
@@ -1230,9 +1235,10 @@ private fun RadialClockCanvas(
                 )
 
                 for (h in 0 until 24) {
+                    val bucket = (h - 6 + 24) % 24
                     val angleDeg = h * 15.0 - 90.0
                     val rad = Math.toRadians(angleDeg)
-                    val minutes = (summary.hourlyMillis.getOrNull(h) ?: 0L) / 60_000f
+                    val minutes = (summary.hourlyMillis.getOrNull(bucket) ?: 0L) / 60_000f
                     val len = (minutes / maxMinutes).coerceIn(0f, 1f) * maxBarR * radialAnim.value
                     val isSelected = selectedHour == h
 
@@ -1405,7 +1411,7 @@ private fun WeeklyTrendsCard(
 
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = if (isEnglish) "Wake-to-Sleep Window (0h–24h)" else "Khung giờ Thức – Ngủ 7 ngày (0h–24h)",
+                text = if (isEnglish) "Wake-to-Sleep Window (6am–6am)" else "Khung giờ Thức – Ngủ 7 ngày (6h–6h)",
                 style = MaterialTheme.typography.labelSmall,
                 color = DaySpaceTheme.colors.textSecondary
             )
