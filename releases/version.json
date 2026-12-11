@@ -1,6 +1,6 @@
 {
-  "versionCode": 71,
-  "versionName": "1.0.70",
-  "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Nâng cấp trình đọc ChatGPT/Gemini sang chế độ Trích xuất HTML sạch đồng bộ Dark/Light theme của Continental DM — hết hoàn toàn vệt mờ trắng, sidebar, tràn chữ lề phải, giật lag và tự cuộn xuống cuối"
+  "versionCode": 72,
+  "versionName": "1.0.71",
+  "apkFile": "Vanguard_Aim-debug.apk",
+  "changelog": "Fix ChatGPT/Gemini DOM Reader Mode extraction with pre-hide CSS, MutationObserver, and 4-tier selectors so login/disclaimer/composer/scroll-down UI are always stripped cleanly."
 }

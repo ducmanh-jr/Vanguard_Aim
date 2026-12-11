@@ -881,6 +881,18 @@ private fun InlineAiShareWebViewCard(
                                 webChromeClient = object : WebChromeClient() {
                                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                         loadProgress = newProgress
+                                        if (newProgress >= 75) {
+                                            injectCleanReaderMode(
+                                                webView = view,
+                                                isDark = isDark,
+                                                bgHex = bgHex,
+                                                surfaceHex = surfaceHex,
+                                                borderHex = borderHex,
+                                                textHex = textHex,
+                                                accentHex = accentHex,
+                                                isEnglish = isEnglish
+                                            )
+                                        }
                                     }
                                 }
                                 webViewClient = object : WebViewClient() {
@@ -1065,6 +1077,18 @@ private fun AiShareWebViewDialog(
                             webChromeClient = object : WebChromeClient() {
                                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                     loadProgress = newProgress
+                                    if (newProgress >= 75) {
+                                        injectCleanReaderMode(
+                                            webView = view,
+                                            isDark = isDark,
+                                            bgHex = bgHex,
+                                            surfaceHex = surfaceHex,
+                                            borderHex = borderHex,
+                                            textHex = textHex,
+                                            accentHex = accentHex,
+                                            isEnglish = isEnglish
+                                        )
+                                    }
                                 }
                             }
                             webViewClient = object : WebViewClient() {
@@ -1124,33 +1148,118 @@ private fun injectCleanReaderMode(
     val js = """
         (function() {
             if (window.__cdmExtracted) return;
+            if (!document.getElementById('cdm-pre-style') && document.head) {
+                var pre = document.createElement('style');
+                pre.id = 'cdm-pre-style';
+                pre.textContent =
+                    'html, body { background: $bgHex !important; color: $textHex !important; overflow-x: hidden !important; } ' +
+                    'header, nav, aside, form, footer, [data-testid*="composer"], [class*="bg-linear-to-t"], [class*="sticky"], [class*="fixed"] { display: none !important; opacity: 0 !important; pointer-events: none !important; }';
+                document.head.appendChild(pre);
+            }
+            if (window.__cdmWatching) return;
+            window.__cdmWatching = true;
             var attempts = 0;
+            var observer = null;
+
+            function cleanCloneHtml(contentNode) {
+                var clone = contentNode.cloneNode(true);
+                clone.querySelectorAll('button, svg, form, input, textarea, nav, header, footer, [aria-hidden="true"], [data-testid*="composer"], [class*="bg-linear-to-t"]').forEach(function(bad) {
+                    bad.remove();
+                });
+                return clone.innerHTML || '';
+            }
+
+            function isBoilerplate(txt) {
+                return /^(đây là bản sao|báo cáo hội thoại|this is a copy|report conversation|chatgpt có thể mắc lỗi|chatgpt can make mistakes|hỏi chatgpt|ask anything|đăng nhập|log in|sign up|bạn đã nói|you said)$/i.test(txt.trim());
+            }
+
+            function collectItems() {
+                var items = [];
+                var nodes = document.querySelectorAll('[data-message-author-role], user-query, model-response');
+                if (nodes && nodes.length > 0) {
+                    nodes.forEach(function(node) {
+                        var roleAttr = (node.getAttribute('data-message-author-role') || node.tagName || '').toLowerCase();
+                        var isUser = roleAttr === 'user' || roleAttr === 'user-query';
+                        var contentNode = node.querySelector('.markdown, .whitespace-pre-wrap, [class*="query-text"], [class*="model-response-text"]') || node;
+                        var html = cleanCloneHtml(contentNode);
+                        var plain = html.replace(/<[^>]*>/g, '').trim();
+                        if (plain.length > 0 && !isBoilerplate(plain)) {
+                            items.push({ isUser: isUser, html: html });
+                        }
+                    });
+                    if (items.length > 0) return items;
+                }
+
+                var turns = document.querySelectorAll('article, [data-testid^="conversation-turn"]');
+                if (turns && turns.length > 0) {
+                    turns.forEach(function(turn) {
+                        var isUser = !!turn.querySelector('[data-message-author-role="user"], .bg-token-message-surface');
+                        var contentNode = turn.querySelector('.markdown, .prose, .whitespace-pre-wrap') || turn;
+                        var html = cleanCloneHtml(contentNode);
+                        var plain = html.replace(/<[^>]*>/g, '').trim();
+                        if (plain.length > 0 && !isBoilerplate(plain)) {
+                            items.push({ isUser: isUser, html: html });
+                        }
+                    });
+                    if (items.length > 0) return items;
+                }
+
+                var mdNodes = document.querySelectorAll('main .markdown, main .prose, [role="main"] .markdown, [role="main"] .prose');
+                if (mdNodes && mdNodes.length > 0) {
+                    mdNodes.forEach(function(md) {
+                        var html = cleanCloneHtml(md);
+                        var plain = html.replace(/<[^>]*>/g, '').trim();
+                        if (plain.length > 0 && !isBoilerplate(plain)) {
+                            items.push({ isUser: false, html: html });
+                        }
+                    });
+                    if (items.length > 0) return items;
+                }
+
+                if (attempts >= 12) {
+                    var mainEl = document.querySelector('main, [role="main"]') || document.body;
+                    if (mainEl) {
+                        var clone = mainEl.cloneNode(true);
+                        clone.querySelectorAll('header, nav, aside, form, footer, button, svg, input, textarea, [role="dialog"], [data-testid*="composer"], [class*="bg-linear-to-t"], [class*="sticky"], [class*="fixed"]').forEach(function(bad) {
+                            bad.remove();
+                        });
+                        clone.querySelectorAll('p, div, span, a').forEach(function(el) {
+                            var t = (el.innerText || el.textContent || '').trim();
+                            if (t.length > 0 && t.length < 180 && (
+                                t.indexOf('Đây là bản sao của một cuộc trò chuyện') !== -1 ||
+                                t.indexOf('Báo cáo hội thoại') !== -1 ||
+                                t.indexOf('This is a copy of a conversation') !== -1 ||
+                                t.indexOf('Report conversation') !== -1 ||
+                                t.indexOf('ChatGPT có thể mắc lỗi') !== -1 ||
+                                t.indexOf('ChatGPT can make mistakes') !== -1 ||
+                                t === 'Đăng nhập' || t === 'Log in' || t === 'Sign up'
+                            )) {
+                                el.remove();
+                            }
+                        });
+                        var html = clone.innerHTML || '';
+                        if (html.replace(/<[^>]*>/g, '').trim().length > 20) {
+                            items.push({ isUser: false, html: html });
+                        }
+                    }
+                }
+                return items;
+            }
+
             function tryExtract() {
                 if (window.__cdmExtracted) return;
                 attempts++;
-                var nodes = document.querySelectorAll('[data-message-author-role], user-query, model-response');
-                if (!nodes || nodes.length === 0) {
-                    if (attempts < 16) {
-                        setTimeout(tryExtract, 250);
+                var items = collectItems();
+                if (!items || items.length === 0) {
+                    if (attempts < 40) {
+                        setTimeout(tryExtract, 300);
                     }
                     return;
                 }
                 window.__cdmExtracted = true;
-                var items = [];
-                nodes.forEach(function(node) {
-                    var roleAttr = (node.getAttribute('data-message-author-role') || node.tagName || '').toLowerCase();
-                    var isUser = roleAttr === 'user' || roleAttr === 'user-query';
-                    var contentNode = node.querySelector('.markdown, .whitespace-pre-wrap, [class*="query-text"], [class*="model-response-text"]') || node;
-                    var clone = contentNode.cloneNode(true);
-                    clone.querySelectorAll('button, svg, form, input, textarea, [aria-hidden="true"]').forEach(function(bad) {
-                        bad.remove();
-                    });
-                    var html = clone.innerHTML || '';
-                    if (html.replace(/<[^>]*>/g, '').trim().length > 0) {
-                        items.push({ isUser: isUser, html: html });
-                    }
-                });
-                if (items.length === 0) return;
+                if (observer) {
+                    try { observer.disconnect(); } catch (e) {}
+                }
 
                 var root = document.createElement('div');
                 root.id = 'cdm-clean-reader';
@@ -1189,6 +1298,16 @@ private fun injectCleanReaderMode(
                 document.body.innerHTML = '';
                 document.body.appendChild(root);
                 window.scrollTo(0, 0);
+                setTimeout(function() { window.scrollTo(0, 0); }, 250);
+            }
+
+            if (typeof MutationObserver !== 'undefined' && document.documentElement) {
+                observer = new MutationObserver(function() {
+                    if (!window.__cdmExtracted) {
+                        tryExtract();
+                    }
+                });
+                observer.observe(document.documentElement, { childList: true, subtree: true });
             }
             tryExtract();
         })();
