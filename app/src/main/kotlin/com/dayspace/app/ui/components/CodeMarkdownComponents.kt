@@ -793,6 +793,11 @@ private fun InlineAiShareWebViewCard(
                                 }
                             }
                             webViewClient = object : WebViewClient() {
+                                override fun onPageFinished(view: WebView?, finishedUrl: String?) {
+                                    super.onPageFinished(view, finishedUrl)
+                                    injectReaderModeScript(view)
+                                }
+
                                 override fun onReceivedError(
                                     view: WebView?,
                                     request: WebResourceRequest?,
@@ -967,6 +972,11 @@ private fun AiShareWebViewDialog(
                                 }
                             }
                             webViewClient = object : WebViewClient() {
+                                override fun onPageFinished(view: WebView?, finishedUrl: String?) {
+                                    super.onPageFinished(view, finishedUrl)
+                                    injectReaderModeScript(view)
+                                }
+
                                 override fun onReceivedError(
                                     view: WebView?,
                                     request: WebResourceRequest?,
@@ -988,4 +998,36 @@ private fun AiShareWebViewDialog(
             }
         }
     }
+}
+
+private fun injectReaderModeScript(webView: WebView?) {
+    if (webView == null) return
+    val js = """
+        (function() {
+            function cleanChrome() {
+                var styleId = 'cdm-reader-style';
+                if (!document.getElementById(styleId)) {
+                    var st = document.createElement('style');
+                    st.id = styleId;
+                    st.textContent = 'header, nav, form, footer, #prompt-textarea, [data-testid="composer-background"], [data-testid="login-button"], [data-testid="signup-button"] { display: none !important; }';
+                    (document.head || document.documentElement).appendChild(st);
+                }
+                document.querySelectorAll('header, nav, form, footer, [data-testid="composer-background"]').forEach(function(el) {
+                    el.style.setProperty('display', 'none', 'important');
+                });
+                document.querySelectorAll('button, a').forEach(function(el) {
+                    var t = (el.innerText || '').trim().toLowerCase();
+                    if (t === 'log in' || t === 'sign up' || t === 'sign in' || t === 'đăng nhập' || t === 'đăng ký' || t === 'sign up for free') {
+                        el.style.setProperty('display', 'none', 'important');
+                    }
+                });
+            }
+            cleanChrome();
+            if (!window.__cdmObserver && document.body) {
+                window.__cdmObserver = new MutationObserver(cleanChrome);
+                window.__cdmObserver.observe(document.body, { childList: true, subtree: true });
+            }
+        })();
+    """.trimIndent()
+    webView.evaluateJavascript(js, null)
 }
