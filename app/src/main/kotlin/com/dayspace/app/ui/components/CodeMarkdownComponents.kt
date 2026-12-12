@@ -1160,6 +1160,11 @@ private fun injectCleanReaderMode(
                 clone.querySelectorAll('button, svg, form, input, textarea, nav, header, footer, [aria-hidden="true"], [data-testid*="composer"], [class*="bg-linear-to-t"]').forEach(function(bad) {
                     bad.remove();
                 });
+                clone.querySelectorAll('div, span, section, figure, aside').forEach(function(el) {
+                    if (!el.querySelector('img, video, table, pre, code') && !(el.textContent || '').trim()) {
+                        el.remove();
+                    }
+                });
                 return clone.innerHTML || '';
             }
 
@@ -1308,6 +1313,7 @@ private fun injectCleanReaderMode(
                     '.cdm-badge.ai { color: $aiBadgeHex; } ' +
                     '.cdm-body > :first-child { margin-top: 0 !important; } ' +
                     '.cdm-body p { margin: 4px 0; } ' +
+                    '.cdm-body div:not(.cdm-source-chip):not(.cdm-turn) { border: none !important; box-shadow: none !important; } ' +
                     '.cdm-body ul, .cdm-body ol { padding-left: 18px; margin: 4px 0; } ' +
                     '.cdm-body li { margin: 2px 0; } ' +
                     '.cdm-body pre { background: $codeBgHex; padding: 8px 10px; border-radius: 8px; overflow-x: auto; font-size: 12.5px; } ' +
@@ -1326,8 +1332,17 @@ private fun injectCleanReaderMode(
                     var isSmall = (w > 0 && w <= 48) || (h > 0 && h <= 48) || (img.naturalWidth > 0 && img.naturalWidth <= 96 && img.naturalHeight <= 96);
                     if (inLink || isSmall || src.indexOf('favicon') !== -1 || src.indexOf('s2/favicons') !== -1 || src.indexOf('icon') !== -1) {
                         img.classList.add('cdm-favicon');
-                        var chip = img.closest('a, span, div');
-                        if (chip && (chip.tagName === 'A' || (chip.innerText || '').trim().length <= 40)) {
+                        var chip = img.parentElement;
+                        while (chip && chip.parentElement && chip.parentElement !== root && !chip.parentElement.classList.contains('cdm-body')) {
+                            var p = chip.parentElement;
+                            var pText = (p.innerText || p.textContent || '').trim();
+                            if (pText.length <= 45 && !p.querySelector('p, ul, ol, h1, h2, h3, h4, pre, table')) {
+                                chip = p;
+                            } else {
+                                break;
+                            }
+                        }
+                        if (chip && chip !== root && (chip.innerText || chip.textContent || '').trim().length <= 45) {
                             chip.classList.add('cdm-source-chip');
                         }
                     } else {
