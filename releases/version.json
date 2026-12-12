@@ -1,6 +1,6 @@
 {
-  "versionCode": 95,
-  "versionName": "1.0.94",
+  "versionCode": 96,
+  "versionName": "1.0.95",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Đồng bộ toàn bộ 3 hộp thoại tạo mới ở tab Kế hoạch (Mục tiêu, Thói quen, Sự kiện / Lịch) theo thiết kế rộng 2 bên chuẩn Fluent 2 với thẻ chọn phân loại & thời lượng dạng đáp án"
+  "changelog": "• Nâng cấp sơ đồ Thời gian sử dụng: hiển thị toàn bộ lịch sử (tới 30 ngày) cuộn ngang về bên trái, vẽ từng khoảng bật/tắt máy thực tế từ 6h sáng đến 6h sáng hôm sau kèm vùng nền dịu riêng sau 22h tối\n• Thêm thẻ Chi tiêu dự đoán sắp tới (dự báo cuối tháng, trung bình/ngày và danh sách khoản dự kiến với nút Đã chi 1 chạm)\n• Thêm thanh tìm kiếm nhanh & biểu đồ mini sparkline ngay trên thẻ tổng quan Không gian"
 }

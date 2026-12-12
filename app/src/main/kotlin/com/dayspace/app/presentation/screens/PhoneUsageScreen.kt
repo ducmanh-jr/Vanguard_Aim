@@ -26,7 +26,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -1359,11 +1363,27 @@ private fun WeeklyTrendsCard(
     val overColor = MaterialTheme.colorScheme.error
     val spanColor = MaterialTheme.colorScheme.primary
     val gridColor = DaySpaceTheme.colors.divider
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val nightBgColor = if (isDark) {
+        Color(0xFF818CF8).copy(alpha = 0.13f)
+    } else {
+        Color(0xFF4F46E5).copy(alpha = 0.07f)
+    }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(weekly.days.size) {
+        if (weekly.days.isNotEmpty()) {
+            listState.scrollToItem((weekly.days.size - 1).coerceAtLeast(0))
+        }
+    }
+
+    val chartHeight = 168.dp
+    val winBarHeight = 28.dp
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp)),
+            .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
         color = DaySpaceTheme.colors.surfaceSubtle
     ) {
@@ -1374,118 +1394,191 @@ private fun WeeklyTrendsCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isEnglish) "7-Day Rhythm & Goal Streak" else "Nhịp 7 ngày & Chuỗi mục tiêu",
+                    text = if (isEnglish) "Usage Rhythm History" else "Lịch sử nhịp sử dụng",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = DaySpaceTheme.colors.textPrimary
                 )
-                val metDays = weekly.days.count { it.totalMillis in 1..weekly.targetMillis }
+                val recent7 = weekly.days.takeLast(7)
+                val metDays = recent7.count { it.totalMillis in 1..weekly.targetMillis }
                 Text(
-                    text = if (isEnglish) "$metDays/7 under 4h" else "$metDays/7 ngày đạt (<4g)",
+                    text = if (isEnglish) "$metDays/${recent7.size} under 4h" else "$metDays/${recent7.size} ngày đạt (<4g)",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Medium,
                     color = goodColor
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Win-loss Sparkline (up = <= 4h target, down = > 4h)
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(34.dp)
-            ) {
-                val midY = size.height / 2f
-                drawLine(
-                    color = gridColor,
-                    start = Offset(0f, midY),
-                    end = Offset(size.width, midY),
-                    strokeWidth = 1.dp.toPx()
-                )
-                val slotW = size.width / weekly.days.size.coerceAtLeast(1)
-                val barW = (slotW * 0.36f).coerceAtMost(14.dp.toPx())
-
-                weekly.days.forEachIndexed { idx, day ->
-                    if (day.totalMillis > 0L) {
-                        val isWin = day.totalMillis <= weekly.targetMillis
-                        val x = idx * slotW + (slotW - barW) / 2f
-                        val h = 12.dp.toPx()
-                        drawRoundRect(
-                            color = if (isWin) goodColor else overColor,
-                            topLeft = Offset(x, if (isWin) midY - h else midY),
-                            size = Size(barW, h),
-                            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = if (isEnglish) "Wake-to-Sleep Window (6am–6am)" else "Khung giờ Thức – Ngủ 7 ngày (6h–6h)",
-                style = MaterialTheme.typography.labelSmall,
-                color = DaySpaceTheme.colors.textSecondary
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // 7-day Span Chart (floating vertical bars from wakeHour to sleepHour)
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(104.dp)
-            ) {
-                val slotW = size.width / weekly.days.size.coerceAtLeast(1)
-                val barW = (slotW * 0.34f).coerceAtMost(14.dp.toPx())
-
-                // Horizontal lines for 6h, 12h, 18h
-                listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
-                    drawLine(
-                        color = gridColor.copy(alpha = 0.6f),
-                        start = Offset(0f, size.height * frac),
-                        end = Offset(size.width, size.height * frac),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                }
-
-                weekly.days.forEachIndexed { idx, day ->
-                    val wake = day.wakeHourFloat
-                    val sleep = day.sleepHourFloat
-                    val x = idx * slotW + (slotW - barW) / 2f
-                    val isSelected = day.dayOffset == selectedDayOffset
-
-                    if (wake != null && sleep != null && sleep >= wake) {
-                        val topY = (wake / 24f).coerceIn(0f, 1f) * size.height
-                        val bottomY = (sleep / 24f).coerceIn(0f, 1f) * size.height
-                        val spanH = (bottomY - topY).coerceAtLeast(6.dp.toPx())
-
-                        drawRoundRect(
-                            color = if (isSelected) spanColor else spanColor.copy(alpha = 0.52f),
-                            topLeft = Offset(x, topY),
-                            size = Size(barW, spanH),
-                            cornerRadius = CornerRadius(barW / 2f, barW / 2f)
-                        )
-                    }
-                }
-            }
-
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                weekly.days.forEach { day ->
-                    val isSelected = day.dayOffset == selectedDayOffset
-                    Text(
-                        text = day.shortLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.textSecondary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { onSelectDayOffset(day.dayOffset) }
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
+                Text(
+                    text = if (isEnglish) {
+                        "Screen-on blocks (6am–6am) · Swipe left for history"
+                    } else {
+                        "Khoảng bật – tắt máy (6h–6h) · Kéo sang trái xem lịch sử"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DaySpaceTheme.colors.textSecondary
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(modifier = Modifier.fillMaxWidth()) {
+                // Fixed Y-axis time labels on the left (6h -> 6h next day)
+                Column(
+                    modifier = Modifier.width(30.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Spacer(modifier = Modifier.height(winBarHeight + 6.dp))
+                    Box(modifier = Modifier.height(chartHeight)) {
+                        val timeMarkers = listOf(
+                            0f to "6h",
+                            0.25f to "12h",
+                            0.50f to "18h",
+                            (16f / 24f) to "22h",
+                            0.75f to "0h",
+                            1.0f to "6h"
+                        )
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            // Render 6h, 12h, 18h, 22h, 0h, 6h aligned cleanly
+                            Text("6h", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = DaySpaceTheme.colors.textSecondary)
+                            Text("12h", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = DaySpaceTheme.colors.textSecondary)
+                            Text("18h", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = DaySpaceTheme.colors.textSecondary)
+                            Text("22h", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF6366F1))
+                            Text("0h", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = DaySpaceTheme.colors.textSecondary)
+                            Text("6h", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = DaySpaceTheme.colors.textSecondary)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                // Horizontally scrollable day columns (oldest on left -> Today on right)
+                LazyRow(
+                    state = listState,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(weekly.days, key = { it.dayOffset }) { day ->
+                        val isSelected = day.dayOffset == selectedDayOffset
+                        Column(
+                            modifier = Modifier
+                                .width(44.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onSelectDayOffset(day.dayOffset) },
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            // Mini win/loss bar above timeline
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(winBarHeight)
+                            ) {
+                                val midY = size.height / 2f
+                                drawLine(
+                                    color = gridColor.copy(alpha = 0.65f),
+                                    start = Offset(0f, midY),
+                                    end = Offset(size.width, midY),
+                                    strokeWidth = 0.75.dp.toPx()
+                                )
+                                if (day.totalMillis > 0L) {
+                                    val isWin = day.totalMillis <= weekly.targetMillis
+                                    val barW = 12.dp.toPx()
+                                    val x = (size.width - barW) / 2f
+                                    val h = 10.dp.toPx()
+                                    drawRoundRect(
+                                        color = if (isWin) goodColor else overColor,
+                                        topLeft = Offset(x, if (isWin) midY - h else midY),
+                                        size = Size(barW, h),
+                                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            // 6h -> 6h vertical screen-on/off column with night-zone tint after 22:00
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(chartHeight)
+                            ) {
+                                val nightTopY = size.height * (16f / 24f) // 22:00 (10 PM)
+                                // Subtle background tint after 22:00 (not changing column bar color)
+                                drawRect(
+                                    color = nightBgColor,
+                                    topLeft = Offset(0f, nightTopY),
+                                    size = Size(size.width, size.height - nightTopY)
+                                )
+
+                                // Grid lines at 6h, 12h, 18h, 0h, 6h
+                                listOf(0f, 0.25f, 0.50f, 0.75f, 1f).forEach { frac ->
+                                    val y = size.height * frac
+                                    drawLine(
+                                        color = gridColor.copy(alpha = 0.55f),
+                                        start = Offset(0f, y),
+                                        end = Offset(size.width, y),
+                                        strokeWidth = 0.75.dp.toPx()
+                                    )
+                                }
+                                // 22:00 marker line
+                                drawLine(
+                                    color = Color(0xFF6366F1).copy(alpha = 0.35f),
+                                    start = Offset(0f, nightTopY),
+                                    end = Offset(size.width, nightTopY),
+                                    strokeWidth = 1.dp.toPx()
+                                )
+
+                                val barW = 12.dp.toPx()
+                                val x = (size.width - barW) / 2f
+                                val activeColor = if (isSelected) spanColor else spanColor.copy(alpha = 0.62f)
+
+                                if (day.activeIntervals.isNotEmpty()) {
+                                    day.activeIntervals.forEach { interval ->
+                                        val topY = (interval.startHourOffset / 24f).coerceIn(0f, 1f) * size.height
+                                        val bottomY = (interval.endHourOffset / 24f).coerceIn(0f, 1f) * size.height
+                                        val segH = (bottomY - topY).coerceAtLeast(3.dp.toPx())
+                                        drawRoundRect(
+                                            color = activeColor,
+                                            topLeft = Offset(x, topY),
+                                            size = Size(barW, segH),
+                                            cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                                        )
+                                    }
+                                } else {
+                                    val wake = day.wakeHourFloat
+                                    val sleep = day.sleepHourFloat
+                                    if (wake != null && sleep != null && sleep >= wake) {
+                                        val topY = (wake / 24f).coerceIn(0f, 1f) * size.height
+                                        val bottomY = (sleep / 24f).coerceIn(0f, 1f) * size.height
+                                        val spanH = (bottomY - topY).coerceAtLeast(5.dp.toPx())
+                                        drawRoundRect(
+                                            color = activeColor,
+                                            topLeft = Offset(x, topY),
+                                            size = Size(barW, spanH),
+                                            cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = day.shortLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.textSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -60,12 +60,18 @@ data class AppUsageItem(
     val sharePercent: Int
 )
 
+data class ActiveHourInterval(
+    val startHourOffset: Float,
+    val endHourOffset: Float
+)
+
 data class DailySpanEntry(
     val dayOffset: Int,
     val shortLabel: String,
     val totalMillis: Long,
     val wakeHourFloat: Float?,
     val sleepHourFloat: Float?,
+    val activeIntervals: List<ActiveHourInterval> = emptyList(),
     val evaluation: UsageEvaluation
 )
 
@@ -87,7 +93,8 @@ data class DailyUsageSummary(
     val wakeUpTimeMillis: Long? = null,
     val sleepTimeMillis: Long? = null,
     val prevNightSleepMillis: Long? = null,
-    val estimatedNightRestMillis: Long? = null
+    val estimatedNightRestMillis: Long? = null,
+    val activeIntervals: List<ActiveHourInterval> = emptyList()
 )
 
 object PhoneUsageAggregator {
@@ -116,6 +123,7 @@ object PhoneUsageAggregator {
         val totalByPkg = mutableMapOf<String, Long>()
         val launchesByPkg = mutableMapOf<String, Int>()
         val hourlyMillis = LongArray(24)
+        val rawActiveSpans = mutableListOf<Pair<Long, Long>>()
 
         fun recordSession(pkg: String, rawStart: Long, rawEnd: Long) {
             if (pkg in excludedPackages) return
@@ -125,6 +133,9 @@ object PhoneUsageAggregator {
 
             val duration = clampedEnd - clampedStart
             totalByPkg[pkg] = (totalByPkg[pkg] ?: 0L) + duration
+            if (duration >= MIN_MEANINGFUL_APP_MS) {
+                rawActiveSpans += clampedStart to clampedEnd
+            }
             distributeAcrossHours(
                 startMillis = clampedStart,
                 endMillis = clampedEnd,
@@ -215,6 +226,11 @@ object PhoneUsageAggregator {
             zoneId = zoneId
         )
 
+        val mergedIntervals = mergeActiveIntervals(
+            spans = rawActiveSpans,
+            dayStartMillis = dayStartMillis
+        )
+
         return DailyUsageSummary(
             dateLabel = dateLabel,
             dayOffset = dayOffset,
@@ -228,8 +244,37 @@ object PhoneUsageAggregator {
             wakeUpTimeMillis = wakeSleep.wakeUpTimeMillis,
             sleepTimeMillis = wakeSleep.sleepTimeMillis,
             prevNightSleepMillis = wakeSleep.prevNightSleepMillis,
-            estimatedNightRestMillis = wakeSleep.estimatedNightRestMillis
+            estimatedNightRestMillis = wakeSleep.estimatedNightRestMillis,
+            activeIntervals = mergedIntervals
         )
+    }
+
+    private fun mergeActiveIntervals(
+        spans: List<Pair<Long, Long>>,
+        dayStartMillis: Long
+    ): List<ActiveHourInterval> {
+        if (spans.isEmpty()) return emptyList()
+        val sorted = spans.sortedBy { it.first }
+        val mergeGapMs = 6 * 60_000L // merge brief <6m screen-off pauses into one clean block
+        val merged = mutableListOf<Pair<Long, Long>>()
+        var curStart = sorted[0].first
+        var curEnd = sorted[0].second
+        for (i in 1 until sorted.size) {
+            val (s, e) = sorted[i]
+            if (s <= curEnd + mergeGapMs) {
+                if (e > curEnd) curEnd = e
+            } else {
+                merged += curStart to curEnd
+                curStart = s
+                curEnd = e
+            }
+        }
+        merged += curStart to curEnd
+        return merged.map { (s, e) ->
+            val startH = ((s - dayStartMillis) / 3_600_000.0).toFloat().coerceIn(0f, 24f)
+            val endH = ((e - dayStartMillis) / 3_600_000.0).toFloat().coerceIn(startH, 24f)
+            ActiveHourInterval(startHourOffset = startH, endHourOffset = endH)
+        }
     }
 
     private data class WakeSleepResult(

@@ -131,6 +131,7 @@ fun FilesScreen(
     onDeleteExpense: (ExpenseEntity) -> Unit,
     onStartFocusTask: (TaskEntity) -> Unit = {},
     onCopyDailyStandup: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var sortAsc by remember { mutableStateOf(false) }
@@ -226,7 +227,8 @@ fun FilesScreen(
                     onNavigatePlans = onNavigatePlans,
                     onOpenJournalToday = onOpenJournalToday,
                     onOpenJournal = onOpenJournal,
-                    onToggleTaskDone = onToggleTaskDone
+                    onToggleTaskDone = onToggleTaskDone,
+                    onOpenSearch = onOpenSearch
                 )
             }
 
@@ -406,13 +408,23 @@ fun FilesScreen(
 
                 val monthList = remember(state.expenses, currentMonth, zoneId) {
                     state.expenses.filter { exp ->
-                        YearMonth.from(Instant.ofEpochMilli(exp.dateMillis).atZone(zoneId).toLocalDate()) == currentMonth
+                        !exp.note.startsWith("[PLANNED]") &&
+                            YearMonth.from(Instant.ofEpochMilli(exp.dateMillis).atZone(zoneId).toLocalDate()) == currentMonth
                     }
                 }
+                val plannedExpenses = remember(state.expenses) {
+                    state.expenses.filter { it.note.startsWith("[PLANNED]") }
+                        .sortedByDescending { it.createdAt }
+                }
+                val totalPlanned = remember(plannedExpenses) { plannedExpenses.sumOf { it.amount } }
                 val totalExpense = remember(monthList) { monthList.filter { !it.isIncome }.sumOf { it.amount } }
                 val totalIncome = remember(monthList) { monthList.filter { it.isIncome }.sumOf { it.amount } }
                 val balance = totalIncome - totalExpense
                 val spendRatio = if (totalIncome > 0.0) (totalExpense / totalIncome).toFloat().coerceIn(0f, 1f) else if (totalExpense > 0.0) 1f else 0f
+                val todayOfMonth = remember { java.time.LocalDate.now().dayOfMonth.coerceAtLeast(1) }
+                val daysInMonth = remember(currentMonth) { currentMonth.lengthOfMonth() }
+                val avgDailySpend = totalExpense / todayOfMonth
+                val projectedMonthTotal = (avgDailySpend * daysInMonth) + totalPlanned
 
                 val categoryBreakdown = remember(monthList) {
                     monthList
@@ -424,10 +436,11 @@ fun FilesScreen(
                 }
 
                 val filteredExpenses = remember(state.expenses, expenseFilter, sortAsc) {
+                    val actualOnly = state.expenses.filter { !it.note.startsWith("[PLANNED]") }
                     val base = when (expenseFilter) {
-                        "EXPENSE" -> state.expenses.filter { !it.isIncome }
-                        "INCOME" -> state.expenses.filter { it.isIncome }
-                        else -> state.expenses
+                        "EXPENSE" -> actualOnly.filter { !it.isIncome }
+                        "INCOME" -> actualOnly.filter { it.isIncome }
+                        else -> actualOnly
                     }
                     if (sortAsc) base.sortedBy { it.title.lowercase() }
                     else base.sortedByDescending { it.dateMillis }
@@ -550,6 +563,140 @@ fun FilesScreen(
                                     progress = spendRatio,
                                     color = if (spendRatio > 0.85f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                                 )
+                            }
+                        }
+                    }
+
+                    // Upcoming & Projected Spending Card
+                    item(key = "expense_forecast") {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .border(0.5.dp, DaySpaceTheme.colors.divider.copy(alpha = 0.75f), RoundedCornerShape(16.dp)),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isEn) "Projected & Upcoming" else "Chi tiêu dự đoán sắp tới",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = DaySpaceTheme.colors.textPrimary
+                                        )
+                                        Text(
+                                            text = if (isEn) {
+                                                "Est. month-end: ~${nf.format(projectedMonthTotal.toLong())}đ · Avg ${nf.format(avgDailySpend.toLong())}đ/day"
+                                            } else {
+                                                "Dự kiến cuối tháng: ~${nf.format(projectedMonthTotal.toLong())}đ · TB ${nf.format(avgDailySpend.toLong())}đ/ngày"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                            color = if (totalIncome > 0.0 && projectedMonthTotal > totalIncome) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                DaySpaceTheme.colors.textSecondary
+                                            }
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable {
+                                                editingExpense = ExpenseEntity(
+                                                    id = 0L,
+                                                    title = "",
+                                                    amount = 0.0,
+                                                    isIncome = false,
+                                                    category = if (isEn) "Bills" else "Hóa đơn",
+                                                    note = "[PLANNED]"
+                                                )
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(14.dp))
+                                            Text(
+                                                text = if (isEn) "Plan" else "Dự kiến",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (plannedExpenses.isNotEmpty()) {
+                                    HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                                    plannedExpenses.forEach { planned ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { editingExpense = planned }
+                                                .padding(vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = planned.title,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = DaySpaceTheme.colors.textPrimary
+                                                )
+                                                Text(
+                                                    text = "${planned.category} · ${nf.format(planned.amount)}đ",
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                                    color = DaySpaceTheme.colors.textSecondary
+                                                )
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = DaySpaceTheme.colors.success.copy(alpha = 0.14f),
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .clickable {
+                                                            onSaveExpense(
+                                                                planned.copy(
+                                                                    note = planned.note.removePrefix("[PLANNED]").trim(),
+                                                                    dateMillis = System.currentTimeMillis()
+                                                                )
+                                                            )
+                                                        }
+                                                ) {
+                                                    Text(
+                                                        text = if (isEn) "Paid" else "Đã chi",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = DaySpaceTheme.colors.success,
+                                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { deleteConfirmExpense = planned },
+                                                    modifier = Modifier.size(26.dp)
+                                                ) {
+                                                    Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(15.dp), tint = DaySpaceTheme.colors.textSecondary)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1151,10 +1298,10 @@ fun FilesScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (exp.id == 0L) {
-                                if (isEn) "New transaction" else "Ghi chép thu / chi"
-                            } else {
-                                if (isEn) "Edit transaction" else "Chỉnh sửa giao dịch"
+                            text = when {
+                                exp.note.startsWith("[PLANNED]") -> if (isEn) "Upcoming planned expense" else "Khoản chi dự kiến sắp tới"
+                                exp.id == 0L -> if (isEn) "New transaction" else "Ghi chép thu / chi"
+                                else -> if (isEn) "Edit transaction" else "Chỉnh sửa giao dịch"
                             },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,

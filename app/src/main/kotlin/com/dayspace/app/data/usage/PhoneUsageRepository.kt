@@ -164,14 +164,15 @@ object PhoneUsageRepository {
         val nowZoned = ZonedDateTime.now(zoneId)
         val logicalToday = if (nowZoned.hour < 6) nowZoned.toLocalDate().minusDays(1) else nowZoned.toLocalDate()
         val locale = if (isEnglish) Locale.ENGLISH else Locale.forLanguageTag("vi-VN")
-        val entries = (6 downTo 0).map { offset ->
+        val dateFmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM")
+        val rawEntries = (29 downTo 0).map { offset ->
             async {
                 val daily = loadDailyUsage(context, offset, isEnglish)
                 val date = logicalToday.minusDays(offset.toLong())
-                val shortLabel = if (offset == 0) {
-                    if (isEnglish) "Today" else "Nay"
-                } else {
-                    date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+                val shortLabel = when {
+                    offset == 0 -> if (isEnglish) "Today" else "Nay"
+                    offset < 7 -> date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+                    else -> date.format(dateFmt)
                 }
                 // Hours elapsed since 06:00 AM (0f..24f) so post-midnight hours render cleanly at the end of the day
                 val wakeHour = daily.wakeUpTimeMillis?.let { ms ->
@@ -188,11 +189,17 @@ object PhoneUsageRepository {
                     totalMillis = daily.totalMillis,
                     wakeHourFloat = wakeHour,
                     sleepHourFloat = sleepHour,
+                    activeIntervals = daily.activeIntervals,
                     evaluation = daily.evaluation
                 )
             }
         }.awaitAll()
-        WeeklyUsageSummary(days = entries)
+
+        // Trim leading empty days beyond the most recent 7 days so history starts where data exists
+        val firstActiveIdx = rawEntries.indexOfFirst { it.totalMillis > 0L || it.activeIntervals.isNotEmpty() }
+        val minKeepStart = (rawEntries.size - 7).coerceAtLeast(0)
+        val startIdx = if (firstActiveIdx >= 0) minOf(firstActiveIdx, minKeepStart) else minKeepStart
+        WeeklyUsageSummary(days = rawEntries.subList(startIdx, rawEntries.size))
     }
 
     fun loadAppIconBitmap(context: Context, packageName: String): ImageBitmap? {

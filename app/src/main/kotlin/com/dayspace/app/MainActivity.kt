@@ -666,6 +666,7 @@ private fun DaySpaceUnlockedContent(
                                     onSaveExpense = { viewModel.saveExpense(it) },
                                     onDeleteExpense = { viewModel.deleteExpense(it) },
                                     onStartFocusTask = { task -> viewModel.startFocusSession(task, 25, false) },
+                                    onOpenSearch = { viewModel.setSearchActive(true) },
                                     onCopyDailyStandup = {
                                         val md = buildDailyStandupMarkdown(
                                             dateKey = LocalDate.now().toString(),

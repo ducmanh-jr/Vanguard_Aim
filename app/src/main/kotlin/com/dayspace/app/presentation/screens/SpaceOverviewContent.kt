@@ -1,5 +1,6 @@
 package com.dayspace.app.presentation.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DeveloperBoard
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +45,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -78,7 +83,8 @@ fun SpaceOverviewContent(
     onNavigatePlans: () -> Unit = {},
     onOpenJournalToday: () -> Unit,
     onOpenJournal: (DailyJournalEntity) -> Unit = {},
-    onToggleTaskDone: (TaskEntity) -> Unit = {}
+    onToggleTaskDone: (TaskEntity) -> Unit = {},
+    onOpenSearch: () -> Unit = {}
 ) {
     val isEn = state.isEnglish
     val context = LocalContext.current
@@ -113,9 +119,28 @@ fun SpaceOverviewContent(
 
     val monthExpenses = remember(state.expenses, currentMonth, zoneId) {
         state.expenses.filter { exp ->
+            if (exp.note.startsWith("[PLANNED]")) return@filter false
             val ym = YearMonth.from(Instant.ofEpochMilli(exp.dateMillis).atZone(zoneId).toLocalDate())
             ym == currentMonth
         }
+    }
+    val expenseSparkBars = remember(state.expenses, zoneId) {
+        val todayDate = LocalDate.now()
+        val dailySums = (6 downTo 0).map { offset ->
+            val d = todayDate.minusDays(offset.toLong())
+            state.expenses
+                .filter { !it.isIncome && !it.note.startsWith("[PLANNED]") && Instant.ofEpochMilli(it.dateMillis).atZone(zoneId).toLocalDate() == d }
+                .sumOf { it.amount }
+                .toFloat()
+        }
+        val maxVal = (dailySums.maxOrNull() ?: 0f).coerceAtLeast(1f)
+        dailySums.map { (it / maxVal).coerceIn(0.08f, 1f) }
+    }
+    val usageSparkBars = remember(todayUsage) {
+        val raw = todayUsage?.hourlyMillis ?: List(24) { 0L }
+        val chunked = raw.chunked(3).take(8).map { it.sum().toFloat() }
+        val maxVal = (chunked.maxOrNull() ?: 0f).coerceAtLeast(1f)
+        if (chunked.isEmpty()) List(7) { 0.1f } else chunked.map { (it / maxVal).coerceIn(0.08f, 1f) }
     }
     val monthSpent = remember(monthExpenses) { monthExpenses.filter { !it.isIncome }.sumOf { it.amount } }
     val monthIncome = remember(monthExpenses) { monthExpenses.filter { it.isIncome }.sumOf { it.amount } }
@@ -128,6 +153,40 @@ fun SpaceOverviewContent(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)
     ) {
+        // Quick Search Pill
+        item(key = "space_search_pill") {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = DaySpaceTheme.colors.surfaceSubtle,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .border(0.5.dp, DaySpaceTheme.colors.divider.copy(alpha = 0.75f), RoundedCornerShape(22.dp))
+                    .clickable(onClick = onOpenSearch)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = DaySpaceTheme.colors.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (isEn) "Search notes, journals, expenses, code..." else "Tìm ghi chú, nhật ký, chi tiêu, code...",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DaySpaceTheme.colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
         // Quick Glance Summary Strip (Monthly Spend + Today's Screen Time)
         item(key = "space_glance") {
             StaggeredItemReveal(index = 0) {
@@ -147,6 +206,7 @@ fun SpaceOverviewContent(
                             if (isEn) "${monthExpenses.size} entries" else "${monthExpenses.size} giao dịch"
                         },
                         accentColor = MaterialTheme.colorScheme.primary,
+                        sparkBars = expenseSparkBars,
                         onClick = { onOpenFolder(UtilityFolderType.EXPENSES) },
                         modifier = Modifier.weight(1f)
                     )
@@ -164,6 +224,7 @@ fun SpaceOverviewContent(
                             if (isEn) "Usage access" else "Quyền thống kê"
                         },
                         accentColor = Color(0xFF0EA5E9),
+                        sparkBars = if (hasUsagePerm) usageSparkBars else emptyList(),
                         onClick = {
                             if (hasUsagePerm) {
                                 onOpenFolder(UtilityFolderType.SCREEN_TIME)
@@ -303,6 +364,7 @@ private fun SpaceGlanceTile(
     value: String,
     subtitle: String,
     accentColor: Color,
+    sparkBars: List<Float> = emptyList(),
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -346,14 +408,40 @@ private fun SpaceGlanceTile(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.Bold,
-                color = DaySpaceTheme.colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Bold,
+                    color = DaySpaceTheme.colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (sparkBars.isNotEmpty()) {
+                    Canvas(
+                        modifier = Modifier
+                            .width(42.dp)
+                            .height(18.dp)
+                    ) {
+                        val gap = 2.dp.toPx()
+                        val barW = ((size.width - gap * (sparkBars.size - 1)) / sparkBars.size).coerceAtLeast(2f)
+                        sparkBars.forEachIndexed { i, frac ->
+                            val barH = (size.height * frac).coerceAtLeast(2.dp.toPx())
+                            drawRoundRect(
+                                color = if (i == sparkBars.lastIndex) accentColor else accentColor.copy(alpha = 0.35f),
+                                topLeft = Offset(i * (barW + gap), size.height - barH),
+                                size = Size(barW, barH),
+                                cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+                            )
+                        }
+                    }
+                }
+            }
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
