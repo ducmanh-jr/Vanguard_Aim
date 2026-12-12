@@ -34,11 +34,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,6 +56,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -388,11 +391,18 @@ fun buildProseWithInlineCodeAndLinks(
     }
 }
 
+private fun isAsciiDiagram(code: String): Boolean {
+    val boxChars = charArrayOf('┌', '┐', '└', '┘', '│', '─', '├', '┤', '┬', '┴', '┼', '╔', '╗', '╚', '╝', '║', '═', '▼', '▲')
+    if (code.any { it in boxChars }) return true
+    return code.contains("+---") && code.contains("|")
+}
+
 @Composable
 fun CodeBlockCard(
     language: String,
     code: String,
     isEnglish: Boolean,
+    maxPreviewLines: Int = Int.MAX_VALUE,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -400,9 +410,30 @@ fun CodeBlockCard(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val cardBg = if (isDark) Color(0xFF161B22) else Color(0xFFF6F8FA)
     val headerBg = if (isDark) Color(0xFF21262D) else Color(0xFFEFF2F5)
-    val highlighted = remember(code, language, isDark) {
-        highlightCodeSnippet(code, language, isDark)
+    val isDiagram = remember(code) { isAsciiDiagram(code) }
+    var showFullscreenDiagram by remember { mutableStateOf(false) }
+
+    val displayCode = remember(code, maxPreviewLines) {
+        if (maxPreviewLines < Int.MAX_VALUE) {
+            val all = code.lines()
+            if (all.size > maxPreviewLines) all.take(maxPreviewLines).joinToString("\n") + "\n..." else code
+        } else {
+            code
+        }
     }
+    val highlighted = remember(displayCode, language, isDark, isDiagram) {
+        if (isDiagram) AnnotatedString(displayCode) else highlightCodeSnippet(displayCode, language, isDark)
+    }
+    val maxLineCols = remember(displayCode) { displayCode.lines().maxOfOrNull { it.length } ?: 40 }
+    val codeFontSize = remember(isDiagram, maxLineCols) {
+        when {
+            isDiagram && maxLineCols > 60 -> 8.5.sp
+            isDiagram && maxLineCols > 42 -> 9.5.sp
+            isDiagram -> 10.5.sp
+            else -> 12.sp
+        }
+    }
+    val codeLineHeight = remember(codeFontSize) { (codeFontSize.value * 1.38f).sp }
 
     Surface(
         shape = RoundedCornerShape(10.dp),
@@ -420,37 +451,157 @@ fun CodeBlockCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = language.uppercase(),
+                    text = if (isDiagram) (if (isEnglish) "DIAGRAM" else "SƠ ĐỒ") else language.uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
-                    color = DaySpaceTheme.colors.textSecondary
+                    color = if (isDiagram) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.textSecondary
                 )
-                AnimatedCopyActionButton(
-                    isEnglish = isEnglish,
-                    onCopy = {
-                        clipboard.setText(AnnotatedString(code))
-                        Toast.makeText(
-                            context,
-                            if (isEnglish) "Copied code" else "Đã sao chép code",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isDiagram) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { showFullscreenDiagram = true }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.OpenInFull,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (isEnglish) "Expand" else "Phóng to",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
-                )
+                    AnimatedCopyActionButton(
+                        isEnglish = isEnglish,
+                        onCopy = {
+                            clipboard.setText(AnnotatedString(code))
+                            Toast.makeText(
+                                context,
+                                if (isEnglish) "Copied code" else "Đã sao chép code",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    )
+                }
             }
             HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
-            Text(
-                text = highlighted,
-                style = TextStyle(
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp
-                ),
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(12.dp)
-            )
+            ) {
+                Text(
+                    text = highlighted,
+                    softWrap = false,
+                    style = TextStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = codeFontSize,
+                        lineHeight = codeLineHeight,
+                        color = if (isDark) Color(0xFFE6EDF3) else Color(0xFF1F2328)
+                    ),
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+    }
+
+    if (showFullscreenDiagram) {
+        var zoomSp by remember { mutableFloatStateOf(11f) }
+        Dialog(
+            onDismissRequest = { showFullscreenDiagram = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                color = cardBg,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(headerBg)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (isEnglish) "Diagram Viewer" else "Xem sơ đồ chi tiết",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = DaySpaceTheme.colors.textPrimary
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { zoomSp = (zoomSp - 1.5f).coerceAtLeast(6.5f) }
+                            ) {
+                                Text(
+                                    text = "A-",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { zoomSp = (zoomSp + 1.5f).coerceAtMost(18f) }
+                            ) {
+                                Text(
+                                    text = "A+",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                            IconButton(onClick = { showFullscreenDiagram = false }) {
+                                Icon(Icons.Filled.Close, contentDescription = null)
+                            }
+                        }
+                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .horizontalScroll(rememberScrollState())
+                            .padding(14.dp)
+                    ) {
+                        Text(
+                            text = code,
+                            softWrap = false,
+                            style = TextStyle(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = zoomSp.sp,
+                                lineHeight = (zoomSp * 1.38f).sp,
+                                color = if (isDark) Color(0xFFE6EDF3) else Color(0xFF1F2328)
+                            )
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -640,11 +791,16 @@ fun MarkdownAndChatGptText(
     val shareUrl = remember(text) { ChatGptShareImporter.extractShareUrl(text) }
     var isMarkdownExpanded by remember(text) { mutableStateOf(false) }
     val totalLineCount = remember(text) { text.lines().size }
-    val isLongMarkdown = totalLineCount > 10 || blocks.size > 3
-    val visibleBlocks = if (isLongMarkdown && !isMarkdownExpanded) blocks.take(2) else blocks
+    val isLongMarkdown = totalLineCount > 7 || blocks.size > 1 || text.length > 320
+    val visibleBlocks = if (isLongMarkdown && !isMarkdownExpanded) blocks.take(1) else blocks
 
     @Composable
-    fun InlineRichLine(raw: String, lineStyle: TextStyle = style, lineColor: Color = color) {
+    fun InlineRichLine(
+        raw: String,
+        lineStyle: TextStyle = style,
+        lineColor: Color = color,
+        maxLines: Int = Int.MAX_VALUE
+    ) {
         val annotated = remember(raw, linkColor, inlineCodeBg, lineColor) {
             buildMarkdownInlineAnnotated(raw, linkColor, inlineCodeBg, lineColor)
         }
@@ -653,6 +809,8 @@ fun MarkdownAndChatGptText(
             text = annotated,
             style = lineStyle,
             color = lineColor,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
             onTextLayout = { layoutResult = it },
             modifier = Modifier.pointerInput(annotated) {
                 awaitEachGesture {
@@ -696,13 +854,14 @@ fun MarkdownAndChatGptText(
                     CodeBlockCard(
                         language = block.language,
                         code = block.code,
-                        isEnglish = isEnglish
+                        isEnglish = isEnglish,
+                        maxPreviewLines = if (isLongMarkdown && !isMarkdownExpanded) 6 else Int.MAX_VALUE
                     )
                 }
                 is RichTextBlock.Prose -> {
                     val allLines = block.text.lines()
-                    val lines = if (isLongMarkdown && !isMarkdownExpanded && blockIdx == visibleBlocks.lastIndex && allLines.size > 8) {
-                        allLines.take(8)
+                    val lines = if (isLongMarkdown && !isMarkdownExpanded) {
+                        allLines.filter { it.isNotBlank() }.take(5)
                     } else {
                         allLines
                     }
@@ -853,7 +1012,10 @@ fun MarkdownAndChatGptText(
                                     trimmed.startsWith("- ") || trimmed.startsWith("* ") -> "• ${trimmed.drop(2)}"
                                     else -> line
                                 }
-                                InlineRichLine(displayLine)
+                                InlineRichLine(
+                                    raw = displayLine,
+                                    maxLines = if (isLongMarkdown && !isMarkdownExpanded) 3 else Int.MAX_VALUE
+                                )
                                 idx++
                             }
                             else -> idx++
