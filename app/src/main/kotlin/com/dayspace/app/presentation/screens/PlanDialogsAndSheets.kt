@@ -2,8 +2,11 @@ package com.dayspace.app.presentation.screens
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -11,10 +14,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -58,9 +63,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.dayspace.app.data.database.CalendarEventEntity
 import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.HabitEntity
@@ -353,243 +361,375 @@ fun PlanGoalEditorDialog(
         }
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                when {
-                    initialGoal != null && initialGoal.id > 0L && isEnglish -> "Update plan"
-                    initialGoal != null && initialGoal.id > 0L -> "Cập nhật kế hoạch"
-                    isEnglish -> "New plan"
-                    else -> "Tạo kế hoạch mới"
-                }
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(if (isEnglish) "Plan title" else "Tên kế hoạch / mục tiêu") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = desc,
-                    onValueChange = { desc = it },
-                    label = { Text(if (isEnglish) "Description" else "Mô tả") },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    text = if (isEnglish) "Timeframe" else "Phạm vi thời gian",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DaySpaceTheme.colors.textSecondary
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GoalScope.entries.forEach { s ->
-                        FilterChip(
-                            selected = scope == s.name,
-                            onClick = { scope = s.name },
-                            label = { Text(if (isEnglish) s.labelEn else s.labelVi) }
-                        )
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 4.dp,
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 20.dp)
+                .heightIn(max = 680.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = when {
+                            initialGoal != null && initialGoal.id > 0L && isEnglish -> "Update plan"
+                            initialGoal != null && initialGoal.id > 0L -> "Cập nhật kế hoạch"
+                            isEnglish -> "New plan"
+                            else -> "Tạo kế hoạch mới"
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Filled.Close, contentDescription = null)
                     }
                 }
-                Text(
-                    text = if (isEnglish) {
-                        "Deadline: ${endDateStr ?: "None"}"
-                    } else {
-                        "Hạn hoàn thành: ${endDateStr ?: "Không giới hạn"}"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DaySpaceTheme.colors.textSecondary
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text(if (isEnglish) "Plan title" else "Tên kế hoạch / mục tiêu") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = desc,
+                        onValueChange = { desc = it },
+                        label = { Text(if (isEnglish) "Description" else "Mô tả") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text(
+                        text = if (isEnglish) "Timeframe" else "Phạm vi thời gian",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary
+                    )
+                    val scopeOptions = GoalScope.entries.mapIndexed { idx, s ->
+                        Triple(
+                            ('A' + idx).toString(),
+                            s.name,
+                            if (isEnglish) s.labelEn else s.labelVi
+                        )
+                    }
+                    AnswerChoiceGrid(
+                        options = scopeOptions,
+                        selectedKey = scope,
+                        columns = 2,
+                        onSelect = { scope = it }
+                    )
+
+                    Text(
+                        text = if (isEnglish) {
+                            "Deadline: ${endDateStr ?: "None"}"
+                        } else {
+                            "Hạn hoàn thành: ${endDateStr ?: "Không giới hạn"}"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary
+                    )
                     val today = LocalDate.now()
                     val toEndMillis: (LocalDate) -> Long = { d ->
                         d.atTime(23, 59).atZone(zoneId).toInstant().toEpochMilli()
                     }
-                    FilterChip(
-                        selected = endDateMillis == null,
-                        onClick = { endDateMillis = null },
-                        label = { Text(if (isEnglish) "No limit" else "Không hạn") }
+                    val todayStr = today.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                    val plus7Str = today.plusDays(7).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                    val selectedDeadlineKey = when {
+                        endDateMillis == null -> "NONE"
+                        endDateStr == todayStr -> "TODAY"
+                        endDateStr == plus7Str -> "PLUS7"
+                        else -> "CUSTOM"
+                    }
+                    val deadlineOptions = listOf(
+                        Triple("A", "NONE", if (isEnglish) "No limit" else "Không hạn"),
+                        Triple("B", "TODAY", if (isEnglish) "Today" else "Hôm nay"),
+                        Triple("C", "PLUS7", if (isEnglish) "+7 days" else "+7 ngày"),
+                        Triple("D", "CUSTOM", if (isEnglish) "Pick date..." else "Chọn ngày...")
                     )
-                    FilterChip(
-                        selected = endDateStr == today.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")),
-                        onClick = { endDateMillis = toEndMillis(today) },
-                        label = { Text(if (isEnglish) "Today" else "Hôm nay") }
+                    AnswerChoiceGrid(
+                        options = deadlineOptions,
+                        selectedKey = selectedDeadlineKey,
+                        columns = 2,
+                        onSelect = { key ->
+                            when (key) {
+                                "NONE" -> endDateMillis = null
+                                "TODAY" -> endDateMillis = toEndMillis(today)
+                                "PLUS7" -> endDateMillis = toEndMillis(today.plusDays(7))
+                                "CUSTOM" -> {
+                                    val initDate = endDateMillis?.let {
+                                        Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate()
+                                    } ?: today
+                                    DatePickerDialog(
+                                        context,
+                                        { _, y, m, d ->
+                                            endDateMillis = toEndMillis(LocalDate.of(y, m + 1, d))
+                                        },
+                                        initDate.year,
+                                        initDate.monthValue - 1,
+                                        initDate.dayOfMonth
+                                    ).show()
+                                }
+                            }
+                        }
                     )
-                    FilterChip(
-                        selected = endDateStr == today.plusDays(7).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")),
-                        onClick = { endDateMillis = toEndMillis(today.plusDays(7)) },
-                        label = { Text(if (isEnglish) "+7 days" else "+7 ngày") }
+
+                    Text(
+                        text = if (isEnglish) "Priority" else "Mức ưu tiên",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary
                     )
-                    FilterChip(
-                        selected = false,
-                        onClick = {
-                            val initDate = endDateMillis?.let {
-                                Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate()
-                            } ?: today
-                            DatePickerDialog(
-                                context,
-                                { _, y, m, d ->
-                                    endDateMillis = toEndMillis(LocalDate.of(y, m + 1, d))
-                                },
-                                initDate.year,
-                                initDate.monthValue - 1,
-                                initDate.dayOfMonth
-                            ).show()
-                        },
-                        label = { Text(if (isEnglish) "Pick date..." else "Chọn ngày...") }
+                    val priorityOptions = TaskPriority.entries.mapIndexed { idx, p ->
+                        Triple(
+                            ('A' + idx).toString(),
+                            p.name,
+                            if (isEnglish) p.labelEn else p.labelVi
+                        )
+                    }
+                    AnswerChoiceGrid(
+                        options = priorityOptions,
+                        selectedKey = priority,
+                        columns = 3,
+                        onSelect = { priority = it }
                     )
+
+                    Text(
+                        text = if (isEnglish) "Steps (${steps.count { it.done }}/${steps.size})" else "Các bước thực hiện (${steps.count { it.done }}/${steps.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary
+                    )
+                    steps.forEachIndexed { idx, step ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = DaySpaceTheme.colors.surfaceSubtle,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        steps = steps.mapIndexed { i, item ->
+                                            if (i == idx) item.copy(done = !item.done) else item
+                                        }
+                                    },
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (step.done) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                        contentDescription = null,
+                                        tint = if (step.done) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(
+                                    text = step.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    textDecoration = if (step.done) TextDecoration.LineThrough else TextDecoration.None,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 6.dp)
+                                )
+                                IconButton(
+                                    onClick = { steps = steps.filterIndexed { i, _ -> i != idx } },
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(15.dp))
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = newStepText,
+                            onValueChange = { newStepText = it },
+                            placeholder = { Text(if (isEnglish) "Add a step..." else "Thêm bước thực hiện...") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            enabled = newStepText.isNotBlank(),
+                            onClick = {
+                                steps = steps + GoalStepItem(title = newStepText.trim(), done = false)
+                                newStepText = ""
+                            }
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = "Add step")
+                        }
+                    }
+
+                    if (steps.isEmpty()) {
+                        Text(
+                            text = if (isEnglish) "Progress: $progress%" else "Tiến độ: $progress%",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Slider(
+                            value = progress.toFloat(),
+                            onValueChange = { progress = it.roundToInt() },
+                            valueRange = 0f..100f
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(if (isEnglish) "Starred" else "Gắn sao quan trọng")
+                        Switch(checked = isStarred, onCheckedChange = { isStarred = it })
+                    }
                 }
 
-                Text(
-                    text = if (isEnglish) "Priority" else "Mức ưu tiên",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DaySpaceTheme.colors.textSecondary
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TaskPriority.entries.forEach { p ->
-                        FilterChip(
-                            selected = priority == p.name,
-                            onClick = { priority = p.name },
-                            label = { Text(if (isEnglish) p.labelEn else p.labelVi) }
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(if (isEnglish) "Cancel" else "Hủy")
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        enabled = title.isNotBlank(),
+                        onClick = {
+                            val base = (initialGoal ?: GoalEntity(title = title.trim())).copy(
+                                title = title.trim(),
+                                description = desc.trim(),
+                                scope = scope,
+                                priority = priority,
+                                endDate = endDateMillis,
+                                isStarred = isStarred
+                            )
+                            val pendingClean = newStepText.trim()
+                            val finalSteps = if (pendingClean.isNotEmpty()) {
+                                steps + GoalStepItem(title = pendingClean, done = false)
+                            } else {
+                                steps
+                            }
+                            val result = if (finalSteps.isNotEmpty()) {
+                                base.withSteps(finalSteps)
+                            } else {
+                                base.withProgressPercent(progress)
+                            }
+                            onSave(result)
+                        }
+                    ) {
+                        Text(if (isEnglish) "Save" else "Lưu")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnswerChoiceGrid(
+    options: List<Triple<String, String, String>>,
+    selectedKey: String,
+    columns: Int,
+    onSelect: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.chunked(columns).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowItems.forEach { (letter, key, label) ->
+                    val selected = key == selectedKey
+                    val borderColor = if (selected) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.divider
+                    val bgColor = if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    } else {
+                        DaySpaceTheme.colors.surfaceSubtle
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(bgColor)
+                            .border(
+                                width = if (selected) 1.5.dp else 0.75.dp,
+                                color = borderColor,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable { onSelect(key) }
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surface
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.divider,
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = letter,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else DaySpaceTheme.colors.textSecondary
+                            )
+                        }
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-
-                Text(
-                    text = if (isEnglish) "Steps (${steps.count { it.done }}/${steps.size})" else "Các bước thực hiện (${steps.count { it.done }}/${steps.size})",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DaySpaceTheme.colors.textSecondary
-                )
-                steps.forEachIndexed { idx, step ->
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = DaySpaceTheme.colors.surfaceSubtle,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    steps = steps.mapIndexed { i, item ->
-                                        if (i == idx) item.copy(done = !item.done) else item
-                                    }
-                                },
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (step.done) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                                    contentDescription = null,
-                                    tint = if (step.done) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Text(
-                                text = step.title,
-                                style = MaterialTheme.typography.bodySmall,
-                                textDecoration = if (step.done) TextDecoration.LineThrough else TextDecoration.None,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 6.dp)
-                            )
-                            IconButton(
-                                onClick = { steps = steps.filterIndexed { i, _ -> i != idx } },
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(15.dp))
-                            }
-                        }
-                    }
+                repeat(columns - rowItems.size) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = newStepText,
-                        onValueChange = { newStepText = it },
-                        placeholder = { Text(if (isEnglish) "Add a step..." else "Thêm bước thực hiện...") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        enabled = newStepText.isNotBlank(),
-                        onClick = {
-                            steps = steps + GoalStepItem(title = newStepText.trim(), done = false)
-                            newStepText = ""
-                        }
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = "Add step")
-                    }
-                }
-
-                if (steps.isEmpty()) {
-                    Text(
-                        text = if (isEnglish) "Progress: $progress%" else "Tiến độ: $progress%",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Slider(
-                        value = progress.toFloat(),
-                        onValueChange = { progress = it.roundToInt() },
-                        valueRange = 0f..100f
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(if (isEnglish) "Starred" else "Gắn sao quan trọng")
-                    Switch(checked = isStarred, onCheckedChange = { isStarred = it })
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = title.isNotBlank(),
-                onClick = {
-                    val base = (initialGoal ?: GoalEntity(title = title.trim())).copy(
-                        title = title.trim(),
-                        description = desc.trim(),
-                        scope = scope,
-                        priority = priority,
-                        endDate = endDateMillis,
-                        isStarred = isStarred
-                    )
-                    val pendingClean = newStepText.trim()
-                    val finalSteps = if (pendingClean.isNotEmpty()) {
-                        steps + GoalStepItem(title = pendingClean, done = false)
-                    } else {
-                        steps
-                    }
-                    val result = if (finalSteps.isNotEmpty()) {
-                        base.withSteps(finalSteps)
-                    } else {
-                        base.withProgressPercent(progress)
-                    }
-                    onSave(result)
-                }
-            ) {
-                Text(if (isEnglish) "Save" else "Lưu")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(if (isEnglish) "Cancel" else "Hủy")
             }
         }
-    )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

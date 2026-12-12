@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -135,6 +136,8 @@ fun PlansScreen(
     portalFocusTarget: PortalDestination? = null,
     highlightedPortalTarget: PortalDestination? = null,
     onReportTargetRect: (PortalDestination, Rect) -> Unit = { _, _ -> },
+    goalScopeFilter: String = "ALL",
+    onPlansSectionChanged: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isEn = state.isEnglish
@@ -149,8 +152,11 @@ fun PlansScreen(
             is PortalDestination.PlanHabit -> 2
             else -> 0
         },
-        pageCount = { 4 }
+        pageCount = { 3 }
     )
+    LaunchedEffect(pagerState.currentPage) {
+        onPlansSectionChanged(pagerState.currentPage)
+    }
 
     val isMonthView = state.plansCalendarMonthView
     var selectedCalendarDate by remember {
@@ -162,7 +168,6 @@ fun PlansScreen(
             } else today
         )
     }
-    var goalScopeFilter by remember { mutableStateOf("ALL") }
     var showCompletedGoals by remember { mutableStateOf(false) }
 
     val eventsListState = rememberLazyListState()
@@ -210,7 +215,6 @@ fun PlansScreen(
         when (portalFocusTarget) {
             is PortalDestination.PlanGoal -> {
                 pagerState.scrollToPage(1)
-                goalScopeFilter = "ALL"
                 val allSorted = state.goals.sortedWith(
                     compareBy<GoalEntity> { it.status == TaskStatus.DONE.name || it.progressPercent >= 100 }
                         .thenByDescending { it.isStarred }
@@ -289,15 +293,11 @@ fun PlansScreen(
         state.calendarEvents.count { it.startMillis <= end && it.endMillis >= start }
     }
     val activeGoalCount = state.goals.count { it.status != TaskStatus.DONE.name && it.progressPercent < 100 }
-    val starredCount = remember(state.tasks, state.goals, state.notes) {
-        state.tasks.count { it.isImportant } + state.goals.count { it.isStarred } + state.notes.count { it.isStarred }
-    }
 
     val sectionTabs = listOf(
         (if (isEn) "Calendar" else "Lịch") to todayEventCount,
         (if (isEn) "Goals" else "Mục tiêu") to activeGoalCount,
-        (if (isEn) "Habits" else "Thói quen") to state.habits.size,
-        (if (isEn) "Starred" else "Ưu tiên") to starredCount
+        (if (isEn) "Habits" else "Thói quen") to state.habits.size
     )
 
     Column(
@@ -308,7 +308,7 @@ fun PlansScreen(
         PlansSegmentedTabBar(
             sections = sectionTabs,
             selectedIndex = pagerState.currentPage,
-            selectedTabFraction = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 3f),
+            selectedTabFraction = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f),
             onSelect = { target ->
                 scope.launch { pagerState.animateScrollToPage(target) }
             }
@@ -702,35 +702,11 @@ fun PlansScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(top = 6.dp, bottom = 104.dp)
                     ) {
-                        item(key = "goals_header") {
-                            PlansSectionHeaderRow(
-                                title = if (isEn) "Plans & Goals" else "Mục tiêu & Kế hoạch",
-                                subtitle = if (isEn) {
-                                    "${activeGoals.size} active · ${completedGoals.size} done"
-                                } else {
-                                    "${activeGoals.size} đang thực hiện · ${completedGoals.size} hoàn thành"
-                                },
-                                actionLabel = if (isEn) "Plan" else "Mục tiêu",
-                                onActionClick = { isCreatingGoal = true }
-                            )
-                            val scopeItems = buildList {
-                                add("ALL" to (if (isEn) "All (${state.goals.size})" else "Tất cả (${state.goals.size})"))
-                                GoalScope.entries.forEach { s ->
-                                    add(s.name to (if (isEn) s.labelEn else s.labelVi))
-                                }
-                            }
-                            OneDrivePillStrip(
-                                items = scopeItems,
-                                selectedKey = goalScopeFilter,
-                                onSelect = { goalScopeFilter = it }
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                        }
-
                         if (sortedGoals.isEmpty()) {
                             item(key = "goals_empty") {
                                 PlansEmptyStateCard(
                                     icon = Icons.Filled.Flag,
+                                    showIcon = false,
                                     title = if (state.goals.isEmpty()) {
                                         if (isEn) "No plans yet" else "Chưa có mục tiêu nào"
                                     } else {
@@ -1010,16 +986,6 @@ fun PlansScreen(
                         contentPadding = PaddingValues(top = 6.dp, bottom = 104.dp)
                     ) {
                         item(key = "habits_header") {
-                            PlansSectionHeaderRow(
-                                title = if (isEn) "Daily Habits" else "Thói quen",
-                                subtitle = if (state.habits.isEmpty()) {
-                                    if (isEn) "Build consistency" else "Xây dựng nhịp sống đều đặn"
-                                } else {
-                                    if (isEn) "${state.habits.size} active habits" else "${state.habits.size} thói quen đang theo dõi"
-                                },
-                                actionLabel = if (isEn) "Habit" else "Thói quen",
-                                onActionClick = { isCreatingHabit = true }
-                            )
                             val contributionSummary = remember(
                                 state.tasks,
                                 state.journals,
@@ -1034,7 +1000,7 @@ fun PlansScreen(
                                     habitRecords = state.habitRecords,
                                     feedPosts = state.feedPosts,
                                     notes = state.notes,
-                                    weeks = 12,
+                                    weeks = 24,
                                     today = today,
                                     zoneId = zoneId
                                 )
@@ -1107,181 +1073,6 @@ fun PlansScreen(
                                         },
                                         onMoreClick = { overflowHabit = habit }
                                     )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                else -> {
-                    val starredGoals = state.goals.filter { it.isStarred }
-                    val starredTasks = state.tasks.filter { it.isImportant }
-                    val starredNotes = state.notes.filter { it.isStarred }
-
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = 6.dp, bottom = 104.dp)
-                    ) {
-                        item(key = "starred_header") {
-                            PlansSectionHeaderRow(
-                                title = if (isEn) "Important & Starred" else "Mục quan trọng",
-                                subtitle = if (isEn) {
-                                    "$starredCount starred items across your workspace"
-                                } else {
-                                    "$starredCount mục đã được gắn sao ưu tiên"
-                                },
-                                actionLabel = if (isEn) "New Goal" else "Mục tiêu",
-                                onActionClick = { isCreatingGoal = true }
-                            )
-                        }
-
-                        if (starredGoals.isEmpty() && starredTasks.isEmpty() && starredNotes.isEmpty()) {
-                            item(key = "starred_empty") {
-                                PlansEmptyStateCard(
-                                    icon = Icons.Filled.Star,
-                                    title = if (isEn) "No starred items yet" else "Chưa có mục quan trọng nào",
-                                    subtitle = if (isEn) {
-                                        "Star key goals, urgent tasks, or pinned notes to collect them here."
-                                    } else {
-                                        "Gắn sao cho mục tiêu trọng tâm, việc cần gấp hoặc ghi chú để truy cập nhanh tại đây."
-                                    },
-                                    ctaLabel = if (isEn) "Browse Goals" else "Xem Mục tiêu",
-                                    onCtaClick = { scope.launch { pagerState.animateScrollToPage(1) } }
-                                )
-                            }
-                        } else {
-                            if (starredGoals.isNotEmpty()) {
-                                item(key = "st_goals_group") {
-                                    StarredGroupLabel(
-                                        text = if (isEn) "Priority Goals (${starredGoals.size})" else "Mục tiêu ưu tiên (${starredGoals.size})"
-                                    )
-                                    MinimalWhiteCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                                        Column {
-                                            starredGoals.forEachIndexed { i, g ->
-                                                if (i > 0) HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider.copy(alpha = 0.5f))
-                                                OneDriveFileRow(
-                                                    title = g.title,
-                                                    subtitle = "${if (isEn) "Goal" else "Mục tiêu"} · ${g.progressPercent}%",
-                                                    icon = Icons.Filled.Flag,
-                                                    iconTint = MaterialTheme.colorScheme.primary,
-                                                    isStarred = true,
-                                                    onClick = { detailGoalId = g.id },
-                                                    onMoreClick = { overflowGoal = g }
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            if (starredTasks.isNotEmpty()) {
-                                item(key = "st_tasks_group") {
-                                    StarredGroupLabel(
-                                        text = if (isEn) "Urgent Tasks (${starredTasks.size})" else "Việc cần gấp (${starredTasks.size})"
-                                    )
-                                    MinimalWhiteCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                                        Column {
-                                            starredTasks.forEachIndexed { i, t ->
-                                                if (i > 0) HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider.copy(alpha = 0.5f))
-                                                var showStarredStatusMenu by remember(t.id) { mutableStateOf(false) }
-                                                val statusText = when (t.status) {
-                                                    TaskStatus.DONE.name -> if (isEn) "Done" else "Đã xong"
-                                                    TaskStatus.FAILED.name -> if (isEn) "Failed" else "Thất bại"
-                                                    else -> if (isEn) "Pending" else "Chưa xong"
-                                                }
-                                                Box {
-                                                    OneDriveFileRow(
-                                                        title = t.title,
-                                                        subtitle = "${t.category} · $statusText",
-                                                        icon = when (t.status) {
-                                                            TaskStatus.DONE.name -> Icons.Filled.CheckCircle
-                                                            TaskStatus.FAILED.name -> Icons.Filled.Cancel
-                                                            else -> Icons.Filled.Star
-                                                        },
-                                                        iconTint = when (t.status) {
-                                                            TaskStatus.DONE.name -> DaySpaceTheme.colors.success
-                                                            TaskStatus.FAILED.name -> MaterialTheme.colorScheme.error
-                                                            else -> DaySpaceTheme.colors.folderAmber
-                                                        },
-                                                        isStarred = true,
-                                                        onClick = {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                            onToggleTaskDone(t)
-                                                        },
-                                                        onLongClick = {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            showStarredStatusMenu = true
-                                                        },
-                                                        onMoreClick = { onOpenFolder(UtilityFolderType.TASKS) }
-                                                    )
-                                                    DropdownMenu(
-                                                        expanded = showStarredStatusMenu,
-                                                        onDismissRequest = { showStarredStatusMenu = false }
-                                                    ) {
-                                                        DropdownMenuItem(
-                                                            text = { Text(if (isEn) "Completed" else "Hoàn thành") },
-                                                            leadingIcon = {
-                                                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = DaySpaceTheme.colors.success)
-                                                            },
-                                                            onClick = {
-                                                                showStarredStatusMenu = false
-                                                                onSaveTask(t.copy(status = TaskStatus.DONE.name))
-                                                            }
-                                                        )
-                                                        DropdownMenuItem(
-                                                            text = { Text(if (isEn) "Failed" else "Thất bại", color = MaterialTheme.colorScheme.error) },
-                                                            leadingIcon = {
-                                                                Icon(Icons.Filled.Cancel, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                                                            },
-                                                            onClick = {
-                                                                showStarredStatusMenu = false
-                                                                onSaveTask(t.copy(status = TaskStatus.FAILED.name))
-                                                            }
-                                                        )
-                                                        DropdownMenuItem(
-                                                            text = { Text(if (isEn) "To do" else "Chưa làm") },
-                                                            leadingIcon = {
-                                                                Icon(Icons.Filled.RadioButtonUnchecked, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                                            },
-                                                            onClick = {
-                                                                showStarredStatusMenu = false
-                                                                onSaveTask(t.copy(status = TaskStatus.TODO.name))
-                                                            }
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            if (starredNotes.isNotEmpty()) {
-                                item(key = "st_notes_group") {
-                                    StarredGroupLabel(
-                                        text = if (isEn) "Pinned Notes (${starredNotes.size})" else "Ghi chú ghim (${starredNotes.size})"
-                                    )
-                                    MinimalWhiteCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                                        Column {
-                                            starredNotes.forEachIndexed { i, n ->
-                                                if (i > 0) HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider.copy(alpha = 0.5f))
-                                                val targetFolder = when (n.noteType) {
-                                                    "SHOPPING" -> UtilityFolderType.SHOPPING
-                                                    "REMINDER" -> UtilityFolderType.REMINDERS
-                                                    "DOCUMENT" -> UtilityFolderType.DOCUMENTS
-                                                    "SNIPPET" -> UtilityFolderType.CODE_SNIPPETS
-                                                    else -> UtilityFolderType.NOTES
-                                                }
-                                                OneDriveFileRow(
-                                                    title = n.title,
-                                                    subtitle = n.folderName,
-                                                    icon = Icons.Filled.Repeat,
-                                                    iconTint = MaterialTheme.colorScheme.primary,
-                                                    isStarred = true,
-                                                    onClick = { onOpenFolder(targetFolder) },
-                                                    onMoreClick = { onOpenFolder(targetFolder) }
-                                                )
-                                            }
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -1529,87 +1320,29 @@ private fun ContributionHeatmapCard(
 
     MinimalWhiteCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = if (isEnglish) "Activity Heatmap (12 weeks)" else "Nhịp độ 12 tuần (GitHub Style)",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = DaySpaceTheme.colors.textPrimary
-                    )
-                    val summaryLine = if (isEnglish) {
-                        "${summary.totalContributions} actions · ${summary.currentStreak}d streak · ${summary.totalFocusMinutes}m Deep Work"
-                    } else {
-                        "${summary.totalContributions} hoạt động · Chuỗi ${summary.currentStreak} ngày · ${summary.totalFocusMinutes}p Deep Work"
-                    }
-                    AnimatedCounterText(
-                        value = summaryLine,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DaySpaceTheme.colors.textSecondary
-                    )
-                }
-            }
-
-            // 12 columns (weeks) x 7 rows (days)
+            // 24 columns (weeks) x 7 rows (days), dense GitHub-style grid
             val weekColumns = remember(summary.cells) { summary.cells.chunked(7) }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(2.5.dp)
             ) {
                 weekColumns.forEachIndexed { colIdx, week ->
-                    StaggeredItemReveal(index = colIdx) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    StaggeredItemReveal(index = colIdx, modifier = Modifier.weight(1f)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
                             week.forEach { cell ->
                                 Box(
                                     modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(RoundedCornerShape(3.dp))
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f)
+                                        .clip(RoundedCornerShape(2.dp))
                                         .background(palette[cell.level.coerceIn(0, 4)])
                                 )
                             }
                         }
                     }
                 }
-            }
-
-            HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Timer,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = "Deep Work:",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DaySpaceTheme.colors.textPrimary,
-                    fontWeight = FontWeight.SemiBold
-                )
-                listOf(25, 50, 90).forEach { mins ->
-                    FilterChip(
-                        selected = false,
-                        onClick = { onStartFocus(mins, false) },
-                        label = { Text("${mins}p") }
-                    )
-                }
-                FilterChip(
-                    selected = false,
-                    onClick = { onStartFocus(60, true) },
-                    label = { Text(if (isEnglish) "Free" else "Tự do") }
-                )
             }
         }
     }

@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -78,8 +79,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,6 +126,8 @@ fun OneDriveTopBar(
     isEnglish: Boolean,
     onAvatarClick: () -> Unit,
     onAvatarHoldActivate: () -> Unit = {},
+    enableAvatarTripleTap: Boolean = false,
+    onAvatarTripleTap: () -> Unit = {},
     onQuickSwitchTab: (MainTab) -> Unit,
     onNotificationClick: () -> Unit,
     pendingNotificationCount: Int = 0,
@@ -135,14 +141,21 @@ fun OneDriveTopBar(
             .fillMaxWidth()
             .background(containerColor)
             .then(if (includeStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left circular Avatar (tap -> Me tab, hold 2s -> Home 2/3 O/X gesture pad)
+        // Left circular Avatar (tap -> Me tab, hold -> Home gesture pad, 3x tap in custom space -> Home 1)
         val hasAvatar = avatarPath.isNotBlank() && File(avatarPath).exists()
         val haptic = LocalHapticFeedback.current
+        val scope = rememberCoroutineScope()
+        val currentOnAvatarClick by rememberUpdatedState(onAvatarClick)
+        val currentOnAvatarHoldActivate by rememberUpdatedState(onAvatarHoldActivate)
+        val currentEnableTripleTap by rememberUpdatedState(enableAvatarTripleTap)
+        val currentOnAvatarTripleTap by rememberUpdatedState(onAvatarTripleTap)
         var isHoldingAvatar by remember { mutableStateOf(false) }
         var holdActivated by remember { mutableStateOf(false) }
+        var avatarTapCount by remember { mutableIntStateOf(0) }
+        var pendingTapJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
         val holdProgress = remember { androidx.compose.animation.core.Animatable(0f) }
 
         LaunchedEffect(isHoldingAvatar) {
@@ -159,7 +172,7 @@ fun OneDriveTopBar(
                 if (isHoldingAvatar) {
                     holdActivated = true
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onAvatarHoldActivate()
+                    currentOnAvatarHoldActivate()
                 }
             } else {
                 holdProgress.snapTo(0f)
@@ -174,7 +187,7 @@ fun OneDriveTopBar(
 
         Box(
             modifier = Modifier
-                .size(42.dp)
+                .size(36.dp)
                 .graphicsLayer {
                     scaleX = avatarScale
                     scaleY = avatarScale
@@ -210,10 +223,10 @@ fun OneDriveTopBar(
             }
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
-                    .pointerInput(onAvatarClick, onAvatarHoldActivate) {
+                    .pointerInput(Unit) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
                             isHoldingAvatar = true
@@ -221,7 +234,25 @@ fun OneDriveTopBar(
                             val wasActivated = holdActivated
                             isHoldingAvatar = false
                             if (up != null && !wasActivated) {
-                                onAvatarClick()
+                                if (!currentEnableTripleTap) {
+                                    avatarTapCount = 0
+                                    pendingTapJob?.cancel()
+                                    currentOnAvatarClick()
+                                } else {
+                                    avatarTapCount += 1
+                                    pendingTapJob?.cancel()
+                                    if (avatarTapCount >= 3) {
+                                        avatarTapCount = 0
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        currentOnAvatarTripleTap()
+                                    } else {
+                                        pendingTapJob = scope.launch {
+                                            kotlinx.coroutines.delay(380L)
+                                            avatarTapCount = 0
+                                            currentOnAvatarClick()
+                                        }
+                                    }
+                                }
                             }
                         }
                     },
@@ -232,7 +263,7 @@ fun OneDriveTopBar(
                         model = File(avatarPath),
                         contentDescription = "Avatar",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(34.dp).clip(CircleShape)
+                        modifier = Modifier.size(30.dp).clip(CircleShape)
                     )
                 } else {
                     Text(
@@ -249,17 +280,17 @@ fun OneDriveTopBar(
 
         // Fixed-height slot prevents Scaffold topBar height jumps while swiping across tabs
         Box(
-            modifier = Modifier.height(36.dp),
+            modifier = Modifier.height(32.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             if (selectedTab == MainTab.PHOTOS || selectedTab == MainTab.FILES) {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.height(36.dp)
+                    modifier = Modifier.height(32.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(3.dp),
+                        modifier = Modifier.padding(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val photosActive = selectedTab == MainTab.PHOTOS
@@ -279,7 +310,7 @@ fun OneDriveTopBar(
                 Text(
                     text = if (isEnglish) selectedTab.labelEn else selectedTab.labelVi,
                     style = MaterialTheme.typography.titleLarge,
-                    fontSize = 20.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = DaySpaceTheme.colors.textPrimary
                 )
@@ -506,38 +537,101 @@ fun OneDriveFloatingSearchAndFab(
     searchPlaceholder: String,
     onSearchClick: () -> Unit,
     onFabClick: () -> Unit,
+    onFabSwipeLeft: (() -> Unit)? = null,
     isCreateOpen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
     val reduceMotion = LocalReduceMotion.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val currentOnFabClick by rememberUpdatedState(onFabClick)
+    val currentOnFabSwipeLeft by rememberUpdatedState(onFabSwipeLeft)
+    val swipeThresholdPx = with(density) { 38.dp.toPx() }
+    val maxPullPx = with(density) { 46.dp.toPx() }
+    val dragX = remember { androidx.compose.animation.core.Animatable(0f) }
+    var isPressing by remember { mutableStateOf(false) }
+
     val fabRotation by animateFloatAsState(
         targetValue = if (isCreateOpen && !reduceMotion) 45f else 0f,
         animationSpec = DaySpaceMotionSpecs.SnappySpring,
         label = "fabPlusRotation"
     )
-    FloatingActionButton(
-        onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onFabClick()
-        },
+    val fabScale by animateFloatAsState(
+        targetValue = if (isPressing && !reduceMotion) 0.92f else 1f,
+        animationSpec = DaySpaceMotionSpecs.SnappySpring,
+        label = "fabPressScale"
+    )
+    Surface(
         shape = CircleShape,
-        containerColor = DaySpaceTheme.colors.textPrimary,
+        color = DaySpaceTheme.colors.textPrimary,
         contentColor = MaterialTheme.colorScheme.surface,
-        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
+        shadowElevation = 6.dp,
         modifier = modifier
             .navigationBarsPadding()
             .padding(end = 16.dp, bottom = 14.dp)
             .size(56.dp)
-            .bouncyPress(0.90f)
+            .graphicsLayer {
+                translationX = dragX.value
+                scaleX = fabScale
+                scaleY = fabScale
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    isPressing = true
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var swipedLeft = false
+                    var cancelled = false
+                    val touchSlop = viewConfiguration.touchSlop
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                        if (change == null || !change.pressed) {
+                            if (change == null) cancelled = true
+                            break
+                        }
+                        val delta = change.position - change.previousPosition
+                        totalDx += delta.x
+                        totalDy += delta.y
+
+                        if (currentOnFabSwipeLeft != null && totalDx < 0f && kotlin.math.abs(totalDx) > kotlin.math.abs(totalDy)) {
+                            change.consume()
+                            val targetPull = totalDx.coerceIn(-maxPullPx, 0f)
+                            scope.launch { dragX.snapTo(targetPull) }
+                            if (!swipedLeft && totalDx <= -swipeThresholdPx) {
+                                swipedLeft = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                currentOnFabSwipeLeft?.invoke()
+                            }
+                        }
+                    }
+
+                    isPressing = false
+                    scope.launch {
+                        dragX.animateTo(0f, animationSpec = DaySpaceMotionSpecs.SnappySpring)
+                    }
+                    if (!cancelled && !swipedLeft &&
+                        kotlin.math.abs(totalDx) <= touchSlop &&
+                        kotlin.math.abs(totalDy) <= touchSlop
+                    ) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        currentOnFabClick()
+                    }
+                }
+            }
     ) {
-        Icon(
-            imageVector = Icons.Filled.Add,
-            contentDescription = "Create",
-            modifier = Modifier
-                .size(26.dp)
-                .graphicsLayer { rotationZ = fabRotation }
-        )
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = "Create",
+                modifier = Modifier
+                    .size(26.dp)
+                    .graphicsLayer { rotationZ = fabRotation }
+            )
+        }
     }
 }
 
@@ -610,7 +704,7 @@ fun OneDriveBottomNav(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(58.dp)
+                        .height(48.dp)
                         .padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.SpaceAround,
                     verticalAlignment = Alignment.CenterVertically
@@ -635,7 +729,7 @@ fun OneDriveBottomNav(
                                 .testTag("tab_${tab.route}")
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable { onSelectTab(tab) }
-                                .padding(top = 5.dp, bottom = 7.dp),
+                                .padding(top = 3.dp, bottom = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
@@ -646,7 +740,7 @@ fun OneDriveBottomNav(
                                 tint = tint,
                                 contentDescription = if (isEnglish) tab.labelEn else tab.labelVi
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Spacer(modifier = Modifier.height(1.dp))
                             Text(
                                 text = if (isEnglish) tab.labelEn else tab.labelVi,
                                 style = MaterialTheme.typography.labelSmall,

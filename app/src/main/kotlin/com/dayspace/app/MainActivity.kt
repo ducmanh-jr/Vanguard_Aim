@@ -24,10 +24,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -42,12 +46,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
@@ -401,6 +407,9 @@ private fun DaySpaceUnlockedContent(
     val maxChromeScrubPx = with(density) { 12.dp.toPx() }
     var blockMainTabSwipe by remember { mutableStateOf(false) }
     var isHomeGesturePadOpen by remember { mutableStateOf(false) }
+    var plansSubSection by remember { mutableIntStateOf(0) }
+    var goalScopeFilter by remember { mutableStateOf("ALL") }
+    var showGoalScopeQuickStrip by remember { mutableStateOf(false) }
     var showCustomSpaceDesigner by remember { mutableStateOf(false) }
 
     val todayDate = LocalDate.now()
@@ -663,7 +672,12 @@ private fun DaySpaceUnlockedContent(
                                     },
                                     portalFocusTarget = portalController.activeFocusDestination,
                                     highlightedPortalTarget = portalController.highlightedDestination,
-                                    onReportTargetRect = { dest, rect -> portalController.reportDestinationRect(dest, rect) }
+                                    onReportTargetRect = { dest, rect -> portalController.reportDestinationRect(dest, rect) },
+                                    goalScopeFilter = goalScopeFilter,
+                                    onPlansSectionChanged = {
+                                        plansSubSection = it
+                                        if (it != 1) showGoalScopeQuickStrip = false
+                                    }
                                 )
                             }
 
@@ -714,6 +728,59 @@ private fun DaySpaceUnlockedContent(
                     }
 
                     AnimatedVisibility(
+                        visible = displayTab == MainTab.PLANS && plansSubSection == 1 && showGoalScopeQuickStrip && !portalController.isLiftedOrFlying,
+                        enter = slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
+                        exit = slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .navigationBarsPadding()
+                            .padding(end = 82.dp, bottom = 18.dp, start = 16.dp)
+                    ) {
+                        val scopeItems = buildList {
+                            add("ALL" to (if (state.isEnglish) "All" else "Tất cả"))
+                            com.dayspace.app.domain.model.GoalScope.entries.forEach { s ->
+                                add(s.name to (if (state.isEnglish) s.labelEn else s.labelVi))
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier.border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(24.dp))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                scopeItems.forEach { (key, label) ->
+                                    val selected = goalScopeFilter == key
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable {
+                                                goalScopeFilter = key
+                                                showGoalScopeQuickStrip = false
+                                            }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else DaySpaceTheme.colors.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(
                         visible = displayTab != MainTab.ME && !portalController.isLiftedOrFlying,
                         enter = slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
                         exit = slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
@@ -726,7 +793,15 @@ private fun DaySpaceUnlockedContent(
                                 else -> "Tìm kiếm trong Continental DM"
                             },
                             onSearchClick = { viewModel.setSearchActive(true) },
-                            onFabClick = { viewModel.setCreateSheetOpen(true) },
+                            onFabClick = {
+                                showGoalScopeQuickStrip = false
+                                viewModel.setCreateSheetOpen(true)
+                            },
+                            onFabSwipeLeft = when {
+                                displayTab == MainTab.HOME -> { { isHomeGesturePadOpen = true } }
+                                displayTab == MainTab.PLANS && plansSubSection == 1 -> { { showGoalScopeQuickStrip = !showGoalScopeQuickStrip } }
+                                else -> null
+                            },
                             isCreateOpen = state.isCreateSheetOpen
                         )
                     }
@@ -784,6 +859,8 @@ private fun DaySpaceUnlockedContent(
                             isEnglish = state.isEnglish,
                             onAvatarClick = { navigateToTab(MainTab.ME) },
                             onAvatarHoldActivate = { isHomeGesturePadOpen = true },
+                            enableAvatarTripleTap = displayTab == MainTab.HOME && state.activeHomePage != 1,
+                            onAvatarTripleTap = { viewModel.setActiveHomePage(1) },
                             onQuickSwitchTab = { navigateToTab(it) },
                             onNotificationClick = { showNotificationSheet = true },
                             pendingNotificationCount = pendingNotificationCount,

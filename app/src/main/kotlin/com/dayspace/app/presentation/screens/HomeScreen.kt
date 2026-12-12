@@ -532,39 +532,6 @@ fun HomeScreen(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (activeCustomSpace != null) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.error.copy(alpha = 0.10f),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable { onDeleteCustomHomeSpace(activeCustomSpace.spaceId) }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.DeleteOutline,
-                                    contentDescription = if (isEn) "Delete space" else "Xóa trang",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.padding(6.dp).size(16.dp)
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = DaySpaceTheme.colors.surfaceSubtle,
-                            modifier = Modifier
-                                .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp))
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable { onSwitchHomePage(1) }
-                        ) {
-                            Text(
-                                text = if (isEn) "← Home 1" else "← Trang 1",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = DaySpaceTheme.colors.textSecondary,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
                 }
             }
         }

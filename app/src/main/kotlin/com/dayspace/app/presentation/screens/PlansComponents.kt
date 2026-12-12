@@ -445,6 +445,7 @@ internal fun PlansEmptyStateCard(
     subtitle: String,
     ctaLabel: String,
     onCtaClick: () -> Unit,
+    showIcon: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     MinimalWhiteCard(
@@ -456,23 +457,25 @@ internal fun PlansEmptyStateCard(
                 .padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                modifier = Modifier
-                    .size(78.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                DaySpaceLottieAnimation(
-                    rawRes = R.raw.lottie_empty_space,
-                    size = 78.dp
-                )
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
-                )
+            if (showIcon) {
+                Box(
+                    modifier = Modifier
+                        .size(78.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    DaySpaceLottieAnimation(
+                        rawRes = R.raw.lottie_empty_space,
+                        size = 78.dp
+                    )
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
             }
-            Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
