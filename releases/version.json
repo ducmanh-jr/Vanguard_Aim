@@ -1,6 +1,6 @@
 {
-  "versionCode": 79,
-  "versionName": "1.0.78",
+  "versionCode": 80,
+  "versionName": "1.0.79",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Tắt hoàn toàn menu bôi đen/Sao chép khi nhấn giữ trên khung thu gọn để thao tác nhấn giữ kéo trái/phải luôn mượt\n• Chặn tải và hiển thị toàn bộ ảnh/video ở chế độ thu gọn ngay từ cấp WebView + CSS"
+  "changelog": "• Bổ sung kiểm tra & thông báo 'Lỗi biên dịch' khi nhập code Markdown sai cú pháp (thiếu đóng ```, `, **, link [tên](url), hoặc bảng lỗi) ở cả khung soạn bài Trang 3 và thẻ hiển thị\n• Phát hiện link ChatGPT/Gemini bị hỏng (HTTP 4xx/5xx, trang báo xóa/404, hoặc quá 10s không có hội thoại) để báo 'Lỗi biên dịch liên kết' rõ ràng"
 }

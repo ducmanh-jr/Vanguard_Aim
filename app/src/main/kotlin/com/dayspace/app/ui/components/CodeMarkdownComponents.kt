@@ -3,9 +3,11 @@ package com.dayspace.app.ui.components
 import android.annotation.SuppressLint
 import android.view.MotionEvent
 import android.view.View
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -35,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -95,6 +98,148 @@ private val CODE_KEYWORDS = setOf(
 )
 
 private val INLINE_CODE_REGEX = Regex("`([^`\n]+)`")
+private val UNCLOSED_MD_LINK_REGEX = Regex("\\[[^\\]]*\\]\\([^\\)\\s]*$")
+private val EMPTY_MD_LINK_REGEX = Regex("\\[\\s*\\]\\(\\s*\\)")
+private val BROKEN_AI_SHARE_URL_REGEX = Regex("https?://(?:chatgpt\\.com|chat\\.openai\\.com|gemini\\.google\\.com|g\\.co)/[^\\s]*", RegexOption.IGNORE_CASE)
+
+/**
+ * Validates Markdown syntax and returns a localized compilation error message if invalid.
+ */
+fun validateMarkdownSyntax(text: String, isEnglish: Boolean): String? {
+    if (text.isBlank()) return null
+    val lines = text.lines()
+    var inCode = false
+    var codeStartLine = 0
+
+    for (i in lines.indices) {
+        val lineNo = i + 1
+        val line = lines[i]
+        val trimmed = line.trimStart()
+        if (trimmed.startsWith("```")) {
+            if (!inCode) {
+                inCode = true
+                codeStartLine = lineNo
+            } else {
+                inCode = false
+                codeStartLine = 0
+            }
+            continue
+        }
+        if (inCode) continue
+
+        val tickCount = line.count { it == '`' }
+        if (tickCount % 2 != 0) {
+            return if (isEnglish) {
+                "Markdown compile error: Unclosed inline backtick (`) on line $lineNo."
+            } else {
+                "Lỗi biên dịch Markdown: Dấu backtick (`) chưa được đóng ở dòng $lineNo."
+            }
+        }
+
+        if (UNCLOSED_MD_LINK_REGEX.containsMatchIn(line) || EMPTY_MD_LINK_REGEX.containsMatchIn(line)) {
+            return if (isEnglish) {
+                "Markdown compile error: Invalid link syntax [title](url) on line $lineNo."
+            } else {
+                "Lỗi biên dịch Markdown: Cú pháp liên kết [tên](link) bị sai hoặc thiếu ngoặc ở dòng $lineNo."
+            }
+        }
+
+        val cleanedForBold = line.replace("***", "").replace(Regex("^\\s*\\*\\s+"), "")
+        val boldPairs = Regex("\\*\\*").findAll(cleanedForBold).count()
+        if (boldPairs % 2 != 0) {
+            return if (isEnglish) {
+                "Markdown compile error: Unclosed bold marker (**) on line $lineNo."
+            } else {
+                "Lỗi biên dịch Markdown: Cú pháp in đậm (**) chưa được đóng ở dòng $lineNo."
+            }
+        }
+
+        if (trimmed.startsWith("|") && i + 1 < lines.size) {
+            val nextTrimmed = lines[i + 1].trim()
+            val prevIsTable = i > 0 && lines[i - 1].trimStart().startsWith("|")
+            if (!prevIsTable && nextTrimmed.startsWith("|") && !nextTrimmed.matches(Regex("^\\|?[\\s:\\-|]+\\|?$"))) {
+                return if (isEnglish) {
+                    "Markdown compile error: Missing or invalid table separator row (|---|) after line $lineNo."
+                } else {
+                    "Lỗi biên dịch Markdown: Thiếu hoặc sai dòng phân cách bảng (|---|) sau dòng $lineNo."
+                }
+            }
+        }
+    }
+
+    if (inCode) {
+        return if (isEnglish) {
+            "Markdown compile error: Unclosed code block (```) opened on line $codeStartLine."
+        } else {
+            "Lỗi biên dịch Markdown: Khối code (```) mở ở dòng $codeStartLine chưa được đóng."
+        }
+    }
+    return null
+}
+
+/**
+ * Validates AI share link syntax and flags obviously broken/incomplete share URLs.
+ */
+fun validateAiShareLinkSyntax(text: String, isEnglish: Boolean): String? {
+    val match = BROKEN_AI_SHARE_URL_REGEX.find(text) ?: return null
+    val rawUrl = match.value.trimEnd('.', ',', ';', ')', ']')
+    val isSharePath = rawUrl.contains("/s/", ignoreCase = true) ||
+        rawUrl.contains("/share/", ignoreCase = true) ||
+        rawUrl.contains("g.co/gemini/share", ignoreCase = true)
+    if (!isSharePath) return null
+    val validExtracted = ChatGptShareImporter.extractShareUrl(rawUrl)
+    val lastSegment = rawUrl.substringAfterLast('/').substringBefore('?').substringBefore('#')
+    if (validExtracted == null || lastSegment.length < 6) {
+        return if (isEnglish) {
+            "Link compile error: Incomplete or invalid AI share URL."
+        } else {
+            "Lỗi biên dịch liên kết: Đường dẫn chia sẻ AI bị hỏng hoặc thiếu mã hội thoại."
+        }
+    }
+    return null
+}
+
+@Composable
+fun CompileErrorNoticeCard(
+    message: String,
+    isEnglish: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.error.copy(alpha = 0.08f),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier
+                    .padding(top = 1.dp)
+                    .size(18.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = if (isEnglish) "Compilation error" else "Lỗi biên dịch",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.error
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+    }
+}
 
 fun parseMarkdownCodeBlocks(text: String): List<RichTextBlock> {
     if (text.isEmpty()) return emptyList()
@@ -531,10 +676,20 @@ fun MarkdownAndChatGptText(
         )
     }
 
+    val mdCompileError = remember(text, isEnglish) { validateMarkdownSyntax(text, isEnglish) }
+    val linkSyntaxError = remember(text, isEnglish) { validateAiShareLinkSyntax(text, isEnglish) }
+
     Column(
         modifier = modifier.animateContentSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        val syntaxError = linkSyntaxError ?: mdCompileError
+        if (syntaxError != null) {
+            CompileErrorNoticeCard(
+                message = syntaxError,
+                isEnglish = isEnglish
+            )
+        }
         visibleBlocks.forEachIndexed { blockIdx, block ->
             when (block) {
                 is RichTextBlock.CodeBlock -> {
@@ -841,11 +996,10 @@ private fun InlineAiShareWebViewCard(
                 }
 
                 if (loadError != null) {
-                    Text(
-                        text = loadError!!,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(12.dp)
+                    CompileErrorNoticeCard(
+                        message = loadError!!,
+                        isEnglish = isEnglish,
+                        modifier = Modifier.padding(10.dp)
                     )
                 } else {
                     AndroidView(
@@ -864,9 +1018,27 @@ private fun InlineAiShareWebViewCard(
                                 settings.loadWithOverviewMode = false
                                 settings.cacheMode = WebSettings.LOAD_DEFAULT
                                 overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                            addJavascriptInterface(
+                                object {
+                                    @JavascriptInterface
+                                    fun onCompileError(reason: String) {
+                                        post { loadError = reason }
+                                    }
+                                },
+                                "CdmReaderBridge"
+                            )
                                 isLongClickable = false
                                 isHapticFeedbackEnabled = false
                                 setOnLongClickListener { true }
+                                addJavascriptInterface(
+                                    object {
+                                        @JavascriptInterface
+                                        fun onCompileError(reason: String) {
+                                            post { loadError = reason }
+                                        }
+                                    },
+                                    "CdmReaderBridge"
+                                )
                                 setOnTouchListener { v, event ->
                                     when (event.actionMasked) {
                                         MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
@@ -919,9 +1091,24 @@ private fun InlineAiShareWebViewCard(
                                     ) {
                                         if (request?.isForMainFrame == true) {
                                             loadError = if (isEnglish) {
-                                                "Unable to load shared link (${error?.description})."
+                                                "Compilation error: Shared link failed to load (${error?.description})."
                                             } else {
-                                                "Không thể tải nội dung link chia sẻ (${error?.description})."
+                                                "Lỗi biên dịch liên kết: Không thể tải link chia sẻ (${error?.description})."
+                                            }
+                                        }
+                                    }
+
+                                    override fun onReceivedHttpError(
+                                        view: WebView?,
+                                        request: WebResourceRequest?,
+                                        errorResponse: WebResourceResponse?
+                                    ) {
+                                        if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 400) {
+                                            val code = errorResponse?.statusCode ?: 404
+                                            loadError = if (isEnglish) {
+                                                "Compilation error: Shared link is broken or unavailable (HTTP $code)."
+                                            } else {
+                                                "Lỗi biên dịch liên kết: Link chia sẻ bị hỏng hoặc không tồn tại (HTTP $code)."
                                             }
                                         }
                                     }
@@ -1061,6 +1248,15 @@ private fun AiShareWebViewDialog(
                             settings.useWideViewPort = true
                             settings.loadWithOverviewMode = true
                             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                            addJavascriptInterface(
+                                object {
+                                    @JavascriptInterface
+                                    fun onCompileError(reason: String) {
+                                        post { loadError = reason }
+                                    }
+                                },
+                                "CdmReaderBridge"
+                            )
                             setOnTouchListener { v, event ->
                                 when (event.actionMasked) {
                                     MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
@@ -1112,9 +1308,24 @@ private fun AiShareWebViewDialog(
                                 ) {
                                     if (request?.isForMainFrame == true) {
                                         loadError = if (isEnglish) {
-                                            "Unable to load shared conversation (${error?.description}). Try opening in browser."
+                                            "Compilation error: Shared link failed to load (${error?.description})."
                                         } else {
-                                            "Không thể tải trang chia sẻ (${error?.description}). Hãy thử mở bằng trình duyệt ngoài."
+                                            "Lỗi biên dịch liên kết: Không thể tải trang chia sẻ (${error?.description})."
+                                        }
+                                    }
+                                }
+
+                                override fun onReceivedHttpError(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                    errorResponse: WebResourceResponse?
+                                ) {
+                                    if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 400) {
+                                        val code = errorResponse?.statusCode ?: 404
+                                        loadError = if (isEnglish) {
+                                            "Compilation error: Shared link is broken or unavailable (HTTP $code)."
+                                        } else {
+                                            "Lỗi biên dịch liên kết: Link chia sẻ bị hỏng hoặc không tồn tại (HTTP $code)."
                                         }
                                     }
                                 }
@@ -1276,9 +1487,34 @@ private fun injectCleanReaderMode(
                 var totalLen = 0;
                 for (var i = 0; i < items.length; i++) totalLen += items[i].plainLen;
 
+                var bodyText = ((document.body && (document.body.innerText || document.body.textContent)) || '').toLowerCase();
+                var isBrokenPage = elapsed >= 2000 && items.length === 0 && (
+                    bodyText.indexOf('unable to load conversation') !== -1 ||
+                    bodyText.indexOf('conversation not found') !== -1 ||
+                    bodyText.indexOf('shared link has been deleted') !== -1 ||
+                    bodyText.indexOf('không thể tải cuộc trò chuyện') !== -1 ||
+                    bodyText.indexOf('không tìm thấy cuộc trò chuyện') !== -1 ||
+                    bodyText.indexOf('page not found') !== -1 ||
+                    (bodyText.indexOf('404') !== -1 && bodyText.length < 400)
+                );
+                if (isBrokenPage) {
+                    window.__cdmExtracted = true;
+                    if (observer) { try { observer.disconnect(); } catch (e) {} }
+                    if (window.CdmReaderBridge && window.CdmReaderBridge.onCompileError) {
+                        window.CdmReaderBridge.onCompileError('${if (isEnglish) "Compilation error: Broken or deleted shared conversation link." else "Lỗi biên dịch liên kết: Link chia sẻ bị hỏng hoặc cuộc trò chuyện đã bị xóa."}');
+                    }
+                    return;
+                }
+
                 if (!items || items.length === 0 || (totalLen < 25 && elapsed < 9000)) {
-                    if (elapsed < 15000) {
+                    if (elapsed < 10500) {
                         scheduleExtract(350);
+                    } else {
+                        window.__cdmExtracted = true;
+                        if (observer) { try { observer.disconnect(); } catch (e) {} }
+                        if (window.CdmReaderBridge && window.CdmReaderBridge.onCompileError) {
+                            window.CdmReaderBridge.onCompileError('${if (isEnglish) "Compilation error: Shared link is broken or contains no readable conversation." else "Lỗi biên dịch liên kết: Link hỏng hoặc không có nội dung hội thoại hợp lệ."}');
+                        }
                     }
                     return;
                 }

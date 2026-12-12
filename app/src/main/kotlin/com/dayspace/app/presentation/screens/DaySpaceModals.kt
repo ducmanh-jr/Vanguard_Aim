@@ -1142,22 +1142,21 @@ fun FeedPostComposerDialog(
                 }
             }
         }
-        chatGptImportStatus?.let { rejectionMsg ->
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.error.copy(alpha = 0.08f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(0.75.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-            ) {
-                Text(
-                    text = rejectionMsg,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                )
+        val liveCompileError = if (enableMarkdownTools && content.isNotBlank()) {
+            remember(content, isEnglish) {
+                com.dayspace.app.ui.components.validateAiShareLinkSyntax(content, isEnglish)
+                    ?: com.dayspace.app.ui.components.validateMarkdownSyntax(content, isEnglish)
             }
+        } else {
+            null
+        }
+        val activeErrorBanner = chatGptImportStatus ?: liveCompileError
+        activeErrorBanner?.let { rejectionMsg ->
+            Spacer(modifier = Modifier.height(8.dp))
+            com.dayspace.app.ui.components.CompileErrorNoticeCard(
+                message = rejectionMsg,
+                isEnglish = isEnglish
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
