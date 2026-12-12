@@ -66,7 +66,15 @@ object AppUpdateManager {
                 val json = JSONObject(body)
                 val remoteCode = json.optLong("versionCode", -1L)
                 val remoteName = json.optString("versionName", "")
-                val apkUrl = json.optString("apkUrl", "")
+                val rawApkUrl = json.optString("apkUrl", "")
+                val apkFile = json.optString("apkFile", "")
+                val apkUrl = rawApkUrl.ifBlank {
+                    if (apkFile.isNotBlank()) {
+                        "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/$apkFile"
+                    } else {
+                        ""
+                    }
+                }
                 val changelog = json.optString("changelog", "")
                 if (remoteCode <= 0L || apkUrl.isBlank()) {
                     return@withContext UpdateCheckResult.Failed

@@ -1,6 +1,6 @@
 {
-  "versionCode": 72,
-  "versionName": "1.0.71",
-  "apkFile": "Vanguard_Aim-debug.apk",
-  "changelog": "Fix ChatGPT/Gemini DOM Reader Mode extraction with pre-hide CSS, MutationObserver, and 4-tier selectors so login/disclaimer/composer/scroll-down UI are always stripped cleanly."
+  "versionCode": 73,
+  "versionName": "1.0.72",
+  "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
+  "changelog": "• Khắc phục lỗi kiểm tra cập nhật trong app (bổ sung trường apkUrl chuẩn và hỗ trợ fallback apkFile)\n• Giữ nguyên nâng cấp trình đọc ChatGPT/Gemini sạch không nút thừa (MutationObserver + 4 tầng selector)"
 }
