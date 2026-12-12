@@ -1,6 +1,6 @@
 {
-  "versionCode": 94,
-  "versionName": "1.0.93",
+  "versionCode": 95,
+  "versionName": "1.0.94",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Tinh chỉnh chuẩn Fluent 2 trên tab Không gian: ẩn thanh phụ đề & nút Sắp xếp thừa ở màn hình chính, chỉ hiện khi đi vào thư mục có danh sách\n• Thẻ tóm tắt nhanh dùng icon tiêu đề gọn gàng, viền hairline 0.5dp và font số thẳng hàng (tabular numerals)"
+  "changelog": "• Đồng bộ toàn bộ 3 hộp thoại tạo mới ở tab Kế hoạch (Mục tiêu, Thói quen, Sự kiện / Lịch) theo thiết kế rộng 2 bên chuẩn Fluent 2 với thẻ chọn phân loại & thời lượng dạng đáp án"
 }

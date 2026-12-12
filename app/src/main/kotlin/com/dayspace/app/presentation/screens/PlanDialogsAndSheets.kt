@@ -771,159 +771,235 @@ fun CalendarEventEditorDialog(
     val dateFormatter = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
     val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm") }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                when {
-                    initialEvent != null && isEnglish -> "Edit event"
-                    initialEvent != null -> "Chỉnh sửa sự kiện"
-                    isEnglish -> "New calendar event"
-                    else -> "Sự kiện / Lịch mới"
-                }
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(if (isEnglish) "Event title" else "Tiêu đề sự kiện") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Cá nhân", "Công việc", "Học tập", "Sức khỏe", "Hẹn gặp").forEach { cat ->
-                        FilterChip(
-                            selected = category == cat,
-                            onClick = { category = cat },
-                            label = { Text(cat) }
-                        )
-                    }
-                }
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 4.dp,
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 20.dp)
+                .heightIn(max = 680.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            DatePickerDialog(
-                                context,
-                                { _, y, m, d -> selectedDate = LocalDate.of(y, m + 1, d) },
-                                selectedDate.year,
-                                selectedDate.monthValue - 1,
-                                selectedDate.dayOfMonth
-                            ).show()
+                    Text(
+                        text = when {
+                            initialEvent != null && isEnglish -> "Edit event"
+                            initialEvent != null -> "Chỉnh sửa sự kiện"
+                            isEnglish -> "New calendar event"
+                            else -> "Sự kiện / Lịch mới"
                         },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(selectedDate.format(dateFormatter))
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Filled.Close, contentDescription = null)
                     }
-                    if (!isAllDay) {
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text(if (isEnglish) "Event title" else "Tiêu đề sự kiện") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text(
+                        text = if (isEnglish) "Category" else "Phân loại",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Cá nhân", "Công việc", "Học tập", "Sức khỏe", "Hẹn gặp").forEach { cat ->
+                            val selected = category == cat
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else DaySpaceTheme.colors.surfaceSubtle,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(
+                                        width = if (selected) 1.25.dp else 0.75.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.divider,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable { category = cat }
+                            ) {
+                                Text(
+                                    text = cat,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else DaySpaceTheme.colors.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         OutlinedButton(
                             onClick = {
-                                TimePickerDialog(
+                                DatePickerDialog(
                                     context,
-                                    { _, h, min -> startTime = LocalTime.of(h, min) },
-                                    startTime.hour,
-                                    startTime.minute,
-                                    true
+                                    { _, y, m, d -> selectedDate = LocalDate.of(y, m + 1, d) },
+                                    selectedDate.year,
+                                    selectedDate.monthValue - 1,
+                                    selectedDate.dayOfMonth
                                 ).show()
                             },
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(startTime.format(timeFormatter))
+                            Text(selectedDate.format(dateFormatter))
+                        }
+                        if (!isAllDay) {
+                            OutlinedButton(
+                                onClick = {
+                                    TimePickerDialog(
+                                        context,
+                                        { _, h, min -> startTime = LocalTime.of(h, min) },
+                                        startTime.hour,
+                                        startTime.minute,
+                                        true
+                                    ).show()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(startTime.format(timeFormatter))
+                            }
                         }
                     }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(if (isEnglish) "All day" else "Cả ngày")
-                    Switch(checked = isAllDay, onCheckedChange = { isAllDay = it })
-                }
-                if (!isAllDay) {
-                    Text(
-                        text = if (isEnglish) "Duration" else "Thời lượng",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = DaySpaceTheme.colors.textSecondary
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (isEnglish) "All day" else "Cả ngày",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = DaySpaceTheme.colors.textPrimary
+                        )
+                        Switch(checked = isAllDay, onCheckedChange = { isAllDay = it })
+                    }
+
+                    if (!isAllDay) {
+                        Text(
+                            text = if (isEnglish) "Duration" else "Thời lượng",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = DaySpaceTheme.colors.textPrimary
+                        )
+                        AnswerChoiceGrid(
+                            options = listOf(
+                                Triple("A", "30", "30p"),
+                                Triple("B", "60", if (isEnglish) "1 hour" else "1 giờ"),
+                                Triple("C", "120", if (isEnglish) "2 hours" else "2 giờ"),
+                                Triple("D", "180", if (isEnglish) "3 hours" else "3 giờ")
+                            ),
+                            selectedKey = durationMinutes.toString(),
+                            columns = 2,
+                            onSelect = { key -> durationMinutes = key.toIntOrNull() ?: 60 }
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = location,
+                        onValueChange = { location = it },
+                        label = { Text(if (isEnglish) "Location (optional)" else "Địa điểm (tùy chọn)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(30 to "30p", 60 to "1 giờ", 120 to "2 giờ", 180 to "3 giờ").forEach { (mins, label) ->
-                            FilterChip(
-                                selected = durationMinutes == mins,
-                                onClick = { durationMinutes = mins },
-                                label = { Text(label) }
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { description = it },
+                        label = { Text(if (isEnglish) "Notes (optional)" else "Ghi chú thêm") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(if (isEnglish) "Cancel" else "Hủy")
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        enabled = title.isNotBlank(),
+                        onClick = {
+                            val startMillis: Long
+                            val endMillis: Long
+                            if (isAllDay) {
+                                startMillis = selectedDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                                endMillis = selectedDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1
+                            } else {
+                                val startDt = LocalDateTime.of(selectedDate, startTime)
+                                startMillis = startDt.atZone(zoneId).toInstant().toEpochMilli()
+                                endMillis = startDt.plusMinutes(durationMinutes.toLong()).atZone(zoneId).toInstant().toEpochMilli()
+                            }
+                            val base = initialEvent ?: CalendarEventEntity(
+                                title = title.trim(),
+                                startMillis = startMillis,
+                                endMillis = endMillis
+                            )
+                            onSave(
+                                base.copy(
+                                    title = title.trim(),
+                                    description = description.trim(),
+                                    category = category.ifBlank { "Cá nhân" },
+                                    location = location.trim(),
+                                    startMillis = startMillis,
+                                    endMillis = endMillis,
+                                    isAllDay = isAllDay
+                                )
                             )
                         }
+                    ) {
+                        Text(if (isEnglish) "Save" else "Lưu")
                     }
                 }
-                OutlinedTextField(
-                    value = location,
-                    onValueChange = { location = it },
-                    label = { Text(if (isEnglish) "Location (optional)" else "Địa điểm (tùy chọn)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text(if (isEnglish) "Notes (optional)" else "Ghi chú thêm") },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = title.isNotBlank(),
-                onClick = {
-                    val startMillis: Long
-                    val endMillis: Long
-                    if (isAllDay) {
-                        startMillis = selectedDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
-                        endMillis = selectedDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1
-                    } else {
-                        val startDt = LocalDateTime.of(selectedDate, startTime)
-                        startMillis = startDt.atZone(zoneId).toInstant().toEpochMilli()
-                        endMillis = startDt.plusMinutes(durationMinutes.toLong()).atZone(zoneId).toInstant().toEpochMilli()
-                    }
-                    val base = initialEvent ?: CalendarEventEntity(
-                        title = title.trim(),
-                        startMillis = startMillis,
-                        endMillis = endMillis
-                    )
-                    onSave(
-                        base.copy(
-                            title = title.trim(),
-                            description = description.trim(),
-                            category = category.ifBlank { "Cá nhân" },
-                            location = location.trim(),
-                            startMillis = startMillis,
-                            endMillis = endMillis,
-                            isAllDay = isAllDay
-                        )
-                    )
-                }
-            ) {
-                Text(if (isEnglish) "Save" else "Lưu")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(if (isEnglish) "Cancel" else "Hủy")
             }
         }
-    )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
