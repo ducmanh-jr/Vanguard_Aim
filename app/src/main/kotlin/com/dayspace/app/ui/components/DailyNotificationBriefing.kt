@@ -28,9 +28,12 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -55,6 +58,8 @@ import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.domain.model.TaskStatus
+import com.dayspace.app.data.update.AppUpdateInfo
+import com.dayspace.app.data.update.UpdateDownloadState
 import com.dayspace.app.ui.theme.DaySpaceTheme
 
 enum class DailyMissionType {
@@ -173,7 +178,10 @@ fun DailyNotificationSheet(
     missions: List<DailyNotificationMission>,
     isEnglish: Boolean,
     onDismiss: () -> Unit,
-    onMissionClick: (DailyMissionType) -> Unit
+    onMissionClick: (DailyMissionType) -> Unit,
+    availableUpdate: AppUpdateInfo? = null,
+    updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
+    onInstallUpdateClick: () -> Unit = {}
 ) {
     val completedCount = missions.count { it.isCompleted }
     val remainingCount = (missions.size - completedCount).coerceAtLeast(0)
@@ -228,6 +236,94 @@ fun DailyNotificationSheet(
                         color = if (allDone) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                     )
+                }
+            }
+
+            if (availableUpdate != null && updateDownloadState !is UpdateDownloadState.Idle) {
+                val isReady = updateDownloadState is UpdateDownloadState.ReadyToInstall
+                val isDownloading = updateDownloadState is UpdateDownloadState.Downloading
+                val accentColor = if (isReady) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = accentColor.copy(alpha = 0.08f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(0.85.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SystemUpdate,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = when (updateDownloadState) {
+                                        is UpdateDownloadState.Downloading -> if (isEnglish) {
+                                            "Updating to v${availableUpdate.versionName} (${updateDownloadState.progressPercent}%)"
+                                        } else {
+                                            "Đang cập nhật v${availableUpdate.versionName} (${updateDownloadState.progressPercent}%)"
+                                        }
+                                        is UpdateDownloadState.ReadyToInstall -> if (isEnglish) {
+                                            "Update v${availableUpdate.versionName} ready!"
+                                        } else {
+                                            "Bản mới v${availableUpdate.versionName} đã tải xong!"
+                                        }
+                                        is UpdateDownloadState.Error -> if (isEnglish) {
+                                            "Update failed: ${updateDownloadState.message}"
+                                        } else {
+                                            "Lỗi cập nhật: ${updateDownloadState.message}"
+                                        }
+                                        UpdateDownloadState.Idle -> ""
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = DaySpaceTheme.colors.textPrimary
+                                )
+                                Text(
+                                    text = when {
+                                        isDownloading -> if (isEnglish) "Keep using the app normally" else "Bạn cứ sử dụng bình thường"
+                                        isReady -> if (isEnglish) "Tap below to install & restart" else "Nhấn bên dưới để cài đặt & khởi động lại"
+                                        else -> if (isEnglish) "Tap to retry download" else "Nhấn để thử tải lại"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DaySpaceTheme.colors.textSecondary
+                                )
+                            }
+                        }
+                        if (isDownloading) {
+                            LinearProgressIndicator(
+                                progress = { ((updateDownloadState as UpdateDownloadState.Downloading).progressPercent / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            Button(
+                                onClick = {
+                                    onDismiss()
+                                    onInstallUpdateClick()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = if (isReady) {
+                                        if (isEnglish) "Install & Restart" else "Cài đặt & Khởi động lại"
+                                    } else {
+                                        if (isEnglish) "Retry" else "Thử lại"
+                                    },
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

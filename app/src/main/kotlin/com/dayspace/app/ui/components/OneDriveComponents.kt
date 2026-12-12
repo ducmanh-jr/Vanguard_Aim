@@ -107,6 +107,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.dayspace.app.data.update.UpdateDownloadState
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import com.valentinilk.shimmer.shimmer
@@ -133,6 +134,7 @@ fun OneDriveTopBar(
     onNotificationClick: () -> Unit,
     pendingNotificationCount: Int = 0,
     allMissionsCompleted: Boolean = false,
+    updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     includeStatusBarPadding: Boolean = true,
     containerColor: Color = MaterialTheme.colorScheme.background,
     modifier: Modifier = Modifier
@@ -335,6 +337,7 @@ fun OneDriveTopBar(
         NotificationBellButton(
             pendingCount = pendingNotificationCount,
             allCompleted = allMissionsCompleted,
+            updateDownloadState = updateDownloadState,
             onClick = onNotificationClick
         )
     }
@@ -344,6 +347,7 @@ fun OneDriveTopBar(
 private fun NotificationBellButton(
     pendingCount: Int,
     allCompleted: Boolean,
+    updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     onClick: () -> Unit
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -400,7 +404,33 @@ private fun NotificationBellButton(
     } else null
 
     Box(contentAlignment = Alignment.Center) {
-        if (allCompleted) {
+        if (updateDownloadState is UpdateDownloadState.Downloading) {
+            val progressFraction = (updateDownloadState.progressPercent / 100f).coerceIn(0.05f, 1f)
+            Canvas(modifier = Modifier.size(38.dp)) {
+                drawArc(
+                    color = primaryColor.copy(alpha = 0.20f),
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    style = Stroke(width = 2.5.dp.toPx())
+                )
+                drawArc(
+                    color = primaryColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * progressFraction,
+                    useCenter = false,
+                    style = Stroke(width = 2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                )
+            }
+        } else if (updateDownloadState is UpdateDownloadState.ReadyToInstall) {
+            Canvas(modifier = Modifier.size(38.dp)) {
+                drawCircle(
+                    color = successColor.copy(alpha = 0.22f),
+                    radius = size.minDimension * 0.48f,
+                    style = Stroke(width = 2.dp.toPx())
+                )
+            }
+        } else if (allCompleted) {
             Canvas(
                 modifier = Modifier.size(44.dp)
             ) {
@@ -444,7 +474,52 @@ private fun NotificationBellButton(
             )
         }
 
-        if (pendingCount > 0) {
+        if (updateDownloadState is UpdateDownloadState.Downloading) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 4.dp, end = 3.dp)
+                    .defaultMinSize(minWidth = 18.dp, minHeight = 16.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(1.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(primaryColor)
+                    .padding(horizontal = 3.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "${updateDownloadState.progressPercent}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 8.5.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+        } else if (updateDownloadState is UpdateDownloadState.ReadyToInstall) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 5.dp, end = 5.dp)
+                    .size(17.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(1.5.dp)
+                    .clip(CircleShape)
+                    .background(successColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "↑",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    lineHeight = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+        } else if (pendingCount > 0) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)

@@ -1,6 +1,6 @@
 {
-  "versionCode": 87,
-  "versionName": "1.0.86",
+  "versionCode": 88,
+  "versionName": "1.0.87",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Tự động ghi nhận tọa độ chạm toàn cục (PointerEventPass.Initial) để pháo hoa luôn bắn lên từ đúng vị trí nút dấu tích ở mọi màn hình (Thói quen, Công việc, Lịch, Trang chủ)"
+  "changelog": "• Tự động kiểm tra & tải bản cập nhật ngầm trong nền (không hiện hộp thoại chắn màn hình)\n• Hiển thị vòng tiến trình % đang tải và chấm thông báo sẵn sàng (↑) ngay trên nút Chuông thông báo\n• Chạm Chuông thông báo để xem tiến độ hoặc nhấn 'Cài đặt & Khởi động lại' khi tải xong"
 }

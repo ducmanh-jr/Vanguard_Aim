@@ -336,6 +336,7 @@ private fun DaySpaceUnlockedContent(
     val clipboard = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val dialogScope = rememberCoroutineScope()
+    val isUpdateDialogOpen by viewModel.isUpdateDialogOpen.collectAsStateWithLifecycle()
 
     // Request POST_NOTIFICATIONS on Android 13+ only once unlocked
     val notifPermissionLauncher = rememberLauncherForActivityResult(
@@ -904,6 +905,7 @@ private fun DaySpaceUnlockedContent(
                             onNotificationClick = { showNotificationSheet = true },
                             pendingNotificationCount = pendingNotificationCount,
                             allMissionsCompleted = allMissionsCompleted,
+                            updateDownloadState = state.updateDownloadState,
                             includeStatusBarPadding = false,
                             containerColor = if (reduceMotion) headerBg else Color.Transparent,
                             modifier = Modifier.testTag("home_top_header")
@@ -1156,7 +1158,10 @@ private fun DaySpaceUnlockedContent(
                     DailyMissionType.JOURNAL_TODAY -> viewModel.openNewJournal(LocalDate.now().toString())
                     DailyMissionType.TASKS_TODAY -> viewModel.openFolder(UtilityFolderType.TASKS)
                 }
-            }
+            },
+            availableUpdate = state.availableUpdate,
+            updateDownloadState = state.updateDownloadState,
+            onInstallUpdateClick = { viewModel.startUpdateDownloadOrInstall() }
         )
     }
 
@@ -1172,7 +1177,7 @@ private fun DaySpaceUnlockedContent(
         )
     }
 
-    if (allowDialogs) {
+    if (allowDialogs && isUpdateDialogOpen) {
         state.availableUpdate?.let { update ->
         val dlState = state.updateDownloadState
         val isDownloading = dlState is UpdateDownloadState.Downloading

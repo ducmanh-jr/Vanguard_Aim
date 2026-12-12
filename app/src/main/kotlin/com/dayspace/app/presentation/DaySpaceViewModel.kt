@@ -136,6 +136,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _storageBytes = MutableStateFlow(0L)
     private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
     private val _updateDownloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
+    private val _isUpdateDialogOpen = MutableStateFlow(false)
+    val isUpdateDialogOpen: kotlinx.coroutines.flow.StateFlow<Boolean> = _isUpdateDialogOpen
     private val _photoGridColumns = MutableStateFlow(uiPrefs.getInt("photo_grid_columns", 2).coerceIn(2, 4))
     private val _plansCalendarMonthView = MutableStateFlow(uiPrefs.getBoolean("plans_calendar_month_view", false))
     private val _pendingFolderInspection = MutableStateFlow<DaySpaceRepository.FolderInspectionResult?>(null)
@@ -509,6 +511,10 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
 
     fun checkForAppUpdate(manual: Boolean = false) {
         val now = System.currentTimeMillis()
+        if (manual && _availableUpdate.value != null) {
+            _isUpdateDialogOpen.value = true
+            return
+        }
         if (!manual && (_availableUpdate.value != null || now - lastUpdateCheckMillis < 30_000L)) {
             return
         }
@@ -517,7 +523,10 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             when (val result = AppUpdateManager.checkForUpdate(getApplication())) {
                 is UpdateCheckResult.Available -> {
                     _availableUpdate.value = result.info
-                    _updateDownloadState.value = UpdateDownloadState.Idle
+                    if (manual) {
+                        _isUpdateDialogOpen.value = true
+                    }
+                    startSilentUpdateDownload(result.info, autoPromptInstall = false)
                 }
                 UpdateCheckResult.UpToDate -> {
                     if (manual) postFeedback("Bạn đang dùng phiên bản mới nhất")
@@ -530,9 +539,31 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun dismissUpdateDialog() {
-        if (_updateDownloadState.value !is UpdateDownloadState.Downloading) {
-            _availableUpdate.value = null
-            _updateDownloadState.value = UpdateDownloadState.Idle
+        _isUpdateDialogOpen.value = false
+    }
+
+    private fun startSilentUpdateDownload(update: AppUpdateInfo, autoPromptInstall: Boolean) {
+        val current = _updateDownloadState.value
+        if (current is UpdateDownloadState.Downloading || current is UpdateDownloadState.ReadyToInstall) return
+        viewModelScope.launch {
+            _updateDownloadState.value = UpdateDownloadState.Downloading(0)
+            AppUpdateManager.downloadApk(
+                context = getApplication(),
+                apkUrl = update.apkUrl,
+                onProgress = { pct -> _updateDownloadState.value = UpdateDownloadState.Downloading(pct) }
+            ).onSuccess { apkFile ->
+                _updateDownloadState.value = UpdateDownloadState.ReadyToInstall(apkFile)
+                if (autoPromptInstall) {
+                    val launched = AppUpdateManager.installApk(getApplication(), apkFile)
+                    if (!launched) {
+                        postFeedback("Vui lòng bật quyền cài đặt ứng dụng từ nguồn này rồi nhấn Cài đặt")
+                    }
+                } else {
+                    postFeedback("Đã tải xong bản mới v${update.versionName}! Chạm chuông thông báo để cài đặt.")
+                }
+            }.onFailure { err ->
+                _updateDownloadState.value = UpdateDownloadState.Error(err.message ?: "Tải xuống thất bại")
+            }
         }
     }
 
@@ -547,23 +578,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             }
             return
         }
-
-        viewModelScope.launch {
-            _updateDownloadState.value = UpdateDownloadState.Downloading(0)
-            AppUpdateManager.downloadApk(
-                context = getApplication(),
-                apkUrl = update.apkUrl,
-                onProgress = { pct -> _updateDownloadState.value = UpdateDownloadState.Downloading(pct) }
-            ).onSuccess { apkFile ->
-                _updateDownloadState.value = UpdateDownloadState.ReadyToInstall(apkFile)
-                val launched = AppUpdateManager.installApk(getApplication(), apkFile)
-                if (!launched) {
-                    postFeedback("Vui lòng bật quyền cài đặt ứng dụng từ nguồn này rồi nhấn Cài đặt")
-                }
-            }.onFailure { err ->
-                _updateDownloadState.value = UpdateDownloadState.Error(err.message ?: "Tải xuống thất bại")
-            }
-        }
+        startSilentUpdateDownload(update, autoPromptInstall = true)
     }
 
     private fun postFeedback(msg: String) {
