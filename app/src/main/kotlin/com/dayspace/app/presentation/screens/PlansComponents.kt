@@ -445,7 +445,7 @@ internal fun PlansEmptyStateCard(
     subtitle: String,
     ctaLabel: String,
     onCtaClick: () -> Unit,
-    showIcon: Boolean = true,
+    showIcon: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     MinimalWhiteCard(

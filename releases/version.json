@@ -1,6 +1,6 @@
 {
-  "versionCode": 81,
-  "versionName": "1.0.80",
+  "versionCode": 82,
+  "versionName": "1.0.81",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Thu gọn thanh tiêu đề & điều hướng trên cùng gọn hơn\n• Trang riêng: bỏ nút xóa trang & nút ← Trang 1, chạm 3 lần icon cá nhân để về Trang 1\n• Hỗ trợ nhấn nút + rồi kéo sang trái để mở bảng cử chỉ Trang chủ hoặc dải lọc Mục tiêu\n• Bỏ tab Ưu tiên, tinh gọn Thói quen và mở rộng Heatmap lên 24 tuần dày đặc hơn\n• Thiết kế lại hộp thoại Tạo kế hoạch mới rộng 2 bên với lựa chọn dạng đáp án"
+  "changelog": "• Bỏ 2 icon xoay vòng ở màn hình trống tab Lịch và Thói quen"
 }
