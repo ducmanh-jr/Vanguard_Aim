@@ -458,7 +458,7 @@ internal fun PlansEmptyStateCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(horizontal = 24.dp, vertical = if (showIcon) 28.dp else 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (showIcon) {

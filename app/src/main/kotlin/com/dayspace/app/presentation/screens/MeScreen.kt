@@ -333,8 +333,11 @@ fun MeScreen(
         // Theme & Language inline selectors
         item {
             HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider, modifier = Modifier.padding(vertical = 8.dp))
-            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                ) {
                     Icon(Icons.Filled.DarkMode, contentDescription = null, tint = DaySpaceTheme.colors.textSecondary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(if (isEn) "Appearance" else "Giao diện", style = MaterialTheme.typography.titleSmall, color = DaySpaceTheme.colors.textPrimary)
@@ -343,11 +346,13 @@ fun MeScreen(
                 com.dayspace.app.ui.components.OneDrivePillStrip(
                     items = AppThemeMode.entries.map { it.name to if (state.isEnglish) it.labelEn else it.labelVi },
                     selectedKey = settings.themeMode,
-                    onSelect = { key -> onUpdateSettings { it.copy(themeMode = key) } },
-                    modifier = Modifier.padding(horizontal = 0.dp)
+                    onSelect = { key -> onUpdateSettings { it.copy(themeMode = key) } }
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                ) {
                     Icon(Icons.Filled.Language, contentDescription = null, tint = DaySpaceTheme.colors.textSecondary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(if (isEn) "Language" else "Ngôn ngữ", style = MaterialTheme.typography.titleSmall, color = DaySpaceTheme.colors.textPrimary)
@@ -360,7 +365,9 @@ fun MeScreen(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {

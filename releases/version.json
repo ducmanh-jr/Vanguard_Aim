@@ -1,6 +1,6 @@
 {
-  "versionCode": 89,
-  "versionName": "1.0.88",
+  "versionCode": 90,
+  "versionName": "1.0.89",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Thiết kế lại hộp thoại Sao lưu & Khôi phục rộng rãi theo dạng chọn đáp án A/B/C/D kèm mô tả rõ ràng, dễ hiểu hơn"
+  "changelog": "• Tinh chỉnh cân đối nút Chuông thông báo & thay mũi tên ↑ bằng icon vector sắc nét\n• Sửa lề cuộn ngang của dải chọn Giao diện & Ngôn ngữ trong tab Tôi để không bị cắt mép\n• Cân chỉnh lại khoảng cách thẻ trống ở tab Kế hoạch cho gọn gàng hơn"
 }

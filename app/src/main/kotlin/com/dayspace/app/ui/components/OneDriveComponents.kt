@@ -53,6 +53,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
@@ -462,7 +463,10 @@ private fun NotificationBellButton(
             }
         }
 
-        IconButton(onClick = onClick) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier.size(38.dp)
+        ) {
             Icon(
                 imageVector = if (allCompleted) Icons.Filled.Notifications else Icons.Outlined.Notifications,
                 contentDescription = "Notifications",
@@ -501,8 +505,8 @@ private fun NotificationBellButton(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 5.dp, end = 5.dp)
-                    .size(17.dp)
+                    .padding(top = 1.dp, end = 1.dp)
+                    .size(16.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.background)
                     .padding(1.5.dp)
@@ -510,13 +514,11 @@ private fun NotificationBellButton(
                     .background(successColor),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "↑",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 10.sp,
-                    lineHeight = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
+                Icon(
+                    imageVector = Icons.Filled.ArrowUpward,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(10.dp)
                 )
             }
         } else if (pendingCount > 0) {
