@@ -1,6 +1,6 @@
 {
-  "versionCode": 74,
-  "versionName": "1.0.73",
+  "versionCode": 75,
+  "versionName": "1.0.74",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Sửa lỗi trích xuất nhầm dòng '1. ChatGPT là AI và có thể mắc lỗi.' do MutationObserver đếm attempts quá nhanh trước khi React render xong nội dung hội thoại\n• Dùng timer thời gian thực (chờ tối thiểu 6.5s mới dùng fallback) + debounce 350ms để lấy đủ toàn bộ cuộc trò chuyện"
+  "changelog": "• Chuyển khung đọc ChatGPT/Gemini sang nền trắng sạch sẽ, thu gọn khoảng trống trên đầu và ghim cuộn lên đầu trang\n• Sửa lỗi icon nguồn trích dẫn (Studocu...) bị phóng to và xuống dòng thành badge nhỏ gọn ngang hàng"
 }

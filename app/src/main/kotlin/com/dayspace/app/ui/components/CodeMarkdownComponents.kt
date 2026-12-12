@@ -742,17 +742,13 @@ private fun InlineAiShareWebViewCard(
     isEnglish: Boolean,
     onTouchActive: (Boolean) -> Unit = {}
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val bgArgb = MaterialTheme.colorScheme.background.toArgb()
-    val surfaceColor = DaySpaceTheme.colors.surfaceSubtle
-    val borderColor = DaySpaceTheme.colors.divider
-    val textColor = DaySpaceTheme.colors.textPrimary
-    val accentColor = MaterialTheme.colorScheme.primary
-    val bgHex = remember(bgArgb) { String.format("#%06X", 0xFFFFFF and bgArgb) }
-    val surfaceHex = remember(surfaceColor) { String.format("#%06X", 0xFFFFFF and surfaceColor.toArgb()) }
-    val borderHex = remember(borderColor) { String.format("#%06X", 0xFFFFFF and borderColor.toArgb()) }
-    val textHex = remember(textColor) { String.format("#%06X", 0xFFFFFF and textColor.toArgb()) }
-    val accentHex = remember(accentColor) { String.format("#%06X", 0xFFFFFF and accentColor.toArgb()) }
+    val isDark = false
+    val bgArgb = android.graphics.Color.WHITE
+    val bgHex = "#FFFFFF"
+    val surfaceHex = "#FFFFFF"
+    val borderHex = "#E5E7EB"
+    val textHex = "#111827"
+    val accentHex = "#2563EB"
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var loadProgress by remember(url) { mutableStateOf(15) }
@@ -765,7 +761,7 @@ private fun InlineAiShareWebViewCard(
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = DaySpaceTheme.colors.surfaceSubtle,
+        color = Color.White,
         modifier = Modifier
             .fillMaxWidth()
             .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(12.dp))
@@ -980,17 +976,13 @@ private fun AiShareWebViewDialog(
     var loadProgress by remember { mutableStateOf(15) }
     var loadError by remember { mutableStateOf<String?>(null) }
 
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val bgArgb = MaterialTheme.colorScheme.background.toArgb()
-    val surfaceColor = DaySpaceTheme.colors.surfaceSubtle
-    val borderColor = DaySpaceTheme.colors.divider
-    val textColor = DaySpaceTheme.colors.textPrimary
-    val accentColor = MaterialTheme.colorScheme.primary
-    val bgHex = remember(bgArgb) { String.format("#%06X", 0xFFFFFF and bgArgb) }
-    val surfaceHex = remember(surfaceColor) { String.format("#%06X", 0xFFFFFF and surfaceColor.toArgb()) }
-    val borderHex = remember(borderColor) { String.format("#%06X", 0xFFFFFF and borderColor.toArgb()) }
-    val textHex = remember(textColor) { String.format("#%06X", 0xFFFFFF and textColor.toArgb()) }
-    val accentHex = remember(accentColor) { String.format("#%06X", 0xFFFFFF and accentColor.toArgb()) }
+    val isDark = false
+    val bgArgb = android.graphics.Color.WHITE
+    val bgHex = "#FFFFFF"
+    val surfaceHex = "#FFFFFF"
+    val borderHex = "#E5E7EB"
+    val textHex = "#111827"
+    val accentHex = "#2563EB"
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1306,25 +1298,51 @@ private fun injectCleanReaderMode(
                 document.head.innerHTML = '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">';
                 var st = document.createElement('style');
                 st.textContent =
-                    'html, body { margin: 0; padding: 6px; background: $bgHex; color: $textHex; font-family: -apple-system, Roboto, sans-serif; font-size: 14.5px; line-height: 1.55; max-width: 100%; overflow-x: hidden; word-wrap: break-word; box-sizing: border-box; } ' +
+                    'html, body { margin: 0; padding: 6px 10px 10px 10px; background: $bgHex; color: $textHex; font-family: -apple-system, Roboto, sans-serif; font-size: 14.5px; line-height: 1.5; max-width: 100%; overflow-x: hidden; word-wrap: break-word; box-sizing: border-box; } ' +
                     '*, *::before, *::after { box-sizing: border-box; max-width: 100%; } ' +
-                    '.cdm-turn { padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; background: $surfaceHex; border: 1px solid $borderHex; } ' +
+                    '.cdm-turn { padding: 8px 10px; margin-bottom: 6px; border-radius: 10px; background: $surfaceHex; border: 1px solid $borderHex; } ' +
+                    '.cdm-turn:first-child { margin-top: 0; } ' +
                     '.cdm-turn.user { background: $userBgHex; border-color: transparent; } ' +
-                    '.cdm-badge { font-size: 11px; font-weight: 700; margin-bottom: 4px; letter-spacing: 0.3px; } ' +
+                    '.cdm-badge { font-size: 10.5px; font-weight: 700; margin-bottom: 2px; letter-spacing: 0.3px; } ' +
                     '.cdm-badge.user { color: $accentHex; } ' +
                     '.cdm-badge.ai { color: $aiBadgeHex; } ' +
-                    '.cdm-body p { margin: 6px 0; } ' +
-                    '.cdm-body ul, .cdm-body ol { padding-left: 18px; margin: 6px 0; } ' +
-                    '.cdm-body li { margin: 3px 0; } ' +
+                    '.cdm-body > :first-child { margin-top: 0 !important; } ' +
+                    '.cdm-body p { margin: 4px 0; } ' +
+                    '.cdm-body ul, .cdm-body ol { padding-left: 18px; margin: 4px 0; } ' +
+                    '.cdm-body li { margin: 2px 0; } ' +
                     '.cdm-body pre { background: $codeBgHex; padding: 8px 10px; border-radius: 8px; overflow-x: auto; font-size: 12.5px; } ' +
                     '.cdm-body code { background: $codeBgHex; padding: 1px 4px; border-radius: 4px; font-size: 12.5px; } ' +
                     '.cdm-body a { color: $accentHex; text-decoration: underline; } ' +
-                    '.cdm-body img { max-width: 100%; height: auto; border-radius: 8px; }';
+                    '.cdm-body img { max-width: 100%; height: auto; border-radius: 8px; } ' +
+                    '.cdm-body img.cdm-favicon { width: 14px !important; height: 14px !important; min-width: 14px !important; max-width: 14px !important; display: inline-block !important; vertical-align: middle !important; border-radius: 3px !important; margin: 0 3px 0 0 !important; object-fit: contain !important; } ' +
+                    '.cdm-body a.cdm-source-chip, .cdm-body .cdm-source-chip { display: inline-flex !important; align-items: center !important; gap: 4px !important; padding: 2px 8px !important; margin: 2px 4px 2px 0 !important; border-radius: 999px !important; background: #F1F5F9 !important; border: 1px solid #E2E8F0 !important; color: #334155 !important; font-size: 12px !important; line-height: 1.3 !important; text-decoration: none !important; vertical-align: middle !important; width: auto !important; } ' +
+                    '.cdm-body .cdm-source-chip * { display: inline !important; margin: 0 !important; padding: 0 !important; }';
                 document.head.appendChild(st);
+                root.querySelectorAll('img').forEach(function(img) {
+                    var w = parseInt(img.getAttribute('width') || '0', 10);
+                    var h = parseInt(img.getAttribute('height') || '0', 10);
+                    var src = (img.getAttribute('src') || '').toLowerCase();
+                    var inLink = !!img.closest('a, button, [class*="citation"], [class*="pill"], [class*="chip"], [class*="source"]');
+                    var isSmall = (w > 0 && w <= 48) || (h > 0 && h <= 48) || (img.naturalWidth > 0 && img.naturalWidth <= 96 && img.naturalHeight <= 96);
+                    if (inLink || isSmall || src.indexOf('favicon') !== -1 || src.indexOf('s2/favicons') !== -1 || src.indexOf('icon') !== -1) {
+                        img.classList.add('cdm-favicon');
+                        var chip = img.closest('a, span, div');
+                        if (chip && (chip.tagName === 'A' || (chip.innerText || '').trim().length <= 40)) {
+                            chip.classList.add('cdm-source-chip');
+                        }
+                    } else {
+                        img.addEventListener('load', function() {
+                            if (img.naturalWidth > 0 && img.naturalWidth <= 96 && img.naturalHeight <= 96) {
+                                img.classList.add('cdm-favicon');
+                            }
+                        });
+                    }
+                });
                 document.body.innerHTML = '';
                 document.body.appendChild(root);
                 window.scrollTo(0, 0);
-                setTimeout(function() { window.scrollTo(0, 0); }, 250);
+                setTimeout(function() { window.scrollTo(0, 0); }, 100);
+                setTimeout(function() { window.scrollTo(0, 0); }, 350);
             }
 
             if (typeof MutationObserver !== 'undefined' && document.documentElement) {
