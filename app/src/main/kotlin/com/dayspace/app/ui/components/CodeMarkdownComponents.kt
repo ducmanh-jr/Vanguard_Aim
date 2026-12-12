@@ -886,7 +886,8 @@ private fun InlineAiShareWebViewCard(
                                                 borderHex = borderHex,
                                                 textHex = textHex,
                                                 accentHex = accentHex,
-                                                isEnglish = isEnglish
+                                                isEnglish = isEnglish,
+                                                compactMode = true
                                             )
                                         }
                                     }
@@ -902,7 +903,8 @@ private fun InlineAiShareWebViewCard(
                                             borderHex = borderHex,
                                             textHex = textHex,
                                             accentHex = accentHex,
-                                            isEnglish = isEnglish
+                                            isEnglish = isEnglish,
+                                            compactMode = true
                                         )
                                     }
 
@@ -1078,7 +1080,8 @@ private fun AiShareWebViewDialog(
                                             borderHex = borderHex,
                                             textHex = textHex,
                                             accentHex = accentHex,
-                                            isEnglish = isEnglish
+                                            isEnglish = isEnglish,
+                                            compactMode = true
                                         )
                                     }
                                 }
@@ -1129,7 +1132,8 @@ private fun injectCleanReaderMode(
     borderHex: String,
     textHex: String,
     accentHex: String,
-    isEnglish: Boolean
+    isEnglish: Boolean,
+    compactMode: Boolean = false
 ) {
     if (webView == null) return
     val userLabel = if (isEnglish) "You" else "Bạn"
@@ -1160,6 +1164,11 @@ private fun injectCleanReaderMode(
                 clone.querySelectorAll('button, svg, form, input, textarea, nav, header, footer, [aria-hidden="true"], [data-testid*="composer"], [class*="bg-linear-to-t"]').forEach(function(bad) {
                     bad.remove();
                 });
+                if (${if (compactMode) "true" else "false"}) {
+                    clone.querySelectorAll('[data-testid*="citation"], [data-testid*="webpage"], [class*="citation"], [class*="footnote"]').forEach(function(bad) {
+                        bad.remove();
+                    });
+                }
                 clone.querySelectorAll('div, span, section, figure, aside').forEach(function(el) {
                     if (!el.querySelector('img, video, table, pre, code') && !(el.textContent || '').trim()) {
                         el.remove();
@@ -1331,28 +1340,58 @@ private fun injectCleanReaderMode(
                     var inLink = !!img.closest('a, button, [class*="citation"], [class*="pill"], [class*="chip"], [class*="source"]');
                     var isSmall = (w > 0 && w <= 48) || (h > 0 && h <= 48) || (img.naturalWidth > 0 && img.naturalWidth <= 96 && img.naturalHeight <= 96);
                     if (inLink || isSmall || src.indexOf('favicon') !== -1 || src.indexOf('s2/favicons') !== -1 || src.indexOf('icon') !== -1) {
-                        img.classList.add('cdm-favicon');
-                        var chip = img.parentElement;
-                        while (chip && chip.parentElement && chip.parentElement !== root && !chip.parentElement.classList.contains('cdm-body')) {
-                            var p = chip.parentElement;
-                            var pText = (p.innerText || p.textContent || '').trim();
-                            if (pText.length <= 45 && !p.querySelector('p, ul, ol, h1, h2, h3, h4, pre, table')) {
-                                chip = p;
-                            } else {
-                                break;
+                        if (${if (compactMode) "true" else "false"}) {
+                            var badChip = img.parentElement;
+                            while (badChip && badChip.parentElement && badChip.parentElement !== root && !badChip.parentElement.classList.contains('cdm-body')) {
+                                var bp = badChip.parentElement;
+                                var bpText = (bp.innerText || bp.textContent || '').trim();
+                                if (bpText.length <= 45 && !bp.querySelector('p, ul, ol, h1, h2, h3, h4, pre, table')) {
+                                    badChip = bp;
+                                } else {
+                                    break;
+                                }
                             }
-                        }
-                        if (chip && chip !== root && (chip.innerText || chip.textContent || '').trim().length <= 45) {
-                            chip.classList.add('cdm-source-chip');
+                            if (badChip && badChip !== root && (badChip.innerText || badChip.textContent || '').trim().length <= 45) {
+                                badChip.remove();
+                            } else {
+                                img.remove();
+                            }
+                        } else {
+                            img.classList.add('cdm-favicon');
+                            var chip = img.parentElement;
+                            while (chip && chip.parentElement && chip.parentElement !== root && !chip.parentElement.classList.contains('cdm-body')) {
+                                var p = chip.parentElement;
+                                var pText = (p.innerText || p.textContent || '').trim();
+                                if (pText.length <= 45 && !p.querySelector('p, ul, ol, h1, h2, h3, h4, pre, table')) {
+                                    chip = p;
+                                } else {
+                                    break;
+                                }
+                            }
+                            if (chip && chip !== root && (chip.innerText || chip.textContent || '').trim().length <= 45) {
+                                chip.classList.add('cdm-source-chip');
+                            }
                         }
                     } else {
                         img.addEventListener('load', function() {
                             if (img.naturalWidth > 0 && img.naturalWidth <= 96 && img.naturalHeight <= 96) {
-                                img.classList.add('cdm-favicon');
+                                if (${if (compactMode) "true" else "false"}) {
+                                    img.remove();
+                                } else {
+                                    img.classList.add('cdm-favicon');
+                                }
                             }
                         });
                     }
                 });
+                if (${if (compactMode) "true" else "false"}) {
+                    root.querySelectorAll('span, div, a').forEach(function(el) {
+                        var t = (el.innerText || el.textContent || '').trim();
+                        if (/^\+\d+$/.test(t)) {
+                            el.remove();
+                        }
+                    });
+                }
                 document.body.innerHTML = '';
                 document.body.appendChild(root);
                 window.scrollTo(0, 0);

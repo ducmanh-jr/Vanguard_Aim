@@ -1,6 +1,6 @@
 {
-  "versionCode": 76,
-  "versionName": "1.0.75",
+  "versionCode": 77,
+  "versionName": "1.0.76",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Xóa bỏ khung viền xám rỗng bên dưới ảnh trong bài chia sẻ ChatGPT\n• Gom toàn bộ cụm nguồn trích dẫn (icon + tên trang + '+2') thành 1 pill ngang gọn gàng không bị xuống 3 dòng"
+  "changelog": "• Ở chế độ thu gọn trên feed, loại bỏ hoàn toàn các icon nguồn (favicon) và badge '+2/+N' trích dẫn trang web để nội dung đọc liền mạch, sạch sẽ hơn"
 }

@@ -12,8 +12,8 @@ android {
     applicationId = "com.dayspace.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 76
-    versionName = "1.0.75"
+    versionCode = 77
+    versionName = "1.0.76"
   }
 
   base {
