@@ -1,6 +1,6 @@
 {
-  "versionCode": 84,
-  "versionName": "1.0.83",
+  "versionCode": 85,
+  "versionName": "1.0.84",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Rút gọn hiển thị bài viết Markdown dài trên Trang chủ (chỉ hiện 1 đoạn xem trước + nút Xem thêm)\n• Tối ưu hiển thị sơ đồ ASCII: tự co cỡ chữ gọn, không cắt/xuống dòng vỡ khung và thêm nút Phóng to xem toàn màn hình (A-/A+)"
+  "changelog": "• Giữ nền trắng tinh tế chuẩn OneDrive, thêm các điểm nhấn màu sắc & hiệu ứng gradient nhẹ:\n  - Viền hào quang gradient mảnh quanh ảnh đại diện\n  - Thanh gạch chân chuyển sắc (Xanh - Tím - Cyan) và màu nổi bật cho tab đang chọn\n  - Viền ánh sắc mảnh quanh nút + FAB\n  - Thanh nhấn dọc & ánh sáng nền nhẹ trên thẻ Mục tiêu trọng tâm"
 }

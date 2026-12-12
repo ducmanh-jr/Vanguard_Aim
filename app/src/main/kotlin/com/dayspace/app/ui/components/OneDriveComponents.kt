@@ -95,6 +95,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -223,7 +224,19 @@ fun OneDriveTopBar(
             }
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(34.dp)
+                    .border(
+                        width = 1.5.dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary,
+                                Color(0xFF6366F1),
+                                Color(0xFF06B6D4)
+                            )
+                        ),
+                        shape = CircleShape
+                    )
+                    .padding(2.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
                     .pointerInput(Unit) {
@@ -571,6 +584,17 @@ fun OneDriveFloatingSearchAndFab(
             .navigationBarsPadding()
             .padding(end = 16.dp, bottom = 14.dp)
             .size(56.dp)
+            .border(
+                width = 1.25.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        Color(0xFF38BDF8).copy(alpha = 0.70f),
+                        Color(0xFF818CF8).copy(alpha = 0.65f),
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+                    )
+                ),
+                shape = CircleShape
+            )
             .graphicsLayer {
                 translationX = dragX.value
                 scaleX = fabScale
@@ -719,7 +743,7 @@ fun OneDriveBottomNav(
                             MainTab.ME -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
                         }
                         val tint by animateColorAsState(
-                            targetValue = if (selected) DaySpaceTheme.colors.textPrimary else DaySpaceTheme.colors.textSecondary,
+                            targetValue = if (selected) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.textSecondary,
                             animationSpec = tween(180),
                             label = "navTint_${tab.name}"
                         )
@@ -774,10 +798,18 @@ fun OneDriveBottomNav(
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(20.dp)
-                                .height(2.5.dp)
+                                .width(24.dp)
+                                .height(3.dp)
                                 .clip(RoundedCornerShape(2.dp))
-                                .background(DaySpaceTheme.colors.textPrimary)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.primary,
+                                            Color(0xFF6366F1),
+                                            Color(0xFF06B6D4)
+                                        )
+                                    )
+                                )
                         )
                     }
                 }
