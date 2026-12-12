@@ -147,7 +147,7 @@ import com.dayspace.app.ui.components.MarkdownAndChatGptText
 import com.dayspace.app.ui.components.OneDriveProgressBar
 import com.dayspace.app.ui.components.RichCodeAndLinkText
 import com.dayspace.app.ui.components.bouncyPress
-import com.dayspace.app.ui.components.buildLinkifiedAnnotatedString
+import com.dayspace.app.ui.components.buildFeedPostAnnotatedString
 import com.dayspace.app.ui.components.decodeFeedMediaPaths
 import com.dayspace.app.ui.components.extractTextLinks
 import com.dayspace.app.ui.components.findUrlAtTapOffset
@@ -2997,8 +2997,9 @@ private fun ExpandableFeedText(
     var hasOverflow by remember(text) { mutableStateOf(false) }
     val hasCodeMarkdown = remember(text) { text.contains("```") || text.contains("`") }
     val hasLinks = remember(text) { extractTextLinks(text).isNotEmpty() }
-    val annotatedText = remember(text, linkColor, hasLinks, hasCodeMarkdown) {
-        if (!hasCodeMarkdown && hasLinks) buildLinkifiedAnnotatedString(text, linkColor) else null
+    val hasHashHighlight = remember(text) { text.contains('#') }
+    val annotatedText = remember(text, linkColor, hasLinks, hasHashHighlight, hasCodeMarkdown) {
+        if (!hasCodeMarkdown && (hasLinks || hasHashHighlight)) buildFeedPostAnnotatedString(text, linkColor) else null
     }
     var textLayoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     val reduceMotion = LocalReduceMotion.current

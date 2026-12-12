@@ -1,6 +1,6 @@
 {
-  "versionCode": 90,
-  "versionName": "1.0.89",
+  "versionCode": 91,
+  "versionName": "1.0.90",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Tinh chỉnh cân đối nút Chuông thông báo & thay mũi tên ↑ bằng icon vector sắc nét\n• Sửa lề cuộn ngang của dải chọn Giao diện & Ngôn ngữ trong tab Tôi để không bị cắt mép\n• Cân chỉnh lại khoảng cách thẻ trống ở tab Kế hoạch cho gọn gàng hơn"
+  "changelog": "• Tự động tô chữ xanh cho nội dung sau dấu # trên bài đăng Trang chủ và ẩn dấu # khi hiển thị"
 }

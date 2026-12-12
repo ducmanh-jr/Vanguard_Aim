@@ -98,6 +98,86 @@ fun buildLinkifiedAnnotatedString(
     }
 }
 
+private val INLINE_HASH_REGEX = Regex("""(?<=^|\s)#(\S+)""")
+
+/**
+ * Formats feed post text:
+ * - Any text after `#` (either `#token` or a `# line` prefix) is rendered in [linkColor]
+ *   and the `#` character itself is removed from display.
+ * - Standard external URLs remain underlined and tappable.
+ */
+fun buildFeedPostAnnotatedString(
+    text: String,
+    linkColor: Color
+): AnnotatedString {
+    val hashRanges = mutableListOf<IntRange>()
+    val cleanBuilder = StringBuilder()
+    val lines = text.split('\n')
+
+    lines.forEachIndexed { lineIndex, line ->
+        if (lineIndex > 0) cleanBuilder.append('\n')
+        val leadingWsLen = line.indexOfFirst { !it.isWhitespace() }.let { if (it < 0) line.length else it }
+        val afterWs = line.substring(leadingWsLen)
+        if (afterWs.startsWith("# ")) {
+            cleanBuilder.append(line.substring(0, leadingWsLen))
+            val content = afterWs.drop(1).trimStart()
+            if (content.isNotEmpty()) {
+                val start = cleanBuilder.length
+                cleanBuilder.append(content)
+                hashRanges += start until cleanBuilder.length
+            }
+        } else {
+            var cursor = 0
+            INLINE_HASH_REGEX.findAll(line).forEach { match ->
+                if (match.range.first > cursor) {
+                    cleanBuilder.append(line, cursor, match.range.first)
+                }
+                val token = match.groupValues[1]
+                val start = cleanBuilder.length
+                cleanBuilder.append(token)
+                hashRanges += start until cleanBuilder.length
+                cursor = match.range.last + 1
+            }
+            if (cursor < line.length) {
+                cleanBuilder.append(line, cursor, line.length)
+            }
+        }
+    }
+
+    val cleanText = cleanBuilder.toString()
+    val links = extractTextLinks(cleanText)
+    return buildAnnotatedString {
+        append(cleanText)
+        hashRanges.forEach { range ->
+            addStyle(
+                style = SpanStyle(
+                    color = linkColor,
+                    fontWeight = FontWeight.Medium
+                ),
+                start = range.first,
+                end = range.last + 1
+            )
+        }
+        links.forEach { link ->
+            addStyle(
+                style = SpanStyle(
+                    color = linkColor,
+                    fontWeight = FontWeight.Medium,
+                    textDecoration = TextDecoration.Underline
+                ),
+                start = link.start,
+                end = link.end
+            )
+            addStringAnnotation(
+                tag = URL_ANNOTATION_TAG,
+                annotation = link.normalizedUrl,
+                start = link.start,
+                end = link.end
+            )
+        }
+    }
+}
+
 fun findUrlAtTapOffset(
     annotatedText: AnnotatedString,
     layout: TextLayoutResult,
