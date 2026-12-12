@@ -1258,6 +1258,7 @@ fun OneDriveSectionHeader(
 @Composable
 fun OneDriveProgressBar(
     progress: Float,
+    color: Color = MaterialTheme.colorScheme.primary,
     modifier: Modifier = Modifier
 ) {
     val reduceMotion = LocalReduceMotion.current
@@ -1279,7 +1280,7 @@ fun OneDriveProgressBar(
                 .fillMaxWidth(animatedProgress)
                 .height(5.dp)
                 .clip(RoundedCornerShape(3.dp))
-                .background(MaterialTheme.colorScheme.primary)
+                .background(color)
                 .then(
                     if (!reduceMotion && clamped in 0.01f..0.99f) Modifier.shimmer() else Modifier
                 )

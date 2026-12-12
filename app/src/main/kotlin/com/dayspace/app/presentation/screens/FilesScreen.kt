@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -29,14 +30,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -73,11 +77,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.dayspace.app.R
 import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.ExpenseEntity
@@ -92,11 +100,14 @@ import com.dayspace.app.ui.components.AnimatedCounterText
 import com.dayspace.app.ui.components.DaySpaceLottieAnimation
 import com.dayspace.app.ui.components.OneDriveFileRow
 import com.dayspace.app.ui.components.OneDriveFolderRow
+import com.dayspace.app.ui.components.OneDrivePillStrip
+import com.dayspace.app.ui.components.OneDriveProgressBar
 import com.dayspace.app.ui.components.RichCodeAndLinkText
 import com.dayspace.app.ui.components.StaggeredItemReveal
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import java.text.NumberFormat
 import java.time.Instant
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -388,56 +399,236 @@ fun FilesScreen(
             }
 
             UtilityFolderType.EXPENSES -> {
-                val totalExpense = state.expenses.filter { !it.isIncome }.sumOf { it.amount }
-                val totalIncome = state.expenses.filter { it.isIncome }.sumOf { it.amount }
+                val zoneId = remember { ZoneId.systemDefault() }
+                val currentMonth = remember { YearMonth.now() }
+                var expenseFilter by remember { mutableStateOf("ALL") } // ALL, EXPENSE, INCOME
                 val nf = remember { NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")) }
+
+                val monthList = remember(state.expenses, currentMonth, zoneId) {
+                    state.expenses.filter { exp ->
+                        YearMonth.from(Instant.ofEpochMilli(exp.dateMillis).atZone(zoneId).toLocalDate()) == currentMonth
+                    }
+                }
+                val totalExpense = remember(monthList) { monthList.filter { !it.isIncome }.sumOf { it.amount } }
+                val totalIncome = remember(monthList) { monthList.filter { it.isIncome }.sumOf { it.amount } }
+                val balance = totalIncome - totalExpense
+                val spendRatio = if (totalIncome > 0.0) (totalExpense / totalIncome).toFloat().coerceIn(0f, 1f) else if (totalExpense > 0.0) 1f else 0f
+
+                val categoryBreakdown = remember(monthList) {
+                    monthList
+                        .filter { !it.isIncome }
+                        .groupBy { it.category.ifBlank { if (isEn) "Other" else "Khác" } }
+                        .map { (cat, list) -> cat to list.sumOf { it.amount } }
+                        .sortedByDescending { it.second }
+                        .take(5)
+                }
+
+                val filteredExpenses = remember(state.expenses, expenseFilter, sortAsc) {
+                    val base = when (expenseFilter) {
+                        "EXPENSE" -> state.expenses.filter { !it.isIncome }
+                        "INCOME" -> state.expenses.filter { it.isIncome }
+                        else -> state.expenses
+                    }
+                    if (sortAsc) base.sortedBy { it.title.lowercase() }
+                    else base.sortedByDescending { it.dateMillis }
+                }
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 96.dp)
+                    contentPadding = PaddingValues(top = 10.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    item {
+                    // Monthly Overview Card + Quick Add Buttons
+                    item(key = "expense_summary") {
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            color = DaySpaceTheme.colors.surfaceSubtle,
-                            shape = RoundedCornerShape(12.dp)
+                                .padding(horizontal = 16.dp)
+                                .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp)),
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(16.dp)
                         ) {
-                            Row(
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = if (isEn) "Month ${currentMonth.monthValue}/${currentMonth.year}" else "Tháng ${currentMonth.monthValue}/${currentMonth.year}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = DaySpaceTheme.colors.textSecondary
+                                        )
+                                        AnimatedCounterText(
+                                            value = "${if (balance >= 0) "+" else "-"}${nf.format(kotlin.math.abs(balance))}đ",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (balance >= 0) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Surface(
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .clickable {
+                                                    editingExpense = ExpenseEntity(
+                                                        id = 0L,
+                                                        title = "",
+                                                        amount = 0.0,
+                                                        isIncome = false,
+                                                        category = if (isEn) "Food" else "Ăn uống"
+                                                    )
+                                                }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(15.dp))
+                                                Text(
+                                                    text = if (isEn) "Expense" else "Chi",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = DaySpaceTheme.colors.success.copy(alpha = 0.12f),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .clickable {
+                                                    editingExpense = ExpenseEntity(
+                                                        id = 0L,
+                                                        title = "",
+                                                        amount = 0.0,
+                                                        isIncome = true,
+                                                        category = if (isEn) "Salary" else "Thu nhập"
+                                                    )
+                                                }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Add, contentDescription = null, tint = DaySpaceTheme.colors.success, modifier = Modifier.size(15.dp))
+                                                Text(
+                                                    text = if (isEn) "Income" else "Thu",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = DaySpaceTheme.colors.success
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column {
+                                        Text(if (isEn) "Income" else "Tổng thu", style = MaterialTheme.typography.labelSmall, color = DaySpaceTheme.colors.textSecondary)
+                                        Text("+${nf.format(totalIncome)}đ", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = DaySpaceTheme.colors.success)
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(if (isEn) "Spent" else "Tổng chi", style = MaterialTheme.typography.labelSmall, color = DaySpaceTheme.colors.textSecondary)
+                                        Text("-${nf.format(totalExpense)}đ", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+
+                                OneDriveProgressBar(
+                                    progress = spendRatio,
+                                    color = if (spendRatio > 0.85f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+
+                    // Category Breakdown Chart
+                    if (categoryBreakdown.isNotEmpty() && totalExpense > 0.0) {
+                        item(key = "expense_categories") {
+                            Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .padding(horizontal = 16.dp)
+                                    .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp)),
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(16.dp)
                             ) {
-                                Column {
-                                    Text(if (isEn) "Income" else "Tổng thu", style = MaterialTheme.typography.bodySmall, color = DaySpaceTheme.colors.textSecondary)
-                                    AnimatedCounterText(
-                                        value = "+${nf.format(totalIncome)}đ",
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = if (isEn) "Top spending categories" else "Phân bổ chi tiêu tháng",
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = DaySpaceTheme.colors.success,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = DaySpaceTheme.colors.textPrimary
                                     )
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(if (isEn) "Spent" else "Tổng chi", style = MaterialTheme.typography.bodySmall, color = DaySpaceTheme.colors.textSecondary)
-                                    AnimatedCounterText(
-                                        value = "-${nf.format(totalExpense)}đ",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                        fontWeight = FontWeight.SemiBold
+                                    val barColors = listOf(
+                                        MaterialTheme.colorScheme.primary,
+                                        Color(0xFF06B6D4),
+                                        Color(0xFFF59E0B),
+                                        Color(0xFF6366F1),
+                                        DaySpaceTheme.colors.textSecondary
                                     )
+                                    categoryBreakdown.forEachIndexed { idx, (cat, amt) ->
+                                        val frac = (amt / totalExpense).toFloat().coerceIn(0f, 1f)
+                                        val pct = (frac * 100f).toInt()
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(cat, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = DaySpaceTheme.colors.textPrimary)
+                                                Text("${nf.format(amt)}đ ($pct%)", style = MaterialTheme.typography.bodySmall, color = DaySpaceTheme.colors.textSecondary)
+                                            }
+                                            OneDriveProgressBar(
+                                                progress = frac,
+                                                color = barColors[idx % barColors.size]
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                    if (state.expenses.isEmpty()) {
-                        item { EmptyFolderHint(if (isEn) "No transactions yet. Tap + to add one." else "Chưa có khoản thu/chi nào. Chạm nút + để thêm.") }
+
+                    item(key = "expense_filters") {
+                        OneDrivePillStrip(
+                            items = listOf(
+                                "ALL" to (if (isEn) "All (${state.expenses.size})" else "Tất cả (${state.expenses.size})"),
+                                "EXPENSE" to (if (isEn) "Expenses" else "Chi tiêu"),
+                                "INCOME" to (if (isEn) "Income" else "Thu nhập")
+                            ),
+                            selectedKey = expenseFilter,
+                            onSelect = { expenseFilter = it }
+                        )
+                    }
+
+                    if (filteredExpenses.isEmpty()) {
+                        item(key = "expense_empty") {
+                            EmptyFolderHint(if (isEn) "No transactions yet. Tap + Expense or + Income above." else "Chưa có khoản thu/chi nào. Chạm + Chi hoặc + Thu ở trên để thêm.")
+                        }
                     } else {
-                        items(state.expenses, key = { it.id }) { exp ->
+                        items(filteredExpenses, key = { it.id }) { exp ->
+                            val dateStr = remember(exp.dateMillis) {
+                                Instant.ofEpochMilli(exp.dateMillis).atZone(zoneId).toLocalDate()
+                                    .format(DateTimeFormatter.ofPattern("dd/MM"))
+                            }
                             OneDriveFileRow(
                                 title = "${exp.title} (${if (exp.isIncome) "+" else "-"}${nf.format(exp.amount)}đ)",
-                                subtitle = "${exp.category} · ${exp.note.ifBlank { if (isEn) "No notes" else "Không có ghi chú" }}",
+                                subtitle = "${exp.category} · $dateStr${if (exp.note.isNotBlank()) " · ${exp.note}" else ""}",
                                 icon = Icons.Filled.AttachMoney,
                                 iconTint = if (exp.isIncome) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.error,
                                 iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -919,40 +1110,224 @@ fun FilesScreen(
         )
     }
 
-    // Edit Expense Dialog
+    // Edit / Quick-Add Expense Dialog
     editingExpense?.let { exp ->
-        var title by remember(exp.id) { mutableStateOf(exp.title) }
-        var amountText by remember(exp.id) { mutableStateOf(if (exp.amount % 1.0 == 0.0) exp.amount.toLong().toString() else exp.amount.toString()) }
-        var category by remember(exp.id) { mutableStateOf(exp.category) }
-        var isIncome by remember(exp.id) { mutableStateOf(exp.isIncome) }
-        AlertDialog(
+        var title by remember(exp.id, exp.isIncome) { mutableStateOf(exp.title) }
+        var amountText by remember(exp.id, exp.isIncome) {
+            mutableStateOf(
+                if (exp.amount <= 0.0) ""
+                else if (exp.amount % 1.0 == 0.0) exp.amount.toLong().toString()
+                else exp.amount.toString()
+            )
+        }
+        var category by remember(exp.id, exp.isIncome) { mutableStateOf(exp.category) }
+        var isIncome by remember(exp.id, exp.isIncome) { mutableStateOf(exp.isIncome) }
+        val categoryPresets = if (isIncome) {
+            if (isEn) listOf("Salary", "Bonus", "Freelance", "Other") else listOf("Lương", "Thưởng", "Làm thêm", "Khác")
+        } else {
+            if (isEn) listOf("Food", "Transport", "Shopping", "Bills", "Health", "Other") else listOf("Ăn uống", "Di chuyển", "Mua sắm", "Hóa đơn", "Sức khỏe", "Khác")
+        }
+        val quickAmounts = listOf(20_000L to "20k", 50_000L to "50k", 100_000L to "100k", 200_000L to "200k", 500_000L to "500k")
+
+        Dialog(
             onDismissRequest = { editingExpense = null },
-            title = { Text(if (isEn) "Edit transaction" else "Chỉnh sửa giao dịch") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !isIncome, onClick = { isIncome = false }, label = { Text(if (isEn) "Expense" else "Chi tiêu") })
-                        FilterChip(selected = isIncome, onClick = { isIncome = true }, label = { Text(if (isEn) "Income" else "Thu nhập") })
-                    }
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(if (isEn) "Item" else "Tên khoản") }, singleLine = true)
-                    OutlinedTextField(value = amountText, onValueChange = { amountText = it }, label = { Text(if (isEn) "Amount" else "Số tiền") }, singleLine = true)
-                    OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text(if (isEn) "Category" else "Danh mục") }, singleLine = true)
-                }
-            },
-            confirmButton = {
-                val parsedAmount = amountText.replace(",", ".").trim().toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
-                Button(
-                    enabled = title.isNotBlank() && parsedAmount != null,
-                    onClick = {
-                        if (parsedAmount != null) {
-                            onSaveExpense(exp.copy(title = title.trim(), amount = parsedAmount, isIncome = isIncome, category = category.trim()))
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 4.dp,
+                shadowElevation = 12.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 20.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (exp.id == 0L) {
+                                if (isEn) "New transaction" else "Ghi chép thu / chi"
+                            } else {
+                                if (isEn) "Edit transaction" else "Chỉnh sửa giao dịch"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = DaySpaceTheme.colors.textPrimary
+                        )
+                        IconButton(onClick = { editingExpense = null }) {
+                            Icon(Icons.Filled.Close, contentDescription = null)
                         }
-                        editingExpense = null
                     }
-                ) { Text(if (isEn) "Save" else "Lưu") }
-            },
-            dismissButton = { TextButton(onClick = { editingExpense = null }) { Text(if (isEn) "Cancel" else "Hủy") } }
-        )
+                    HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                false to (if (isEn) "Expense" else "Khoản chi"),
+                                true to (if (isEn) "Income" else "Khoản thu")
+                            ).forEach { (incomeFlag, label) ->
+                                val selected = isIncome == incomeFlag
+                                val activeColor = if (incomeFlag) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.error
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) activeColor.copy(alpha = 0.12f) else DaySpaceTheme.colors.surfaceSubtle,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(
+                                            width = if (selected) 1.5.dp else 0.75.dp,
+                                            color = if (selected) activeColor else DaySpaceTheme.colors.divider,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { isIncome = incomeFlag }
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(vertical = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (selected) activeColor else DaySpaceTheme.colors.textSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = amountText,
+                            onValueChange = { amountText = it },
+                            label = { Text(if (isEn) "Amount (VND)" else "Số tiền (đ)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            quickAmounts.forEach { (amt, label) ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = DaySpaceTheme.colors.surfaceSubtle,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(14.dp))
+                                        .clickable { amountText = amt.toString() }
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            label = { Text(if (isEn) "Title (e.g. Lunch, Coffee...)" else "Tên khoản (vd: Ăn trưa, Cà phê...)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Text(
+                            text = if (isEn) "Category" else "Danh mục",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = DaySpaceTheme.colors.textPrimary
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            categoryPresets.forEach { cat ->
+                                val selected = category == cat
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else DaySpaceTheme.colors.surfaceSubtle,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .border(
+                                            width = if (selected) 1.25.dp else 0.75.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.divider,
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .clickable {
+                                            category = cat
+                                            if (title.isBlank()) title = cat
+                                        }
+                                ) {
+                                    Text(
+                                        text = cat,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else DaySpaceTheme.colors.textSecondary,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { editingExpense = null }) {
+                            Text(if (isEn) "Cancel" else "Hủy")
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val parsedAmount = amountText.replace(",", "").replace(".", "").trim().toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+                        Button(
+                            enabled = title.isNotBlank() && parsedAmount != null,
+                            onClick = {
+                                if (parsedAmount != null) {
+                                    onSaveExpense(
+                                        exp.copy(
+                                            title = title.trim(),
+                                            amount = parsedAmount,
+                                            isIncome = isIncome,
+                                            category = category.trim().ifBlank { if (isEn) "Other" else "Khác" }
+                                        )
+                                    )
+                                }
+                                editingExpense = null
+                            }
+                        ) {
+                            Text(if (isEn) "Save" else "Lưu")
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 {
-  "versionCode": 92,
-  "versionName": "1.0.91",
+  "versionCode": 93,
+  "versionName": "1.0.92",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Chạm 1 lần vào chữ xanh sau dấu # hoặc địa chỉ email trên Trang chủ để sao chép nhanh\n• Căn thanh nhấn dọc của thẻ trích dẫn (Trang 2) tự co giãn đúng theo chiều cao nội dung\n• Thiết kế lại hộp thoại Thói quen mới rộng rãi theo dạng chọn đáp án & hàng nút T2–CN đều nhau"
+  "changelog": "• Thiết kế lại hoàn toàn tab Không gian theo phong cách OneDrive tối giản: giữ Nhật ký mỗi ngày, Ghi chú, Chi tiêu cá nhân, Thời gian sử dụng, Code Snippets & Dev Tools (bỏ Công việc, Mua sắm, Nhắc nhở, Tài liệu trùng lặp)\n• Nâng cấp Chi tiêu cá nhân trực quan hơn: thẻ tổng kết tháng (Số dư, Thu, Chi, thanh tỷ lệ), biểu đồ phân bổ theo danh mục, nút + Chi / + Thu nhanh và gợi ý số tiền 20k–500k"
 }
