@@ -1,6 +1,6 @@
 {
-  "versionCode": 91,
-  "versionName": "1.0.90",
+  "versionCode": 92,
+  "versionName": "1.0.91",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Tự động tô chữ xanh cho nội dung sau dấu # trên bài đăng Trang chủ và ẩn dấu # khi hiển thị"
+  "changelog": "• Chạm 1 lần vào chữ xanh sau dấu # hoặc địa chỉ email trên Trang chủ để sao chép nhanh\n• Căn thanh nhấn dọc của thẻ trích dẫn (Trang 2) tự co giãn đúng theo chiều cao nội dung\n• Thiết kế lại hộp thoại Thói quen mới rộng rãi theo dạng chọn đáp án & hàng nút T2–CN đều nhau"
 }

@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 
 const val URL_ANNOTATION_TAG = "DAYSPACE_URL"
+const val COPY_ANNOTATION_TAG = "DAYSPACE_COPY"
 
 data class DetectedTextLink(
     val start: Int,
@@ -99,18 +100,19 @@ fun buildLinkifiedAnnotatedString(
 }
 
 private val INLINE_HASH_REGEX = Regex("""(?<=^|\s)#(\S+)""")
+private val EMAIL_REGEX = Regex("""[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}""")
 
 /**
  * Formats feed post text:
  * - Any text after `#` (either `#token` or a `# line` prefix) is rendered in [linkColor]
- *   and the `#` character itself is removed from display.
- * - Standard external URLs remain underlined and tappable.
+ *   and the `#` character itself is removed from display, with tap-to-copy support.
+ * - Detected email addresses and external URLs are also styled and interactive.
  */
 fun buildFeedPostAnnotatedString(
     text: String,
     linkColor: Color
 ): AnnotatedString {
-    val hashRanges = mutableListOf<IntRange>()
+    val hashEntries = mutableListOf<Pair<IntRange, String>>()
     val cleanBuilder = StringBuilder()
     val lines = text.split('\n')
 
@@ -124,7 +126,7 @@ fun buildFeedPostAnnotatedString(
             if (content.isNotEmpty()) {
                 val start = cleanBuilder.length
                 cleanBuilder.append(content)
-                hashRanges += start until cleanBuilder.length
+                hashEntries += (start until cleanBuilder.length) to content
             }
         } else {
             var cursor = 0
@@ -135,7 +137,7 @@ fun buildFeedPostAnnotatedString(
                 val token = match.groupValues[1]
                 val start = cleanBuilder.length
                 cleanBuilder.append(token)
-                hashRanges += start until cleanBuilder.length
+                hashEntries += (start until cleanBuilder.length) to token
                 cursor = match.range.last + 1
             }
             if (cursor < line.length) {
@@ -146,9 +148,10 @@ fun buildFeedPostAnnotatedString(
 
     val cleanText = cleanBuilder.toString()
     val links = extractTextLinks(cleanText)
+    val emails = EMAIL_REGEX.findAll(cleanText).toList()
     return buildAnnotatedString {
         append(cleanText)
-        hashRanges.forEach { range ->
+        hashEntries.forEach { (range, copyValue) ->
             addStyle(
                 style = SpanStyle(
                     color = linkColor,
@@ -156,6 +159,30 @@ fun buildFeedPostAnnotatedString(
                 ),
                 start = range.first,
                 end = range.last + 1
+            )
+            addStringAnnotation(
+                tag = COPY_ANNOTATION_TAG,
+                annotation = copyValue,
+                start = range.first,
+                end = range.last + 1
+            )
+        }
+        emails.forEach { emailMatch ->
+            val eStart = emailMatch.range.first
+            val eEnd = emailMatch.range.last + 1
+            addStyle(
+                style = SpanStyle(
+                    color = linkColor,
+                    fontWeight = FontWeight.Medium
+                ),
+                start = eStart,
+                end = eEnd
+            )
+            addStringAnnotation(
+                tag = COPY_ANNOTATION_TAG,
+                annotation = emailMatch.value,
+                start = eStart,
+                end = eEnd
             )
         }
         links.forEach { link ->
@@ -191,6 +218,23 @@ fun findUrlAtTapOffset(
     val offset = layout.getOffsetForPosition(tapOffset)
     return annotatedText
         .getStringAnnotations(tag = URL_ANNOTATION_TAG, start = offset, end = offset)
+        .firstOrNull()
+        ?.item
+}
+
+fun findCopyableAtTapOffset(
+    annotatedText: AnnotatedString,
+    layout: TextLayoutResult,
+    tapOffset: Offset
+): String? {
+    if (tapOffset.y < 0f || tapOffset.y > layout.size.height) return null
+    val line = layout.getLineForVerticalPosition(tapOffset.y)
+    if (tapOffset.x < layout.getLineLeft(line) || tapOffset.x > layout.getLineRight(line)) {
+        return null
+    }
+    val offset = layout.getOffsetForPosition(tapOffset)
+    return annotatedText
+        .getStringAnnotations(tag = COPY_ANNOTATION_TAG, start = offset, end = offset)
         .firstOrNull()
         ?.item
 }

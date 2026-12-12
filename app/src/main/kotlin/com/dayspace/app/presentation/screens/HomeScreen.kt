@@ -24,9 +24,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -95,9 +97,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -150,6 +154,7 @@ import com.dayspace.app.ui.components.bouncyPress
 import com.dayspace.app.ui.components.buildFeedPostAnnotatedString
 import com.dayspace.app.ui.components.decodeFeedMediaPaths
 import com.dayspace.app.ui.components.extractTextLinks
+import com.dayspace.app.ui.components.findCopyableAtTapOffset
 import com.dayspace.app.ui.components.findUrlAtTapOffset
 import com.dayspace.app.ui.components.openExternalLink
 import com.dayspace.app.ui.theme.DaySpaceTheme
@@ -1169,13 +1174,15 @@ private fun UserFeedPostCard(
                 val quoteBody = post.content.substringBeforeLast("\n\n— ").trim()
                 val author = post.content.substringAfterLast("\n\n— ").trim()
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
                     verticalAlignment = Alignment.Top
                 ) {
                     Box(
                         modifier = Modifier
                             .width(3.dp)
-                            .height(48.dp)
+                            .fillMaxHeight()
                             .clip(RoundedCornerShape(2.dp))
                             .background(MaterialTheme.colorScheme.primary)
                     )
@@ -2992,12 +2999,14 @@ private fun ExpandableFeedText(
     onClickWhenNotExpanded: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val haptic = LocalHapticFeedback.current
     val linkColor = MaterialTheme.colorScheme.primary
     var expanded by remember(text) { mutableStateOf(false) }
     var hasOverflow by remember(text) { mutableStateOf(false) }
     val hasCodeMarkdown = remember(text) { text.contains("```") || text.contains("`") }
     val hasLinks = remember(text) { extractTextLinks(text).isNotEmpty() }
-    val hasHashHighlight = remember(text) { text.contains('#') }
+    val hasHashHighlight = remember(text) { text.contains('#') || text.contains('@') }
     val annotatedText = remember(text, linkColor, hasLinks, hasHashHighlight, hasCodeMarkdown) {
         if (!hasCodeMarkdown && (hasLinks || hasHashHighlight)) buildFeedPostAnnotatedString(text, linkColor) else null
     }
@@ -3044,6 +3053,11 @@ private fun ExpandableFeedText(
                             val clickedUrl = textLayoutResult?.let { layout ->
                                 findUrlAtTapOffset(annotatedText, layout, up.position)
                             }
+                            val copyableText = if (clickedUrl == null) {
+                                textLayoutResult?.let { layout ->
+                                    findCopyableAtTapOffset(annotatedText, layout, up.position)
+                                }
+                            } else null
                             if (clickedUrl != null) {
                                 up.consume()
                                 val opened = openExternalLink(context, clickedUrl)
@@ -3054,6 +3068,15 @@ private fun ExpandableFeedText(
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
+                            } else if (copyableText != null) {
+                                up.consume()
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                clipboard.setText(AnnotatedString(copyableText))
+                                Toast.makeText(
+                                    context,
+                                    if (isEnglish) "Copied: $copyableText" else "Đã sao chép: $copyableText",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             } else if (onClickWhenNotExpanded != null) {
                                 up.consume()
                                 onClickWhenNotExpanded()

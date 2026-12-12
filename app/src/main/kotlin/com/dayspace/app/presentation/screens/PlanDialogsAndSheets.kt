@@ -946,93 +946,167 @@ fun HabitEditorDialog(
         listOf(1 to "T2", 2 to "T3", 3 to "T4", 4 to "T5", 5 to "T6", 6 to "T7", 7 to "CN")
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                when {
-                    initialHabit != null && isEnglish -> "Edit habit"
-                    initialHabit != null -> "Chỉnh sửa thói quen"
-                    isEnglish -> "New habit"
-                    else -> "Thói quen mới"
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 4.dp,
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 20.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = when {
+                            initialHabit != null && isEnglish -> "Edit habit"
+                            initialHabit != null -> "Chỉnh sửa thói quen"
+                            isEnglish -> "New habit"
+                            else -> "Thói quen mới"
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Filled.Close, contentDescription = null)
+                    }
                 }
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(if (isEnglish) "Habit name" else "Tên thói quen") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = desc,
-                    onValueChange = { desc = it },
-                    label = { Text(if (isEnglish) "Note / target (optional)" else "Ghi chú / Mục tiêu nhỏ") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    text = if (isEnglish) "Repeat days" else "Lịch lặp lại trong tuần",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DaySpaceTheme.colors.textSecondary
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(
-                        selected = selectedDays.size == 7,
-                        onClick = { selectedDays = setOf(1, 2, 3, 4, 5, 6, 7) },
-                        label = { Text(if (isEnglish) "Daily" else "Hàng ngày") }
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text(if (isEnglish) "Habit name" else "Tên thói quen") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    FilterChip(
-                        selected = selectedDays == setOf(1, 2, 3, 4, 5),
-                        onClick = { selectedDays = setOf(1, 2, 3, 4, 5) },
-                        label = { Text(if (isEnglish) "Weekdays" else "T2 - T6") }
+                    OutlinedTextField(
+                        value = desc,
+                        onValueChange = { desc = it },
+                        label = { Text(if (isEnglish) "Note / target (optional)" else "Ghi chú / Mục tiêu nhỏ") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    FilterChip(
-                        selected = selectedDays == setOf(6, 7),
-                        onClick = { selectedDays = setOf(6, 7) },
-                        label = { Text(if (isEnglish) "Weekends" else "Cuối tuần") }
+                    Text(
+                        text = if (isEnglish) "Schedule preset" else "Chọn nhanh lịch lặp",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary
                     )
+                    val presetKey = when (selectedDays) {
+                        setOf(1, 2, 3, 4, 5, 6, 7) -> "DAILY"
+                        setOf(1, 2, 3, 4, 5) -> "WEEKDAYS"
+                        setOf(6, 7) -> "WEEKENDS"
+                        else -> "CUSTOM"
+                    }
+                    AnswerChoiceGrid(
+                        options = listOf(
+                            Triple("A", "DAILY", if (isEnglish) "Daily" else "Hàng ngày"),
+                            Triple("B", "WEEKDAYS", if (isEnglish) "Mon - Fri" else "T2 - T6"),
+                            Triple("C", "WEEKENDS", if (isEnglish) "Weekends" else "Cuối tuần")
+                        ),
+                        selectedKey = presetKey,
+                        columns = 3,
+                        onSelect = { key ->
+                            selectedDays = when (key) {
+                                "DAILY" -> setOf(1, 2, 3, 4, 5, 6, 7)
+                                "WEEKDAYS" -> setOf(1, 2, 3, 4, 5)
+                                "WEEKENDS" -> setOf(6, 7)
+                                else -> selectedDays
+                            }
+                        }
+                    )
+                    Text(
+                        text = if (isEnglish) "Custom days" else "Tùy chỉnh các ngày trong tuần",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        dayLabels.forEach { (dayVal, label) ->
+                            val active = dayVal in selectedDays
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (active) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.surfaceSubtle,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(
+                                        width = if (active) 0.dp else 0.75.dp,
+                                        color = if (active) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.divider,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable {
+                                        val next = if (active) selectedDays - dayVal else selectedDays + dayVal
+                                        if (next.isNotEmpty()) selectedDays = next
+                                    }
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (active) MaterialTheme.colorScheme.onPrimary else DaySpaceTheme.colors.textSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    dayLabels.forEach { (dayVal, label) ->
-                        val active = dayVal in selectedDays
-                        FilterChip(
-                            selected = active,
-                            onClick = {
-                                val next = if (active) selectedDays - dayVal else selectedDays + dayVal
-                                if (next.isNotEmpty()) selectedDays = next
-                            },
-                            label = { Text(label) }
-                        )
+
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(if (isEnglish) "Cancel" else "Hủy")
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        enabled = title.isNotBlank() && selectedDays.isNotEmpty(),
+                        onClick = {
+                            val freq = selectedDays.sorted().joinToString(",")
+                            val base = initialHabit ?: HabitEntity(title = title.trim())
+                            onSave(
+                                base.copy(
+                                    title = title.trim(),
+                                    description = desc.trim(),
+                                    frequencyDays = freq
+                                )
+                            )
+                        }
+                    ) {
+                        Text(if (isEnglish) "Save" else "Lưu")
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                enabled = title.isNotBlank() && selectedDays.isNotEmpty(),
-                onClick = {
-                    val freq = selectedDays.sorted().joinToString(",")
-                    val base = initialHabit ?: HabitEntity(title = title.trim())
-                    onSave(
-                        base.copy(
-                            title = title.trim(),
-                            description = desc.trim(),
-                            frequencyDays = freq
-                        )
-                    )
-                }
-            ) {
-                Text(if (isEnglish) "Save" else "Lưu")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(if (isEnglish) "Cancel" else "Hủy")
-            }
         }
-    )
+    }
 }
