@@ -858,11 +858,15 @@ private fun InlineAiShareWebViewCard(
                                 setBackgroundColor(bgArgb)
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
-                                settings.loadsImagesAutomatically = true
+                                settings.loadsImagesAutomatically = false
+                                settings.blockNetworkImage = true
                                 settings.useWideViewPort = false
                                 settings.loadWithOverviewMode = false
                                 settings.cacheMode = WebSettings.LOAD_DEFAULT
                                 overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                                isLongClickable = false
+                                isHapticFeedbackEnabled = false
+                                setOnLongClickListener { true }
                                 setOnTouchListener { v, event ->
                                     when (event.actionMasked) {
                                         MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
@@ -1328,6 +1332,7 @@ private fun injectCleanReaderMode(
                     '.cdm-body pre { background: $codeBgHex; padding: 8px 10px; border-radius: 8px; overflow-x: auto; font-size: 12.5px; } ' +
                     '.cdm-body code { background: $codeBgHex; padding: 1px 4px; border-radius: 4px; font-size: 12.5px; } ' +
                     '.cdm-body a { color: $accentHex; text-decoration: underline; } ' +
+                    ${if (compactMode) "'html, body, * { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; } img, picture, figure, video { display: none !important; } ' +" else ""}
                     '.cdm-body img { max-width: 100%; height: auto; border-radius: 8px; } ' +
                     '.cdm-body img.cdm-favicon { width: 14px !important; height: 14px !important; min-width: 14px !important; max-width: 14px !important; display: inline-block !important; vertical-align: middle !important; border-radius: 3px !important; margin: 0 3px 0 0 !important; object-fit: contain !important; } ' +
                     '.cdm-body a.cdm-source-chip, .cdm-body .cdm-source-chip { display: inline-flex !important; align-items: center !important; gap: 4px !important; padding: 2px 8px !important; margin: 2px 4px 2px 0 !important; border-radius: 999px !important; background: #F1F5F9 !important; border: 1px solid #E2E8F0 !important; color: #334155 !important; font-size: 12px !important; line-height: 1.3 !important; text-decoration: none !important; vertical-align: middle !important; width: auto !important; } ' +

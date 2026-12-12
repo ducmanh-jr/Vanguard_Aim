@@ -1,6 +1,6 @@
 {
-  "versionCode": 78,
-  "versionName": "1.0.77",
+  "versionCode": 79,
+  "versionName": "1.0.78",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Ở chế độ thu gọn trên feed, loại bỏ luôn toàn bộ ảnh/video/figure để chỉ hiển thị văn bản và code gọn gàng (chế độ toàn màn hình vẫn giữ ảnh đầy đủ)"
+  "changelog": "• Tắt hoàn toàn menu bôi đen/Sao chép khi nhấn giữ trên khung thu gọn để thao tác nhấn giữ kéo trái/phải luôn mượt\n• Chặn tải và hiển thị toàn bộ ảnh/video ở chế độ thu gọn ngay từ cấp WebView + CSS"
 }
