@@ -1,6 +1,6 @@
 {
-  "versionCode": 93,
-  "versionName": "1.0.92",
+  "versionCode": 94,
+  "versionName": "1.0.93",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Thiết kế lại hoàn toàn tab Không gian theo phong cách OneDrive tối giản: giữ Nhật ký mỗi ngày, Ghi chú, Chi tiêu cá nhân, Thời gian sử dụng, Code Snippets & Dev Tools (bỏ Công việc, Mua sắm, Nhắc nhở, Tài liệu trùng lặp)\n• Nâng cấp Chi tiêu cá nhân trực quan hơn: thẻ tổng kết tháng (Số dư, Thu, Chi, thanh tỷ lệ), biểu đồ phân bổ theo danh mục, nút + Chi / + Thu nhanh và gợi ý số tiền 20k–500k"
+  "changelog": "• Tinh chỉnh chuẩn Fluent 2 trên tab Không gian: ẩn thanh phụ đề & nút Sắp xếp thừa ở màn hình chính, chỉ hiện khi đi vào thư mục có danh sách\n• Thẻ tóm tắt nhanh dùng icon tiêu đề gọn gàng, viền hairline 0.5dp và font số thẳng hàng (tabular numerals)"
 }

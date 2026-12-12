@@ -21,12 +21,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DeveloperBoard
 import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -138,6 +138,7 @@ fun SpaceOverviewContent(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     SpaceGlanceTile(
+                        icon = Icons.Filled.AccountBalanceWallet,
                         title = if (isEn) "This month" else "Chi tháng này",
                         value = "${nf.format(monthSpent)}đ",
                         subtitle = if (monthIncome > 0L) {
@@ -150,6 +151,7 @@ fun SpaceOverviewContent(
                         modifier = Modifier.weight(1f)
                     )
                     SpaceGlanceTile(
+                        icon = Icons.Filled.PhoneAndroid,
                         title = if (isEn) "Screen time" else "Dùng máy hôm nay",
                         value = if (hasUsagePerm) {
                             formatUsageDuration(todayUsage?.totalMillis ?: 0L, isEn)
@@ -161,7 +163,7 @@ fun SpaceOverviewContent(
                         } else {
                             if (isEn) "Usage access" else "Quyền thống kê"
                         },
-                        accentColor = Color(0xFF06B6D4),
+                        accentColor = Color(0xFF0EA5E9),
                         onClick = {
                             if (hasUsagePerm) {
                                 onOpenFolder(UtilityFolderType.SCREEN_TIME)
@@ -187,11 +189,11 @@ fun SpaceOverviewContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp))
+                        .border(0.5.dp, DaySpaceTheme.colors.divider.copy(alpha = 0.75f), RoundedCornerShape(16.dp))
                 ) {
                     Column {
                         SpaceMenuRow(
-                            icon = Icons.Filled.MenuBook,
+                            icon = Icons.AutoMirrored.Filled.MenuBook,
                             iconTint = MaterialTheme.colorScheme.primary,
                             title = if (isEn) "Daily Journals" else "Nhật ký mỗi ngày",
                             subtitle = if (hasTodayJournal) {
@@ -248,7 +250,7 @@ fun SpaceOverviewContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp))
+                        .border(0.5.dp, DaySpaceTheme.colors.divider.copy(alpha = 0.75f), RoundedCornerShape(16.dp))
                 ) {
                     Column {
                         SpaceMenuRow(
@@ -296,6 +298,7 @@ fun SpaceOverviewContent(
 
 @Composable
 private fun SpaceGlanceTile(
+    icon: ImageVector,
     title: String,
     value: String,
     subtitle: String,
@@ -308,53 +311,56 @@ private fun SpaceGlanceTile(
         color = MaterialTheme.colorScheme.surface,
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(16.dp))
+            .border(0.5.dp, DaySpaceTheme.colors.divider.copy(alpha = 0.75f), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min)
                 .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(accentColor, accentColor.copy(alpha = 0.35f))
-                        )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(accentColor.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(13.dp)
                     )
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
+                }
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DaySpaceTheme.colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = DaySpaceTheme.colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = DaySpaceTheme.colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = DaySpaceTheme.colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = DaySpaceTheme.colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

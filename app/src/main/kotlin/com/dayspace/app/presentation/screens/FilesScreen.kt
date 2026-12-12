@@ -159,16 +159,16 @@ fun FilesScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // OneDrive My Files Subheader (Breadcrumb + Sort)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (openFolder != null) {
+        // OneDrive Drill-in Subheader (Breadcrumb + Sort) — hidden at overview root to avoid redundant chrome
+        if (openFolder != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = { onOpenFolder(null) },
                         modifier = Modifier.size(32.dp)
@@ -176,34 +176,34 @@ fun FilesScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                     Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (state.isEnglish) openFolder.titleEn else openFolder.titleVi,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DaySpaceTheme.colors.textPrimary
+                    )
                 }
-                Text(
-                    text = when {
-                        openFolder == null -> if (state.isEnglish) "My Space" else "Không gian của tôi"
-                        state.isEnglish -> openFolder.titleEn
-                        else -> openFolder.titleVi
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = DaySpaceTheme.colors.textPrimary
-                )
+                val isSortableFolder = openFolder != UtilityFolderType.DEV_TOOLS &&
+                    openFolder != UtilityFolderType.SCREEN_TIME
+                if (isSortableFolder) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { sortAsc = !sortAsc }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(18.dp), tint = DaySpaceTheme.colors.textSecondary)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (sortAsc) "A-Z" else if (isEn) "Latest" else "Mới nhất",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DaySpaceTheme.colors.textSecondary
+                        )
+                    }
+                }
             }
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { sortAsc = !sortAsc }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(18.dp), tint = DaySpaceTheme.colors.textSecondary)
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = if (sortAsc) "A-Z" else if (isEn) "Latest" else "Mới nhất",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DaySpaceTheme.colors.textSecondary
-                )
-            }
+            HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
         }
-        HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
 
         AnimatedContent(
             targetState = openFolder,
@@ -465,7 +465,7 @@ fun FilesScreen(
                                         )
                                         AnimatedCounterText(
                                             value = "${if (balance >= 0) "+" else "-"}${nf.format(kotlin.math.abs(balance))}đ",
-                                            style = MaterialTheme.typography.titleLarge,
+                                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                                             fontWeight = FontWeight.Bold,
                                             color = if (balance >= 0) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.error
                                         )
@@ -538,11 +538,11 @@ fun FilesScreen(
                                 ) {
                                     Column {
                                         Text(if (isEn) "Income" else "Tổng thu", style = MaterialTheme.typography.labelSmall, color = DaySpaceTheme.colors.textSecondary)
-                                        Text("+${nf.format(totalIncome)}đ", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = DaySpaceTheme.colors.success)
+                                        Text("+${nf.format(totalIncome)}đ", style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold, color = DaySpaceTheme.colors.success)
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text(if (isEn) "Spent" else "Tổng chi", style = MaterialTheme.typography.labelSmall, color = DaySpaceTheme.colors.textSecondary)
-                                        Text("-${nf.format(totalExpense)}đ", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                                        Text("-${nf.format(totalExpense)}đ", style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
                                     }
                                 }
 
