@@ -170,12 +170,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             val darkTheme = when (state.settings.themeMode) {
-                AppThemeMode.DARK.name -> true
-                AppThemeMode.LIGHT.name -> false
+                AppThemeMode.DARK.name,
+                AppThemeMode.MIDNIGHT_AURORA.name -> true
+                AppThemeMode.LIGHT.name,
+                AppThemeMode.WARM_PAPER.name -> false
                 else -> isSystemInDarkTheme()
             }
 
-            DaySpaceTheme(darkTheme = darkTheme) {
+            DaySpaceTheme(
+                darkTheme = darkTheme,
+                themeModeName = state.settings.themeMode
+            ) {
                 CompositionLocalProvider(LocalReduceMotion provides state.reduceMotion) {
                     DaySpaceRoot(
                         viewModel = viewModel,

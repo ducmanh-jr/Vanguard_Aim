@@ -38,7 +38,9 @@ enum class UtilityFolderType(val titleVi: String, val titleEn: String) {
 enum class AppThemeMode(val labelVi: String, val labelEn: String) {
     SYSTEM("Theo hệ thống", "System default"),
     LIGHT("Sáng", "Light"),
-    DARK("Tối", "Dark")
+    DARK("Tối", "Dark"),
+    WARM_PAPER("Giấy ấm", "Warm Paper"),
+    MIDNIGHT_AURORA("Cực quang", "Aurora")
 }
 
 enum class AppLanguage(val code: String, val label: String) {

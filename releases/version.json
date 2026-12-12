@@ -1,6 +1,6 @@
 {
-  "versionCode": 82,
-  "versionName": "1.0.81",
+  "versionCode": 83,
+  "versionName": "1.0.82",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Bỏ 2 icon xoay vòng ở màn hình trống tab Lịch và Thói quen"
+  "changelog": "• Bổ sung 2 giao diện phong cách mới: Giấy ấm (Warm Paper - kem/nâu ấm) và Cực quang (Midnight Aurora - xanh đêm/ngọc lam)"
 }

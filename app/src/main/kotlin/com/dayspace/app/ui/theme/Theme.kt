@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.dayspace.app.domain.model.AppThemeMode
 
 @Immutable
 data class DaySpaceExtendedColors(
@@ -42,6 +43,28 @@ private val DarkExtendedColors = DaySpaceExtendedColors(
     success = OneDriveSuccessGreenDark,
     warning = OneDriveWarningOrange,
     pinPad = OneDrivePinPadDark
+)
+
+private val WarmPaperExtendedColors = DaySpaceExtendedColors(
+    surfaceSubtle = WarmPaperSurfaceSubtle,
+    textPrimary = WarmPaperTextPrimary,
+    textSecondary = WarmPaperTextSecondary,
+    divider = WarmPaperDivider,
+    folderAmber = OneDriveFolderAmber,
+    success = WarmPaperSuccess,
+    warning = WarmPaperWarning,
+    pinPad = WarmPaperPinPad
+)
+
+private val MidnightAuroraExtendedColors = DaySpaceExtendedColors(
+    surfaceSubtle = AuroraSurfaceSubtle,
+    textPrimary = AuroraTextPrimary,
+    textSecondary = AuroraTextSecondary,
+    divider = AuroraDivider,
+    folderAmber = OneDriveFolderAmber,
+    success = AuroraSuccess,
+    warning = AuroraWarning,
+    pinPad = AuroraPinPad
 )
 
 val LocalDaySpaceColors = staticCompositionLocalOf { LightExtendedColors }
@@ -86,13 +109,63 @@ private val DarkColorScheme = darkColorScheme(
     onError = Color(0xFF4A0007)
 )
 
+private val WarmPaperColorScheme = lightColorScheme(
+    primary = WarmPaperPrimary,
+    onPrimary = Color.White,
+    primaryContainer = WarmPaperPrimaryContainer,
+    onPrimaryContainer = WarmPaperOnPrimaryContainer,
+    secondary = WarmPaperPrimary,
+    onSecondary = Color.White,
+    secondaryContainer = WarmPaperSurfaceVariant,
+    onSecondaryContainer = WarmPaperTextPrimary,
+    background = WarmPaperBackground,
+    onBackground = WarmPaperTextPrimary,
+    surface = WarmPaperSurface,
+    onSurface = WarmPaperTextPrimary,
+    surfaceVariant = WarmPaperSurfaceVariant,
+    onSurfaceVariant = WarmPaperTextSecondary,
+    outline = WarmPaperDivider,
+    error = WarmPaperError,
+    onError = Color.White
+)
+
+private val MidnightAuroraColorScheme = darkColorScheme(
+    primary = AuroraPrimary,
+    onPrimary = AuroraOnPrimary,
+    primaryContainer = AuroraPrimaryContainer,
+    onPrimaryContainer = AuroraOnPrimaryContainer,
+    secondary = AuroraPrimary,
+    onSecondary = AuroraOnPrimary,
+    secondaryContainer = AuroraSurfaceVariant,
+    onSecondaryContainer = AuroraTextPrimary,
+    background = AuroraBackground,
+    onBackground = AuroraTextPrimary,
+    surface = AuroraSurface,
+    onSurface = AuroraTextPrimary,
+    surfaceVariant = AuroraSurfaceVariant,
+    onSurfaceVariant = AuroraTextSecondary,
+    outline = AuroraDivider,
+    error = AuroraError,
+    onError = Color(0xFF450A0A)
+)
+
 @Composable
 fun DaySpaceTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    themeModeName: String = if (darkTheme) AppThemeMode.DARK.name else AppThemeMode.LIGHT.name,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    val extendedColors = if (darkTheme) DarkExtendedColors else LightExtendedColors
+    val (colorScheme, extendedColors) = when (themeModeName) {
+        AppThemeMode.WARM_PAPER.name -> WarmPaperColorScheme to WarmPaperExtendedColors
+        AppThemeMode.MIDNIGHT_AURORA.name -> MidnightAuroraColorScheme to MidnightAuroraExtendedColors
+        AppThemeMode.DARK.name -> DarkColorScheme to DarkExtendedColors
+        AppThemeMode.LIGHT.name -> LightColorScheme to LightExtendedColors
+        else -> if (darkTheme) {
+            DarkColorScheme to DarkExtendedColors
+        } else {
+            LightColorScheme to LightExtendedColors
+        }
+    }
 
     CompositionLocalProvider(LocalDaySpaceColors provides extendedColors) {
         MaterialTheme(
