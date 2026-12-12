@@ -81,11 +81,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -113,6 +116,7 @@ import com.dayspace.app.domain.model.withToggledStep
 import com.dayspace.app.ui.components.AnimatedCheckBurst
 import com.dayspace.app.ui.components.AnimatedCounterText
 import com.dayspace.app.ui.components.DaySpaceLottieAnimation
+import com.dayspace.app.ui.components.LocalCelebrationOrigin
 import com.dayspace.app.ui.components.bouncyPress
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import java.time.DayOfWeek
@@ -1078,6 +1082,8 @@ internal fun FocusGoalHeroCard(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val reportCelebrationOrigin = LocalCelebrationOrigin.current
+    var mainCheckCenter by remember { mutableStateOf<Offset?>(null) }
     val steps = remember(goal.stepsJson) { goal.parsedSteps() }
     val nextStepIndex = remember(steps) { steps.indexOfFirst { !it.done } }
     val scopeLabel = GoalScope.entries.find { it.name == goal.scope }?.let {
@@ -1276,6 +1282,8 @@ internal fun GoalDetailModalSheet(
     onDelete: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val reportCelebrationOrigin = LocalCelebrationOrigin.current
+    var mainCheckCenter by remember { mutableStateOf<Offset?>(null) }
     val steps = remember(goal.stepsJson) { goal.parsedSteps() }
     var newStepText by remember { mutableStateOf("") }
     val scopeObj = GoalScope.entries.find { it.name == goal.scope }
@@ -1532,6 +1540,8 @@ internal fun MinimalWhiteHabitCard(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val reportCelebrationOrigin = LocalCelebrationOrigin.current
+    var mainCheckCenter by remember { mutableStateOf<Offset?>(null) }
     val todayKey = today.toString()
     val scheduledDays = remember(habit.frequencyDays) { habit.scheduledDaysSet() }
     val isScheduledToday = today.dayOfWeek.value in scheduledDays
@@ -1593,8 +1603,12 @@ internal fun MinimalWhiteHabitCard(
                             if (isDoneToday) DaySpaceTheme.colors.success.copy(alpha = 0.14f)
                             else MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
                         )
+                        .onGloballyPositioned { mainCheckCenter = it.boundsInRoot().center }
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (!isDoneToday) {
+                                mainCheckCenter?.let(reportCelebrationOrigin)
+                            }
                             onToggleDate(todayKey, isDoneToday)
                         },
                     contentAlignment = Alignment.Center
@@ -1699,14 +1713,19 @@ internal fun MinimalWhiteHabitCard(
                         label = "habitDotBg"
                     )
 
+                    var dotCenter by remember { mutableStateOf<Offset?>(null) }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .weight(1f)
                             .bouncyPress(pressedScale = 0.88f)
                             .clip(RoundedCornerShape(10.dp))
+                            .onGloballyPositioned { dotCenter = it.boundsInRoot().center }
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (!active) {
+                                    dotCenter?.let(reportCelebrationOrigin)
+                                }
                                 onToggleDate(dKey, active)
                             }
                             .padding(vertical = 2.dp)

@@ -1,6 +1,6 @@
 {
-  "versionCode": 85,
-  "versionName": "1.0.84",
+  "versionCode": 86,
+  "versionName": "1.0.85",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Giữ nền trắng tinh tế chuẩn OneDrive, thêm các điểm nhấn màu sắc & hiệu ứng gradient nhẹ:\n  - Viền hào quang gradient mảnh quanh ảnh đại diện\n  - Thanh gạch chân chuyển sắc (Xanh - Tím - Cyan) và màu nổi bật cho tab đang chọn\n  - Viền ánh sắc mảnh quanh nút + FAB\n  - Thanh nhấn dọc & ánh sáng nền nhẹ trên thẻ Mục tiêu trọng tâm"
+  "changelog": "• Tùy chỉnh góc bắn & vị trí pháo hoa: bắn vươn lên (angle = 270°, spread = 115°) ngay tại tọa độ nút dấu tích vừa chạm"
 }

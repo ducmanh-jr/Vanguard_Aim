@@ -93,9 +93,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -142,6 +144,7 @@ import com.dayspace.app.presentation.screens.PlanGoalEditorDialog
 import com.dayspace.app.presentation.screens.PlansScreen
 import com.dayspace.app.ui.components.AnimatedCounterText
 import com.dayspace.app.ui.components.CelebrationConfettiOverlay
+import com.dayspace.app.ui.components.LocalCelebrationOrigin
 import com.dayspace.app.ui.components.DailyMissionType
 import com.dayspace.app.ui.components.DailyNotificationSheet
 import com.dayspace.app.ui.components.LocalReduceMotion
@@ -524,8 +527,18 @@ private fun DaySpaceUnlockedContent(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
+    var rootSizePx by remember { mutableStateOf(IntSize.Zero) }
+    var celebrationOriginPx by remember { mutableStateOf<Offset?>(null) }
+
+    CompositionLocalProvider(
+        LocalCelebrationOrigin provides { origin -> celebrationOriginPx = origin }
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { rootSizePx = it }
+        ) {
+            Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { innerPadding ->
             val statusBarTopPadding = innerPadding.calculateTopPadding()
@@ -1062,10 +1075,20 @@ private fun DaySpaceUnlockedContent(
             }
         }
 
+        val originFraction = celebrationOriginPx?.let { pt ->
+            if (rootSizePx.width > 0 && rootSizePx.height > 0) {
+                Pair(
+                    (pt.x / rootSizePx.width).coerceIn(0.05f, 0.95f),
+                    (pt.y / rootSizePx.height).coerceIn(0.05f, 0.95f)
+                )
+            } else null
+        }
         CelebrationConfettiOverlay(
             triggerCount = state.celebrationCounter,
+            originFraction = originFraction,
             modifier = Modifier.fillMaxSize()
         )
+    }
     }
 
     if (allowDialogs && state.isCreateSheetOpen) {

@@ -67,6 +67,8 @@ import com.airbnb.lottie.compose.rememberLottieComposition
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Offset
 import nl.dionsegijn.konfetti.compose.KonfettiView
 import nl.dionsegijn.konfetti.compose.OnParticleSystemUpdateListener
 import nl.dionsegijn.konfetti.core.Party
@@ -295,9 +297,12 @@ fun DaySpaceLottieAnimation(
     )
 }
 
+val LocalCelebrationOrigin = staticCompositionLocalOf<(Offset) -> Unit> { {} }
+
 @Composable
 fun CelebrationConfettiOverlay(
     triggerCount: Int,
+    originFraction: Pair<Float, Float>? = null,
     modifier: Modifier = Modifier
 ) {
     val reduceMotion = LocalReduceMotion.current
@@ -305,14 +310,18 @@ fun CelebrationConfettiOverlay(
 
     LaunchedEffect(triggerCount, reduceMotion) {
         if (triggerCount > 0 && !reduceMotion) {
+            val pos = originFraction?.let { (fx, fy) ->
+                Position.Relative(fx.toDouble(), fy.toDouble())
+            } ?: Position.Relative(0.5, 0.22)
             activeParties = listOf(
                 Party(
-                    speed = 4f,
-                    maxSpeed = 24f,
+                    speed = 8f,
+                    maxSpeed = 28f,
                     damping = 0.9f,
-                    spread = 240,
+                    angle = 270,
+                    spread = 115,
                     colors = listOf(0x0F6CBD, 0x479EF5, 0x107C10, 0xF2C811, 0xD83B01),
-                    position = Position.Relative(0.5, 0.22),
+                    position = pos,
                     emitter = Emitter(duration = 140, TimeUnit.MILLISECONDS).max(55)
                 )
             )
