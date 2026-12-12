@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -84,6 +85,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -114,6 +116,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.dayspace.app.data.database.AppSettingsEntity
 import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.R
@@ -824,127 +828,284 @@ fun MeScreen(
         }
     }
     if (showBackupDialog) {
+        var selectedMode by remember { mutableIntStateOf(0) } // 0: Export ZIP, 1: Restore ZIP, 2: MD Vault, 3: JSON
         var backupInput by remember { mutableStateOf("") }
-        AlertDialog(
+
+        Dialog(
             onDismissRequest = {
                 showBackupDialog = false
                 showExportSuccessBanner = false
             },
-            title = { Text(if (isEn) "Full Backup & Restore" else "Sao lưu & Khôi phục toàn phần") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AnimatedVisibility(
-                        visible = showExportSuccessBanner,
-                        enter = expandVertically(tween(220)) + fadeIn(tween(200)),
-                        exit = shrinkVertically(tween(160)) + fadeOut(tween(140))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(DaySpaceTheme.colors.success.copy(alpha = 0.12f))
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            DaySpaceLottieAnimation(
-                                rawRes = R.raw.lottie_success_check,
-                                size = 42.dp,
-                                iterations = 1
-                            )
-                            Text(
-                                text = if (isEn) "Export started! File saved." else "Đã tạo tệp sao lưu thành công!",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = DaySpaceTheme.colors.success
-                            )
-                        }
-                    }
-                    Button(
-                        onClick = {
-                            val name = "continental_dm_backup_${java.time.LocalDate.now()}.zip"
-                            createZipLauncher.launch(name)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Filled.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (isEn) "Export .ZIP (11 tables + Photos)" else "Lưu tệp .ZIP (11 bảng + Ảnh)")
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val name = "continental_dm_markdown_vault_${java.time.LocalDate.now()}.zip"
-                            createMdVaultLauncher.launch(name)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (isEn) "Export Markdown Vault (.ZIP for Obsidian / Git)" else "Xuất Markdown Vault (.ZIP cho Obsidian / Git)")
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            openZipLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
-                            showBackupDialog = false
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (isEn) "Restore from .ZIP file" else "Khôi phục từ tệp .ZIP")
-                    }
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 4.dp,
+                shadowElevation = 12.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 20.dp)
+                    .heightIn(max = 680.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { replaceOnRestore = !replaceOnRestore }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (isEn) "Replace existing data (avoid duplicates)" else "Thay thế dữ liệu hiện tại (tránh trùng lặp)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DaySpaceTheme.colors.textSecondary,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp)
-                        )
-                        Switch(
-                            checked = replaceOnRestore,
-                            onCheckedChange = { replaceOnRestore = it }
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                val json = onExportBackup()
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    putExtra(Intent.EXTRA_TEXT, json)
-                                    type = "application/json"
-                                }
-                                context.startActivity(Intent.createChooser(sendIntent, if (isEn) "Continental DM JSON Backup" else "Sao lưu JSON Continental DM"))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isEn) "Backup & Restore" else "Sao lưu & Khôi phục",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = DaySpaceTheme.colors.textPrimary
+                            )
+                            Text(
+                                text = if (isEn) "Choose an action below" else "Chọn 1 thao tác bạn muốn thực hiện",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DaySpaceTheme.colors.textSecondary
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                showBackupDialog = false
+                                showExportSuccessBanner = false
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = null)
+                        }
+                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(if (isEn) "Share JSON summary (text only)" else "Chia sẻ nhanh JSON (chỉ chữ)")
+                        AnimatedVisibility(
+                            visible = showExportSuccessBanner,
+                            enter = expandVertically(tween(220)) + fadeIn(tween(200)),
+                            exit = shrinkVertically(tween(160)) + fadeOut(tween(140))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(DaySpaceTheme.colors.success.copy(alpha = 0.12f))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                DaySpaceLottieAnimation(
+                                    rawRes = R.raw.lottie_success_check,
+                                    size = 38.dp,
+                                    iterations = 1
+                                )
+                                Text(
+                                    text = if (isEn) "Export started! File saved." else "Đã tạo tệp sao lưu thành công!",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = DaySpaceTheme.colors.success
+                                )
+                            }
+                        }
+
+                        val choices = listOf(
+                            Triple(
+                                "A",
+                                if (isEn) "Full Backup (.ZIP + Photos)" else "Sao lưu toàn bộ (.ZIP + Ảnh)",
+                                if (isEn) "Save all 11 tables and photos into 1 safe .ZIP file." else "Lưu đủ 11 bảng dữ liệu và toàn bộ ảnh vào 1 tệp .ZIP an toàn."
+                            ),
+                            Triple(
+                                "B",
+                                if (isEn) "Restore from .ZIP file" else "Khôi phục từ tệp .ZIP",
+                                if (isEn) "Pick a saved .ZIP file to restore your data & photos." else "Chọn tệp .ZIP đã lưu để nạp lại toàn bộ dữ liệu & ảnh."
+                            ),
+                            Triple(
+                                "C",
+                                if (isEn) "Export Markdown Vault (.ZIP)" else "Xuất ghi chú Markdown (.ZIP)",
+                                if (isEn) "Export notes & journals as .md files for Obsidian or Git." else "Xuất ghi chú & nhật ký sang tệp .md cho Obsidian / Git."
+                            ),
+                            Triple(
+                                "D",
+                                if (isEn) "Quick JSON (Text only)" else "Sao lưu / Khôi phục nhanh JSON",
+                                if (isEn) "Share text JSON backup or paste JSON below to restore." else "Chia sẻ nhanh văn bản JSON hoặc dán mã JSON để khôi phục."
+                            )
+                        )
+
+                        choices.forEachIndexed { idx, (letter, title, desc) ->
+                            val selected = selectedMode == idx
+                            val borderColor = if (selected) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.divider
+                            val bgColor = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                            } else {
+                                DaySpaceTheme.colors.surfaceSubtle
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(bgColor)
+                                    .border(
+                                        width = if (selected) 1.5.dp else 0.75.dp,
+                                        color = borderColor,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable { selectedMode = idx }
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (selected) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.surface
+                                            )
+                                            .border(
+                                                width = 1.dp,
+                                                color = if (selected) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.divider,
+                                                shape = CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = letter,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else DaySpaceTheme.colors.textSecondary
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.textPrimary
+                                        )
+                                        Text(
+                                            text = desc,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = DaySpaceTheme.colors.textSecondary
+                                        )
+                                    }
+                                }
+
+                                if (selected && idx == 1) {
+                                    HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { replaceOnRestore = !replaceOnRestore }
+                                            .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = if (isEn) "Replace existing data (avoid duplicates)" else "Thay thế dữ liệu hiện tại (tránh trùng lặp)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = DaySpaceTheme.colors.textPrimary,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                        )
+                                        Switch(
+                                            checked = replaceOnRestore,
+                                            onCheckedChange = { replaceOnRestore = it }
+                                        )
+                                    }
+                                }
+
+                                if (selected && idx == 3) {
+                                    HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                                    OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val json = onExportBackup()
+                                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    putExtra(Intent.EXTRA_TEXT, json)
+                                                    type = "application/json"
+                                                }
+                                                context.startActivity(
+                                                    Intent.createChooser(
+                                                        sendIntent,
+                                                        if (isEn) "Continental DM JSON Backup" else "Sao lưu JSON Continental DM"
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(if (isEn) "Share JSON text" else "Chia sẻ văn bản JSON")
+                                    }
+                                    OutlinedTextField(
+                                        value = backupInput,
+                                        onValueChange = { backupInput = it },
+                                        label = { Text(if (isEn) "Or paste JSON to restore" else "Hoặc dán mã JSON để khôi phục") },
+                                        minLines = 2,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                        }
                     }
-                    OutlinedTextField(
-                        value = backupInput,
-                        onValueChange = { backupInput = it },
-                        label = { Text(if (isEn) "Or paste JSON to restore" else "Hoặc dán JSON để khôi phục") },
-                        minLines = 2
-                    )
+
+                    HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = {
+                                showBackupDialog = false
+                                showExportSuccessBanner = false
+                            }
+                        ) {
+                            Text(if (isEn) "Close" else "Đóng")
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            enabled = selectedMode != 3 || backupInput.isNotBlank(),
+                            onClick = {
+                                when (selectedMode) {
+                                    0 -> createZipLauncher.launch("continental_dm_backup_${java.time.LocalDate.now()}.zip")
+                                    1 -> {
+                                        openZipLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+                                        showBackupDialog = false
+                                    }
+                                    2 -> createMdVaultLauncher.launch("continental_dm_markdown_vault_${java.time.LocalDate.now()}.zip")
+                                    3 -> {
+                                        onImportBackup(backupInput)
+                                        showBackupDialog = false
+                                    }
+                                }
+                            }
+                        ) {
+                            Text(
+                                when (selectedMode) {
+                                    0 -> if (isEn) "Save .ZIP" else "Lưu tệp .ZIP"
+                                    1 -> if (isEn) "Pick .ZIP" else "Chọn tệp .ZIP"
+                                    2 -> if (isEn) "Export MD" else "Xuất Markdown"
+                                    else -> if (isEn) "Restore JSON" else "Khôi phục JSON"
+                                }
+                            )
+                        }
+                    }
                 }
-            },
-            confirmButton = {
-                Button(
-                    enabled = backupInput.isNotBlank(),
-                    onClick = {
-                        onImportBackup(backupInput)
-                        showBackupDialog = false
-                    }
-                ) { Text(if (isEn) "Restore" else "Khôi phục") }
-            },
-            dismissButton = { TextButton(onClick = { showBackupDialog = false }) { Text(if (isEn) "Close" else "Đóng") } }
-        )
+            }
+        }
     }
 
     // Clear Data Confirmation Dialog
