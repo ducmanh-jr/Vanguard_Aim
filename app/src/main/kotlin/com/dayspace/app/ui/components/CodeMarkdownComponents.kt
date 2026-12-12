@@ -1158,7 +1158,9 @@ private fun injectCleanReaderMode(
             }
             if (window.__cdmWatching) return;
             window.__cdmWatching = true;
-            var attempts = 0;
+            var startMs = Date.now();
+            var firstMatchAt = 0;
+            var pendingTimer = null;
             var observer = null;
 
             function cleanCloneHtml(contentNode) {
@@ -1170,10 +1172,12 @@ private fun injectCleanReaderMode(
             }
 
             function isBoilerplate(txt) {
-                return /^(đây là bản sao|báo cáo hội thoại|this is a copy|report conversation|chatgpt có thể mắc lỗi|chatgpt can make mistakes|hỏi chatgpt|ask anything|đăng nhập|log in|sign up|bạn đã nói|you said)$/i.test(txt.trim());
+                var t = txt.trim();
+                if (!t || /^[\d.\-\s]+$/.test(t)) return true;
+                return /^(đây là bản sao|báo cáo hội thoại|this is a copy|report conversation|chatgpt có thể mắc lỗi|chatgpt là ai và có thể mắc lỗi|chatgpt can make mistakes|chatgpt is ai and can make mistakes|hỏi chatgpt|ask anything|đăng nhập|log in|sign up|bạn đã nói|you said)\.?$/i.test(t);
             }
 
-            function collectItems() {
+            function collectItems(allowFallback) {
                 var items = [];
                 var nodes = document.querySelectorAll('[data-message-author-role], user-query, model-response');
                 if (nodes && nodes.length > 0) {
@@ -1184,7 +1188,7 @@ private fun injectCleanReaderMode(
                         var html = cleanCloneHtml(contentNode);
                         var plain = html.replace(/<[^>]*>/g, '').trim();
                         if (plain.length > 0 && !isBoilerplate(plain)) {
-                            items.push({ isUser: isUser, html: html });
+                            items.push({ isUser: isUser, html: html, plainLen: plain.length });
                         }
                     });
                     if (items.length > 0) return items;
@@ -1198,7 +1202,7 @@ private fun injectCleanReaderMode(
                         var html = cleanCloneHtml(contentNode);
                         var plain = html.replace(/<[^>]*>/g, '').trim();
                         if (plain.length > 0 && !isBoilerplate(plain)) {
-                            items.push({ isUser: isUser, html: html });
+                            items.push({ isUser: isUser, html: html, plainLen: plain.length });
                         }
                     });
                     if (items.length > 0) return items;
@@ -1210,13 +1214,13 @@ private fun injectCleanReaderMode(
                         var html = cleanCloneHtml(md);
                         var plain = html.replace(/<[^>]*>/g, '').trim();
                         if (plain.length > 0 && !isBoilerplate(plain)) {
-                            items.push({ isUser: false, html: html });
+                            items.push({ isUser: false, html: html, plainLen: plain.length });
                         }
                     });
                     if (items.length > 0) return items;
                 }
 
-                if (attempts >= 12) {
+                if (allowFallback) {
                     var mainEl = document.querySelector('main, [role="main"]') || document.body;
                     if (mainEl) {
                         var clone = mainEl.cloneNode(true);
@@ -1225,12 +1229,13 @@ private fun injectCleanReaderMode(
                         });
                         clone.querySelectorAll('p, div, span, a').forEach(function(el) {
                             var t = (el.innerText || el.textContent || '').trim();
-                            if (t.length > 0 && t.length < 180 && (
+                            if (t.length > 0 && t.length < 220 && (
                                 t.indexOf('Đây là bản sao của một cuộc trò chuyện') !== -1 ||
                                 t.indexOf('Báo cáo hội thoại') !== -1 ||
                                 t.indexOf('This is a copy of a conversation') !== -1 ||
                                 t.indexOf('Report conversation') !== -1 ||
                                 t.indexOf('ChatGPT có thể mắc lỗi') !== -1 ||
+                                t.indexOf('ChatGPT là AI và có thể mắc lỗi') !== -1 ||
                                 t.indexOf('ChatGPT can make mistakes') !== -1 ||
                                 t === 'Đăng nhập' || t === 'Log in' || t === 'Sign up'
                             )) {
@@ -1238,24 +1243,45 @@ private fun injectCleanReaderMode(
                             }
                         });
                         var html = clone.innerHTML || '';
-                        if (html.replace(/<[^>]*>/g, '').trim().length > 20) {
-                            items.push({ isUser: false, html: html });
+                        var plain = html.replace(/<[^>]*>/g, '').trim();
+                        if (plain.length > 30 && !isBoilerplate(plain)) {
+                            items.push({ isUser: false, html: html, plainLen: plain.length });
                         }
                     }
                 }
                 return items;
             }
 
+            function scheduleExtract(delayMs) {
+                if (window.__cdmExtracted) return;
+                if (pendingTimer) clearTimeout(pendingTimer);
+                pendingTimer = setTimeout(tryExtract, delayMs);
+            }
+
             function tryExtract() {
                 if (window.__cdmExtracted) return;
-                attempts++;
-                var items = collectItems();
-                if (!items || items.length === 0) {
-                    if (attempts < 40) {
-                        setTimeout(tryExtract, 300);
+                var elapsed = Date.now() - startMs;
+                var allowFallback = elapsed >= 6500;
+                var items = collectItems(allowFallback);
+                var totalLen = 0;
+                for (var i = 0; i < items.length; i++) totalLen += items[i].plainLen;
+
+                if (!items || items.length === 0 || (totalLen < 25 && elapsed < 9000)) {
+                    if (elapsed < 15000) {
+                        scheduleExtract(350);
                     }
                     return;
                 }
+                if (firstMatchAt === 0) {
+                    firstMatchAt = Date.now();
+                    scheduleExtract(350);
+                    return;
+                }
+                if (Date.now() - firstMatchAt < 300 && elapsed < 12000) {
+                    scheduleExtract(200);
+                    return;
+                }
+
                 window.__cdmExtracted = true;
                 if (observer) {
                     try { observer.disconnect(); } catch (e) {}
@@ -1304,12 +1330,12 @@ private fun injectCleanReaderMode(
             if (typeof MutationObserver !== 'undefined' && document.documentElement) {
                 observer = new MutationObserver(function() {
                     if (!window.__cdmExtracted) {
-                        tryExtract();
+                        scheduleExtract(250);
                     }
                 });
                 observer.observe(document.documentElement, { childList: true, subtree: true });
             }
-            tryExtract();
+            scheduleExtract(350);
         })();
     """.trimIndent()
     webView.evaluateJavascript(js, null)

@@ -1,6 +1,6 @@
 {
-  "versionCode": 73,
-  "versionName": "1.0.72",
+  "versionCode": 74,
+  "versionName": "1.0.73",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Khắc phục lỗi kiểm tra cập nhật trong app (bổ sung trường apkUrl chuẩn và hỗ trợ fallback apkFile)\n• Giữ nguyên nâng cấp trình đọc ChatGPT/Gemini sạch không nút thừa (MutationObserver + 4 tầng selector)"
+  "changelog": "• Sửa lỗi trích xuất nhầm dòng '1. ChatGPT là AI và có thể mắc lỗi.' do MutationObserver đếm attempts quá nhanh trước khi React render xong nội dung hội thoại\n• Dùng timer thời gian thực (chờ tối thiểu 6.5s mới dùng fallback) + debounce 350ms để lấy đủ toàn bộ cuộc trò chuyện"
 }
