@@ -81,6 +81,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -96,6 +97,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -529,14 +532,32 @@ private fun DaySpaceUnlockedContent(
 
     var rootSizePx by remember { mutableStateOf(IntSize.Zero) }
     var celebrationOriginPx by remember { mutableStateOf<Offset?>(null) }
+    var celebrationOriginTimeMs by remember { mutableLongStateOf(0L) }
+    var lastTapInRootPx by remember { mutableStateOf<Offset?>(null) }
+    var lastTapTimeMs by remember { mutableLongStateOf(0L) }
 
     CompositionLocalProvider(
-        LocalCelebrationOrigin provides { origin -> celebrationOriginPx = origin }
+        LocalCelebrationOrigin provides { origin ->
+            celebrationOriginPx = origin
+            celebrationOriginTimeMs = System.currentTimeMillis()
+        }
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { rootSizePx = it }
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val down = event.changes.firstOrNull { it.pressed }
+                            if (down != null) {
+                                lastTapInRootPx = down.position
+                                lastTapTimeMs = System.currentTimeMillis()
+                            }
+                        }
+                    }
+                }
         ) {
             Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -1075,7 +1096,13 @@ private fun DaySpaceUnlockedContent(
             }
         }
 
-        val originFraction = celebrationOriginPx?.let { pt ->
+        val nowMs = System.currentTimeMillis()
+        val effectiveOriginPx = when {
+            celebrationOriginPx != null && (nowMs - celebrationOriginTimeMs) <= 2000L -> celebrationOriginPx
+            lastTapInRootPx != null && (nowMs - lastTapTimeMs) <= 2000L -> lastTapInRootPx
+            else -> null
+        }
+        val originFraction = effectiveOriginPx?.let { pt ->
             if (rootSizePx.width > 0 && rootSizePx.height > 0) {
                 Pair(
                     (pt.x / rootSizePx.width).coerceIn(0.05f, 0.95f),

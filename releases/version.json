@@ -1,6 +1,6 @@
 {
-  "versionCode": 86,
-  "versionName": "1.0.85",
+  "versionCode": 87,
+  "versionName": "1.0.86",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Tùy chỉnh góc bắn & vị trí pháo hoa: bắn vươn lên (angle = 270°, spread = 115°) ngay tại tọa độ nút dấu tích vừa chạm"
+  "changelog": "• Tự động ghi nhận tọa độ chạm toàn cục (PointerEventPass.Initial) để pháo hoa luôn bắn lên từ đúng vị trí nút dấu tích ở mọi màn hình (Thói quen, Công việc, Lịch, Trang chủ)"
 }
