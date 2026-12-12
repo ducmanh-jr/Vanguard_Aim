@@ -1,6 +1,6 @@
 {
-  "versionCode": 77,
-  "versionName": "1.0.76",
+  "versionCode": 78,
+  "versionName": "1.0.77",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Ở chế độ thu gọn trên feed, loại bỏ hoàn toàn các icon nguồn (favicon) và badge '+2/+N' trích dẫn trang web để nội dung đọc liền mạch, sạch sẽ hơn"
+  "changelog": "• Ở chế độ thu gọn trên feed, loại bỏ luôn toàn bộ ảnh/video/figure để chỉ hiển thị văn bản và code gọn gàng (chế độ toàn màn hình vẫn giữ ảnh đầy đủ)"
 }

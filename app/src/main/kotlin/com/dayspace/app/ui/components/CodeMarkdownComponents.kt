@@ -1165,7 +1165,7 @@ private fun injectCleanReaderMode(
                     bad.remove();
                 });
                 if (${if (compactMode) "true" else "false"}) {
-                    clone.querySelectorAll('[data-testid*="citation"], [data-testid*="webpage"], [class*="citation"], [class*="footnote"]').forEach(function(bad) {
+                    clone.querySelectorAll('img, picture, figure, video, [data-testid*="citation"], [data-testid*="webpage"], [class*="citation"], [class*="footnote"]').forEach(function(bad) {
                         bad.remove();
                     });
                 }
